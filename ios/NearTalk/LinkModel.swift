@@ -5,13 +5,18 @@ func tr(_ cn: String, _ en: String) -> String {
     (Locale.preferredLanguages.first ?? "").hasPrefix("zh") ? cn : en
 }
 
+enum TranslationState: Equatable {
+    case original, working, done(String), failed
+}
+
 struct LineItem: Identifiable {
     let id = UUID()
     let text: String
     let mine: Bool
-    let sequence: UInt32?
+    let sequence: UInt32
     let created: TimeInterval
     var roundTrip: Int?
+    var translationState: TranslationState = .original
 }
 
 /// CBCentralManager and CBPeripheralManager use the main queue. Reject callbacks from past sessions.
@@ -34,6 +39,10 @@ final class LinkModel: NSObject, ObservableObject {
     @Published var isHost = false
     @Published var badCode = false
 
+    @Published var role = ""
+    @Published var standby = false
+    let packs = OfflinePacks()
+    private var jobs = [UUID: UUID]()
     private var peripheralManager: CBPeripheralManager?
     private var centralManager: CBCentralManager?
     private var target: CBPeripheral?
@@ -68,6 +77,7 @@ final class LinkModel: NSObject, ObservableObject {
     }
     func begin(host: Bool) {
         reset()
+        packs.refresh()
         isHost = host
         screen = .connecting
         status = tr("正在打开蓝牙", "Starting Bluetooth")
@@ -96,6 +106,9 @@ final class LinkModel: NSObject, ObservableObject {
     }
     private func reset() {
         generation = UUID()
+        jobs.removeAll()
+        role = ""; standby = false
+        packs.releaseEngines()
         watchdog?.invalidate()
         watchdog = nil
         if let manager = centralManager {
@@ -160,9 +173,13 @@ final class LinkModel: NSObject, ObservableObject {
 
     func scanned(_ value: String) {
         guard screen == .scan, !isHost else { return }
+        if value.hasPrefix("NT1:") {
+            fail(tr("请两台手机都升级到 0.2.0。","Update both phones to 0.2.0."))
+            return
+        }
         guard let invite = Invitation(code: value) else { badCode = true; return }
         ticket = invite
-        channel = Conversation(invite, host: false, language: language)
+        channel = Conversation(invite, host: false, language: language, canTranslate: packs.canTranslate)
         started = now; deadline = now + 15
         screen = .connecting
         status = tr("正在寻找对方", "Finding the other phone")
@@ -193,8 +210,45 @@ final class LinkModel: NSObject, ObservableObject {
         } catch { badLink() }
     }
     private func append(_ item: LineItem) {
-        lines.append(item)
-        if lines.count > 150 { lines.removeFirst() }
+        guard let channel else { return }
+        var row = item
+        if channel.node == .local || (channel.node == .peer && !item.mine) {
+            row.translationState = .working
+        }
+        lines.append(row)
+        if lines.count > Conversation.history {
+            let first = lines.removeFirst()
+            jobs.removeValue(forKey: first.id)
+        }
+        if channel.node == .local { translate(row, fallback: false) }
+    }
+    private func translate(_ item: LineItem, fallback: Bool) {
+        guard let index = lines.firstIndex(where: { $0.id == item.id }) else { return }
+        lines[index].translationState = .working
+        let key = item.id, task = UUID(), session = generation
+        jobs[key] = task
+        let finish: (String?) -> Void = { [weak self] value in
+            guard let self, self.generation == session, self.screen == .chat,
+                  let channel = self.channel, self.jobs[key] == task else { return }
+            self.jobs.removeValue(forKey: key)
+            guard let index = self.lines.firstIndex(where: { $0.id == key }) else { return }
+            let row = self.lines[index]
+            do {
+                var result = value
+                if row.mine {
+                    if self.queue.count > 480 { result = nil }
+                    if try !channel.attach(row.sequence, translation: result) { result = nil }
+                    try self.flush()
+                } else if result == nil, !fallback, channel.hasBackup, try channel.askBackup(row.sequence) {
+                    try self.flush()
+                    return
+                }
+                self.lines[index].translationState = result.map(TranslationState.done) ?? .failed
+            } catch { self.badLink() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { finish(nil) }
+        packs.translate(item.text, from: item.mine ? language : peerLanguage,
+                        to: item.mine ? peerLanguage : language, completion: finish)
     }
     private func receive(_ data: Data) {
         guard let channel, !closing else { return }
@@ -206,11 +260,35 @@ final class LinkModel: NSObject, ObservableObject {
             case .ready(let language):
                 elapsed = Int(((now - (started ?? now)) * 1000).rounded())
                 peerLanguage = language
+                switch channel.node {
+                case .local: role = tr("本机负责双向翻译", "This phone translates both ways")
+                case .peer: role = tr("对方负责双向翻译", "Peer translates both ways")
+                case .none:
+                    role = Languages.model(language) == Languages.model(self.language)
+                        ? tr("相同语言 · 直接聊天","Same language")
+                        : tr("缺少离线包 · 仅传原文","Missing packs · Originals only")
+                }
+                standby = channel.hasBackup
                 screen = .chat
-            case .text(let text):
-                append(LineItem(text: text, mine: false, sequence: nil, created: now))
+            case .text(let id, let text):
+                append(LineItem(text: text, mine: false, sequence: id, created: now))
+            case .translation(let id, let value):
+                if let index = lines.firstIndex(where: { !$0.mine && $0.sequence == id }) {
+                    if value == nil, channel.hasBackup, channel.node == .peer {
+                        translate(lines[index], fallback: true)
+                    } else {
+                        lines[index].translationState = value.map(TranslationState.done) ?? .failed
+                    }
+                }
+            case .backup(let id):
+                if let row = lines.first(where: { $0.mine && $0.sequence == id }) {
+                    translate(row, fallback: true)
+                } else {
+                    try channel.attach(id, translation: nil)
+                    try flush()
+                }
             case .receipt(let id):
-                if let index = lines.firstIndex(where: { $0.sequence == id }) {
+                if let index = lines.firstIndex(where: { $0.mine && $0.sequence == id }) {
                     let ms = Int(((now - lines[index].created) * 1000).rounded())
                     lines[index].roundTrip = ms
                 }
@@ -224,7 +302,7 @@ final class LinkModel: NSObject, ObservableObject {
         let new = channel.drain()
         if queue.isEmpty && !writing { lastActivity = now }
         queue.append(contentsOf: new)
-        guard queue.count <= 200 else { throw WireError.busy }
+        guard queue.count <= 640 else { throw WireError.busy }
         available = channel.canSend && !closing
         pump()
     }
@@ -333,7 +411,7 @@ extension LinkModel: CBPeripheralManagerDelegate {
         guard ticket == nil else { return }
         let invite = Invitation()
         ticket = invite
-        channel = Conversation(invite, host: true, language: language)
+        channel = Conversation(invite, host: true, language: language, canTranslate: packs.canTranslate)
         let service = CBMutableService(type: CBUUID(string: invite.service.uuidString), primary: true)
         let characteristic = CBMutableCharacteristic(type: pipeID, properties: [.write, .notify],
                                                       value: nil, permissions: [.writeable])

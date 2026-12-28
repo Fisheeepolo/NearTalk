@@ -7,13 +7,70 @@ import Crypto
 #endif
 
 enum Languages {
-    static let all: [(code: String, name: String)] = [
-        ("zh-Hans","简体中文"),("zh-Hant","繁體中文"),("en","English"),("ja","日本語"),("ko","한국어"),
-        ("fr","Français"),("de","Deutsch"),("es","Español"),("it","Italiano"),("pt","Português"),
-        ("ru","Русский"),("ar","العربية"),("hi","हिन्दी"),("id","Bahasa Indonesia"),("th","ไทย"),
-        ("vi","Tiếng Việt"),("tr","Türkçe"),("nl","Nederlands"),("pl","Polski"),("uk","Українська"),
-        ("ms","Bahasa Melayu"),("fa","فارسی"),("bn","বাংলা"),("sv","Svenska")
+    static let all: [(code: String, name: String, example: String)] = [
+        ("zh-Hans", "简体中文", "请问，火车站在哪里？"),
+        ("zh-Hant", "繁體中文", "請問，火車站在哪裡？"),
+        ("en", "English", "Where is the train station?"),
+        ("ja", "日本語", "駅はどこですか？"),
+        ("ko", "한국어", "기차역이 어디에 있나요?"),
+        ("fr", "Français", "Où est la gare ?"),
+        ("de", "Deutsch", "Wo ist der Bahnhof?"),
+        ("es", "Español", "¿Dónde está la estación de tren?"),
+        ("it", "Italiano", "Dov'è la stazione ferroviaria?"),
+        ("pt", "Português", "Onde fica a estação de trem?"),
+        ("ru", "Русский", "Где находится вокзал?"),
+        ("ar", "العربية", "أين محطة القطار؟"),
+        ("hi", "हिन्दी", "रेलवे स्टेशन कहाँ है?"),
+        ("id", "Bahasa Indonesia", "Di mana stasiun kereta?"),
+        ("th", "ไทย", "สถานีรถไฟอยู่ที่ไหน"),
+        ("vi", "Tiếng Việt", "Nhà ga ở đâu?"),
+        ("tr", "Türkçe", "Tren istasyonu nerede?"),
+        ("nl", "Nederlands", "Waar is het treinstation?"),
+        ("pl", "Polski", "Gdzie jest dworzec kolejowy?"),
+        ("uk", "Українська", "Де залізничний вокзал?"),
+        ("ms", "Bahasa Melayu", "Di manakah stesen kereta api?"),
+        ("fa", "فارسی", "ایستگاه قطار کجاست؟"),
+        ("bn", "বাংলা", "রেলস্টেশন কোথায়?"),
+        ("sv", "Svenska", "Var ligger tågstationen?"),
+        ("af", "Afrikaans", "Waar is die treinstasie?"),
+        ("sq", "Shqip", "Ku është stacioni i trenit?"),
+        ("be", "Беларуская", "Дзе чыгуначны вакзал?"),
+        ("bg", "Български", "Къде е жп гарата?"),
+        ("ca", "Català", "On és l'estació de tren?"),
+        ("hr", "Hrvatski", "Gdje je željeznički kolodvor?"),
+        ("cs", "Čeština", "Kde je vlakové nádraží?"),
+        ("da", "Dansk", "Hvor er togstationen?"),
+        ("eo", "Esperanto", "Kie estas la stacidomo?"),
+        ("et", "Eesti", "Kus on raudteejaam?"),
+        ("fi", "Suomi", "Missä rautatieasema on?"),
+        ("gl", "Galego", "Onde está a estación de tren?"),
+        ("ka", "ქართული", "სად არის რკინიგზის სადგური?"),
+        ("el", "Ελληνικά", "Πού είναι ο σιδηροδρομικός σταθμός;"),
+        ("gu", "ગુજરાતી", "રેલવે સ્ટેશન ક્યાં છે?"),
+        ("ht", "Kreyòl ayisyen", "Ki kote estasyon tren an ye?"),
+        ("he", "עברית", "איפה תחנת הרכבת?"),
+        ("hu", "Magyar", "Hol van a vasútállomás?"),
+        ("is", "Íslenska", "Hvar er lestarstöðin?"),
+        ("ga", "Gaeilge", "Cá bhfuil an stáisiún traenach?"),
+        ("kn", "ಕನ್ನಡ", "ರೈಲು ನಿಲ್ದಾಣ ಎಲ್ಲಿದೆ?"),
+        ("lt", "Lietuvių", "Kur yra geležinkelio stotis?"),
+        ("lv", "Latviešu", "Kur ir dzelzceļa stacija?"),
+        ("mk", "Македонски", "Каде е железничката станица?"),
+        ("mr", "मराठी", "रेल्वे स्टेशन कुठे आहे?"),
+        ("mt", "Malti", "Fejn hu l-istazzjon tal-ferrovija?"),
+        ("no", "Norsk", "Hvor er togstasjonen?"),
+        ("ro", "Română", "Unde este gara?"),
+        ("sk", "Slovenčina", "Kde je železničná stanica?"),
+        ("sl", "Slovenščina", "Kje je železniška postaja?"),
+        ("sw", "Kiswahili", "Kituo cha treni kiko wapi?"),
+        ("tl", "Filipino", "Nasaan ang istasyon ng tren?"),
+        ("ta", "தமிழ்", "ரயில் நிலையம் எங்கே?"),
+        ("te", "తెలుగు", "రైల్వే స్టేషన్ ఎక్కడ ఉంది?"),
+        ("ur", "اردو", "ریلوے اسٹیشن کہاں ہے؟"),
+        ("cy", "Cymraeg", "Ble mae'r orsaf drenau?")
     ]
+    static func example(_ code: String) -> String { all.first { $0.code == code }?.example ?? "Hello!" }
+    static func model(_ code: String) -> String { code.hasPrefix("zh-") ? "zh" : code }
     static func name(_ code: String) -> String { all.first { $0.code == code }?.name ?? code }
     static func valid(_ code: String) -> Bool { all.contains { $0.code == code } }
 }
@@ -29,12 +86,12 @@ struct Invitation {
         let token = key.withUnsafeBytes { Data($0).base64EncodedString() }
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
-        return "NT1:\(service.uuidString.lowercased()):\(token)"
+        return "NT2:\(service.uuidString.lowercased()):\(token)"
     }
     init?(code: String) {
         guard code.utf8.count == 84 else { return nil }
         let bits = code.split(separator: ":", omittingEmptySubsequences: false)
-        guard bits.count == 3, bits[0] == "NT1", bits[2].count == 43,
+        guard bits.count == 3, bits[0] == "NT2", bits[2].count == 43,
               let u = UUID(uuidString: String(bits[1])),
               u.uuid.6 >> 4 == 4, u.uuid.8 >> 6 == 2 else { return nil }
         let raw = String(bits[2]).replacingOccurrences(of: "-", with: "+")
@@ -51,9 +108,32 @@ enum WireError: Error { case invalid, tooLong, busy }
 final class Conversation {
     static let pipe = "C559C978-1A29-438D-A829-30B6304B7801"
     static let maxBytes = 600
-    enum Event { case ready(String), text(String), receipt(UInt32), left }
+    static let maxTranslation = 1800
+    static let history = 150
+    enum Node { case none, local, peer }
+    enum Event {
+        case ready(String), text(UInt32, String), translation(UInt32, String?)
+        case backup(UInt32), receipt(UInt32), left
+    }
+    private struct Window {
+        var ids: [UInt32] = []
+        mutating func add(_ id: UInt32) {
+            ids.append(id)
+            if ids.count > Conversation.history { ids.removeFirst() }
+        }
+        mutating func take(_ id: UInt32) -> Bool {
+            guard let index = ids.firstIndex(of: id) else { return false }
+            ids.remove(at: index)
+            return true
+        }
+    }
+    private var toTranslate = Window(), awaiting = Window(), standby = Window()
+    private let canTranslate: (String, String) -> Bool
+    private var available = false
+    private(set) var node: Node = .none
+    private(set) var hasBackup = false
     private enum Kind: UInt8 {
-        case hello = 1, welcome, ready, confirm, text, receipt, bye
+        case hello = 1, welcome, ready, confirm, text, receipt, bye, translation, backup
     }
     private let ticket: Invitation
     private let host: Bool
@@ -70,7 +150,9 @@ final class Conversation {
     var canSend: Bool { ready && !ended && waiting.count < 4 }
     func expired(at now: TimeInterval) -> Bool { waiting.values.contains { now - $0 > 16 } }
 
-    init(_ invite: Invitation, host: Bool, language: String) {
+    init(_ invite: Invitation, host: Bool, language: String,
+         canTranslate: @escaping (String, String) -> Bool) {
+        self.canTranslate = canTranslate
         self.ticket = invite
         self.host = host
         self.language = language
@@ -87,12 +169,12 @@ final class Conversation {
         return result
     }
     private func aad(fromHost: Bool, count: UInt64) -> Data {
-        Data("NT1|\(ticket.service.uuidString.lowercased())|\(fromHost ? "H" : "C")|\(count)".utf8)
+        Data("NT2|\(ticket.service.uuidString.lowercased())|\(fromHost ? "H" : "C")|\(count)".utf8)
     }
     private func emit(_ kind: Kind, _ payload: Data = Data()) throws {
         let box = try AES.GCM.seal(Data([kind.rawValue]) + payload, using: ticket.key,
                                    authenticating: aad(fromHost: host, count: tx))
-        guard let record = box.combined, record.count <= 633 else { throw WireError.invalid }
+        guard let record = box.combined, record.count <= Self.maxTranslation + 33 else { throw WireError.invalid }
         tx += 1
         let frame = Data([UInt8(record.count >> 8), UInt8(record.count & 255)]) + record
         for index in stride(from: 0, to: frame.count, by: 20) {
@@ -105,12 +187,31 @@ final class Conversation {
     func send(_ value: String, at now: TimeInterval) throws -> UInt32 {
         guard canSend else { throw WireError.busy }
         let text = Data(value.utf8)
-        guard !text.isEmpty, text.count <= Self.maxBytes else { throw WireError.tooLong }
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= Self.maxBytes else { throw WireError.tooLong }
         let id = nextID
         try emit(.text, number(id) + text)
         nextID += 1
+        if node == .local { toTranslate.add(id) }
+        else if hasBackup { standby.add(id) }
         waiting[id] = now
         return id
+    }
+    @discardableResult
+    func attach(_ id: UInt32, translation: String?) throws -> Bool {
+        guard ready, !ended, toTranslate.take(id) else { return false }
+        var text = translation ?? ""
+        if text.utf8.count > Self.maxTranslation || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            text = ""
+        }
+        try emit(.translation, number(id) + Data(text.utf8))
+        return true
+    }
+    func askBackup(_ id: UInt32) throws -> Bool {
+        guard ready, !ended, node == .local, hasBackup, id > 0, id < nextIncoming,
+              nextIncoming - id <= UInt32(Self.history) else { return false }
+        awaiting.add(id)
+        try emit(.backup, number(id))
+        return true
     }
     func leave() throws {
         if ready && !ended { try emit(.bye) }
@@ -122,7 +223,7 @@ final class Conversation {
         frame.append(part)
         guard frame.count >= 2 else { return nil }
         let len = Int(frame[0]) * 256 + Int(frame[1])
-        guard (29...633).contains(len), frame.count <= len + 2 else { throw WireError.invalid }
+        guard (29...(Self.maxTranslation + 33)).contains(len), frame.count <= len + 2 else { throw WireError.invalid }
         guard frame.count == len + 2 else { return nil }
         let sealed = try AES.GCM.SealedBox(combined: frame.subdata(in: 2..<frame.count))
         frame.removeAll(keepingCapacity: true)
@@ -136,13 +237,18 @@ final class Conversation {
             if kind == .hello || kind == .welcome {
                 guard let value = String(data: data, encoding: .utf8), Languages.valid(value) else { throw WireError.invalid }
                 peer = value
+                available = Languages.model(language) != Languages.model(peer) && canTranslate(language, peer)
                 expected = host ? .ready : .confirm
                 if host { try emit(.welcome, Data(language.utf8)) }
-                else { try emit(.ready) }
+                else { try emit(.ready, Data([available ? 1 : 0])) }
                 return nil
             }
-            guard data.isEmpty, kind == .ready || kind == .confirm else { throw WireError.invalid }
-            if host { try emit(.confirm) }
+            guard data.count == 1, data[0] <= 1, kind == .ready || kind == .confirm else { throw WireError.invalid }
+            let peerAvailable = data[0] == 1
+            guard !peerAvailable || Languages.model(language) != Languages.model(peer) else { throw WireError.invalid }
+            hasBackup = available && peerAvailable
+            node = (available && (host || !peerAvailable)) ? .local : (peerAvailable ? .peer : .none)
+            if host { try emit(.confirm, Data([available ? 1 : 0])) }
             expected = nil
             ready = true
             return .ready(peer)
@@ -155,7 +261,21 @@ final class Conversation {
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw WireError.invalid }
             nextIncoming += 1
             try emit(.receipt, number(id))
-            return .text(text)
+            if node == .peer { awaiting.add(id) }
+            return .text(id, text)
+        case .translation:
+            guard data.count >= 4, data.count <= Self.maxTranslation + 4,
+                  id > 0, id < nextIncoming else { throw WireError.invalid }
+            guard nextIncoming - id <= UInt32(Self.history) else { return nil }
+            guard awaiting.take(id), let text = String(data: data.dropFirst(4), encoding: .utf8),
+                  text.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw WireError.invalid }
+            return .translation(id, text.isEmpty ? nil : text)
+        case .backup:
+            guard data.count == 4, hasBackup, node == .peer, id > 0, id < nextID else { throw WireError.invalid }
+            guard nextID - id <= UInt32(Self.history) else { return nil }
+            guard standby.take(id) else { throw WireError.invalid }
+            toTranslate.add(id)
+            return .backup(id)
         case .receipt:
             guard data.count == 4, waiting.removeValue(forKey: id) != nil else { throw WireError.invalid }
             return .receipt(id)

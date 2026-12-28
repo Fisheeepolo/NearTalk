@@ -14,16 +14,50 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** NT1 is independent of Android. See PROTOCOL.md and the matching Swift implementation. */
+/** NT2 is independent of Android. See PROTOCOL.md and the matching Swift implementation. */
 final class Wire {
     static final UUID PIPE = UUID.fromString("c559c978-1a29-438d-a829-30b6304b7801");
     static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
-    static final int HELLO=1, WELCOME=2, READY=3, CONFIRM=4, TEXT=5, RECEIPT=6, BYE=7;
-    static final int MAX_TEXT=600, MAX_RECORD=33+MAX_TEXT, CHUNK=20;
-    static final String[] LANGS={"zh-Hans","zh-Hant","en","ja","ko","fr","de","es","it",
-            "pt","ru","ar","hi","id","th","vi","tr","nl","pl","uk","ms","fa","bn","sv"};
-    static final String[] NAMES={"简体中文","繁體中文","English","日本語","한국어","Français","Deutsch","Español","Italiano",
-            "Português","Русский","العربية","हिन्दी","Bahasa Indonesia","ไทย","Tiếng Việt","Türkçe","Nederlands","Polski","Українська","Bahasa Melayu","فارسی","বাংলা","Svenska"};
+    static final int HELLO=1, WELCOME=2, READY=3, CONFIRM=4, TEXT=5, RECEIPT=6, BYE=7, TRANSLATION=8, BACKUP=9;
+    static final int MAX_TEXT=600, MAX_TRANSLATION=1800, MAX_RECORD=33+MAX_TRANSLATION, CHUNK=20;
+    static final String[] LANGS={
+            "zh-Hans","zh-Hant","en","ja","ko","fr",
+            "de","es","it","pt","ru","ar",
+            "hi","id","th","vi","tr","nl",
+            "pl","uk","ms","fa","bn","sv",
+            "af","sq","be","bg","ca","hr",
+            "cs","da","eo","et","fi","gl",
+            "ka","el","gu","ht","he","hu",
+            "is","ga","kn","lt","lv","mk",
+            "mr","mt","no","ro","sk","sl",
+            "sw","tl","ta","te","ur","cy"};
+    static final String[] NAMES={
+            "简体中文","繁體中文","English","日本語","한국어","Français",
+            "Deutsch","Español","Italiano","Português","Русский","العربية",
+            "हिन्दी","Bahasa Indonesia","ไทย","Tiếng Việt","Türkçe","Nederlands",
+            "Polski","Українська","Bahasa Melayu","فارسی","বাংলা","Svenska",
+            "Afrikaans","Shqip","Беларуская","Български","Català","Hrvatski",
+            "Čeština","Dansk","Esperanto","Eesti","Suomi","Galego",
+            "ქართული","Ελληνικά","ગુજરાતી","Kreyòl ayisyen","עברית","Magyar",
+            "Íslenska","Gaeilge","ಕನ್ನಡ","Lietuvių","Latviešu","Македонски",
+            "मराठी","Malti","Norsk","Română","Slovenčina","Slovenščina",
+            "Kiswahili","Filipino","தமிழ்","తెలుగు","اردو","Cymraeg"};
+    private static final String[] EXAMPLES={
+            "请问，火车站在哪里？","請問，火車站在哪裡？","Where is the train station?","駅はどこですか？","기차역이 어디에 있나요?","Où est la gare ?",
+            "Wo ist der Bahnhof?","¿Dónde está la estación de tren?","Dov'è la stazione ferroviaria?","Onde fica a estação de trem?","Где находится вокзал?","أين محطة القطار؟",
+            "रेलवे स्टेशन कहाँ है?","Di mana stasiun kereta?","สถานีรถไฟอยู่ที่ไหน","Nhà ga ở đâu?","Tren istasyonu nerede?","Waar is het treinstation?",
+            "Gdzie jest dworzec kolejowy?","Де залізничний вокзал?","Di manakah stesen kereta api?","ایستگاه قطار کجاست؟","রেলস্টেশন কোথায়?","Var ligger tågstationen?",
+            "Waar is die treinstasie?","Ku është stacioni i trenit?","Дзе чыгуначны вакзал?","Къде е жп гарата?","On és l'estació de tren?","Gdje je željeznički kolodvor?",
+            "Kde je vlakové nádraží?","Hvor er togstationen?","Kie estas la stacidomo?","Kus on raudteejaam?","Missä rautatieasema on?","Onde está a estación de tren?",
+            "სად არის რკინიგზის სადგური?","Πού είναι ο σιδηροδρομικός σταθμός;","રેલવે સ્ટેશન ક્યાં છે?","Ki kote estasyon tren an ye?","איפה תחנת הרכבת?","Hol van a vasútállomás?",
+            "Hvar er lestarstöðin?","Cá bhfuil an stáisiún traenach?","ರೈಲು ನಿಲ್ದಾಣ ಎಲ್ಲಿದೆ?","Kur yra geležinkelio stotis?","Kur ir dzelzceļa stacija?","Каде е железничката станица?",
+            "रेल्वे स्टेशन कुठे आहे?","Fejn hu l-istazzjon tal-ferrovija?","Hvor er togstasjonen?","Unde este gara?","Kde je železničná stanica?","Kje je železniška postaja?",
+            "Kituo cha treni kiko wapi?","Nasaan ang istasyon ng tren?","ரயில் நிலையம் எங்கே?","రైల్వే స్టేషన్ ఎక్కడ ఉంది?","ریلوے اسٹیشن کہاں ہے؟","Ble mae'r orsaf drenau?"};
+    static String example(String tag) {
+        int i=Arrays.asList(LANGS).indexOf(tag);
+        return i<0?"Hello!":EXAMPLES[i];
+    }
+    static String model(String tag) {return tag.startsWith("zh-")?"zh":tag;}
 
     static final class Invitation {
         final UUID service;
@@ -35,10 +69,10 @@ final class Wire {
             return new Invitation(UUID.randomUUID(), key);
         }
         String encode() {
-            return "NT1:"+service+":"+Base64.getUrlEncoder().withoutPadding().encodeToString(key);
+            return "NT2:"+service+":"+Base64.getUrlEncoder().withoutPadding().encodeToString(key);
         }
         static Invitation parse(String code) {
-            if (code==null || code.length()!=84 || !code.startsWith("NT1:") || code.charAt(40)!=':')
+            if (code==null || code.length()!=84 || !code.startsWith("NT2:") || code.charAt(40)!=':')
                 return null;
             try {
                 UUID u=UUID.fromString(code.substring(4,40));
@@ -72,13 +106,13 @@ final class Wire {
     private int needed=-1;
     Wire(Invitation invitation, boolean host) {
         this.invitation=invitation;
-        String base="NT1|"+invitation.service+"|";
+        String base="NT2|"+invitation.service+"|";
         tx=base+(host?"H|":"C|");
         rx=base+(host?"C|":"H|");
     }
 
     List<byte[]> seal(int kind, byte[] payload) throws GeneralSecurityException {
-        if(payload.length>MAX_TEXT+4) throw new IllegalArgumentException();
+        if(payload.length>MAX_TRANSLATION+4) throw new IllegalArgumentException();
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(invitation.key,"AES"));
         c.updateAAD(bytes(tx+sent));

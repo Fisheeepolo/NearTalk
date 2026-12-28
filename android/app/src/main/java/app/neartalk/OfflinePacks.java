@@ -1,0 +1,173 @@
+package app.neartalk;
+
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import com.google.mlkit.common.model.DownloadConditions;
+import com.google.mlkit.common.model.RemoteModelManager;
+import com.google.mlkit.nl.translate.TranslateLanguage;
+import com.google.mlkit.nl.translate.TranslateRemoteModel;
+import com.google.mlkit.nl.translate.Translation;
+import com.google.mlkit.nl.translate.Translator;
+import com.google.mlkit.nl.translate.TranslatorOptions;
+import java.util.*;
+
+/** Downloading is explicit. An actual translation never calls downloadModelIfNeeded(). */
+final class OfflinePacks {
+    enum Status { BUILTIN, READY, FETCHING, QUEUED, WAITING, MISSING, FAILED, REMOVING }
+    interface Result { void complete(String translated); }
+    private final RemoteModelManager manager=RemoteModelManager.getInstance();
+    private final ConnectivityManager network;
+    private final Set<String> installed=new HashSet<>(), failed=new HashSet<>(), erasing=new HashSet<>();
+    private final LinkedHashSet<String> queue=new LinkedHashSet<>();
+    private boolean cellular;
+    private String active;
+    private int revision;
+    private Runnable listener;
+    // Each direction owns a translator for the active chat. A reply can arrive before
+    // an earlier task finishes, so swapping a single Translator would close it mid-flight.
+    private final Map<String,Translator> translators=new HashMap<>();
+    private boolean registered;
+    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final ConnectivityManager.NetworkCallback onNetwork=new ConnectivityManager.NetworkCallback() {
+        @Override public void onLost(Network network){main.post(OfflinePacks.this::changed);}
+        @Override public void onAvailable(Network network){main.post(OfflinePacks.this::next);}
+        @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps){main.post(OfflinePacks.this::next);}
+    };
+    OfflinePacks(Context context) {
+        network=context.getApplicationContext().getSystemService(ConnectivityManager.class);
+        if(network!=null) {
+            try {network.registerDefaultNetworkCallback(onNetwork);registered=true;}catch(RuntimeException ignored){}
+        }
+    }
+    void observe(Runnable listener){this.listener=listener;}
+    private void changed(){if(listener!=null)listener.run();}
+    private TranslateRemoteModel remote(String code){return new TranslateRemoteModel.Builder(code).build();}
+    void refresh(Runnable after) {
+        int seen=revision;
+        manager.getDownloadedModels(TranslateRemoteModel.class).addOnCompleteListener(task->{
+            if(task.isSuccessful() && seen==revision){
+                installed.clear();
+                for(TranslateRemoteModel model:task.getResult()) installed.add(model.getLanguage());
+                failed.removeAll(installed);
+                queue.removeAll(installed);
+            }
+            if(listener==null)return;
+            after.run();
+            changed();
+            next();
+        });
+    }
+    boolean ready(String tag) {
+        String code=Wire.model(tag);
+        return code.equals("en") || (installed.contains(code) && !erasing.contains(code));
+    }
+    boolean canTranslate(String source,String target){
+        return ready(source) && ready(target) && !Wire.model(source).equals(Wire.model(target));
+    }
+    boolean waitsForWifi(){ return !cellular; }
+    private NetworkCapabilities capabilities() {
+        try { return network==null?null:network.getNetworkCapabilities(network.getActiveNetwork()); }
+        catch(SecurityException e) {return null;}
+    }
+    boolean onWifi() {
+        NetworkCapabilities c=capabilities();
+        return c!=null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+    }
+    boolean online(){
+        NetworkCapabilities c=capabilities();
+        return c!=null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+    Status status(String tag){
+        String code=Wire.model(tag);
+        if(code.equals("en"))return Status.BUILTIN;
+        if(erasing.contains(code))return Status.REMOVING;
+        if(ready(tag))return Status.READY;
+        if(code.equals(active))return Status.FETCHING;
+        if(queue.contains(code))return (cellular?online():onWifi())?Status.QUEUED:Status.WAITING;
+        if(failed.contains(code))return Status.FAILED;
+        return Status.MISSING;
+    }
+    List<String> localTags() {
+        List<String> all=new ArrayList<>();
+        for(String tag:Wire.LANGS) if(!tag.equals("en") && !tag.equals("zh-Hant") && installed.contains(Wire.model(tag)))all.add(tag);
+        return all;
+    }
+    void prepare(Collection<String> tags,boolean useCellular,boolean retry) {
+        cellular=useCellular;
+        queue.clear();
+        for(String tag:tags) {
+            String code=Wire.model(tag);
+            if(retry) failed.remove(code);
+            if(!ready(tag)&& !code.equals(active) && !failed.contains(code) && !erasing.contains(code))queue.add(code);
+        }
+        next();
+        changed();
+    }
+    private void next(){
+        if(listener==null || active!=null || queue.isEmpty())return;
+        if(!(cellular?online():onWifi())){changed();return;}
+        Iterator<String> it=queue.iterator();
+        String code=it.next();it.remove();
+        if(ready(code) || erasing.contains(code)){next();return;}
+        active=code;changed();
+        DownloadConditions.Builder conditions=new DownloadConditions.Builder();
+        if(!cellular)conditions.requireWifi();
+        try {
+            manager.download(remote(code),conditions.build()).addOnCompleteListener(task->{
+                active=null;
+                revision++;
+                if(task.isSuccessful()){installed.add(code);failed.remove(code);}
+                else failed.add(code);
+                changed();next();
+            });
+        }catch(RuntimeException ex){active=null;failed.add(code);changed();next();}
+    }
+    void delete(String tag, Runnable success,Runnable error) {
+        String code=Wire.model(tag);
+        if(!installed.contains(code) || !erasing.add(code))return;
+        releaseTranslator();
+        changed();
+        manager.deleteDownloadedModel(remote(code)).addOnCompleteListener(result->{
+            revision++;
+            erasing.remove(code);
+            if(result.isSuccessful())installed.remove(code);
+            if(listener==null)return;
+            if(result.isSuccessful())success.run();else error.run();
+            changed();
+        });
+    }
+    void translate(String source,String target,String original,Result result) {
+        if(!canTranslate(source,target)){result.complete(null);return;}
+        String src=Wire.model(source),dst=Wire.model(target);
+        String pair=src+"-"+dst;
+        try {
+            Translator current=translators.get(pair);
+            if(current==null) {
+                String from=TranslateLanguage.fromLanguageTag(src),to=TranslateLanguage.fromLanguageTag(dst);
+                if(from==null || to==null){result.complete(null);return;}
+                current=Translation.getClient(new TranslatorOptions.Builder()
+                        .setSourceLanguage(from).setTargetLanguage(to).build());
+                translators.put(pair,current);
+            }
+            current.translate(original).addOnCompleteListener(task->{
+                if(listener==null)return;
+                String translated=task.isSuccessful()?task.getResult():null;
+                result.complete(translated==null || translated.trim().isEmpty()?null:translated.trim());
+            });
+        }catch(RuntimeException ex){result.complete(null);}
+    }
+    void releaseTranslator(){
+        for(Translator model:translators.values())model.close();
+        translators.clear();
+    }
+    void close() {
+        listener=null;
+        queue.clear();
+        releaseTranslator();
+        if(registered){network.unregisterNetworkCallback(onNetwork);registered=false;}
+        main.removeCallbacksAndMessages(null);
+    }
+}

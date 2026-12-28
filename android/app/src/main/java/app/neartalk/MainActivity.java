@@ -89,7 +89,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
             @Override public void handleOnBackPressed(){ back(); }
         });
-        home();
+        loadSettings();
     }
     private String t(String cn,String en){return zh?cn:en;}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -159,7 +159,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         page++; stopCamera();
         if(dialog!=null){dialog.dismiss();dialog=null;}
         if(input!=null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
-        receipts.clear(); times.clear();
+        receipts.clear(); times.clear(); outgoing.clear();incoming.clear();
+        timeouts.removeCallbacksAndMessages(null);
+        if(packs!=null)packs.releaseTranslator();
+        packLabels.clear();packSummary=null;settingsStatus=null;
         thread=null; input=null; send=null; probe=null; chatScroll=null;
         scanHint=null; heading=null; detail=null;
         root.removeAllViews();
@@ -193,7 +196,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
     private void home() {
         if(link!=null) link.close();
-        link=null;inside=false;chatting=false;
+        link=null;inside=false;chatting=false;settings=false;
         LinearLayout l=page(true);
         LinearLayout row=stack(true);
         ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.mark);
@@ -213,23 +216,268 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         LinearLayout langs=stack(true);
         langs.setPadding(dp(15),dp(14),dp(12),dp(14));
         add(langs,art(Artwork.LANGUAGE,SUB),dp(21),dp(21),0);space(langs,10);
-        flex(langs,label(t("我的惯用语言","My language"),15,INK,false));
+        LinearLayout info=stack(false);info.setGravity(Gravity.START);
+        add(info,label(t("语言与离线包","Languages & packs"),15,INK,true),MATCH_PARENT,WRAP_CONTENT,0);
+        packSummary=add(info,label("",12,TEAL,false),MATCH_PARENT,WRAP_CONTENT,4);
+        flex(langs,info);packStatus();
         TextView name=label(Wire.display(language),15,TEAL,true);name.setMaxWidth(dp(147));
         add(langs,name,WRAP_CONTENT,WRAP_CONTENT,0);space(langs,6);
         add(langs,art(Artwork.NEXT,TEAL),dp(17),dp(17),0);
-        clickable(langs,WHITE,16,LINE,this::chooseLanguage);add(l,langs,MATCH_PARENT,WRAP_CONTENT,24);
+        clickable(langs,WHITE,16,LINE,this::openSettings);add(l,langs,MATCH_PARENT,WRAP_CONTENT,24);
         add(l,action(t("出示连接码","Show my code"),Artwork.QR,true,()->start(true)),MATCH_PARENT,WRAP_CONTENT,18);
         add(l,action(t("扫一扫","Scan a code"),Artwork.SCAN,false,()->start(false)),MATCH_PARENT,WRAP_CONTENT,11);
         flex(l,new Space(this));
         foot(l,t("仅用蓝牙连接 · 不保存聊天记录","Bluetooth only · No saved chat history"),22);
         space(l,6);
     }
-    private void chooseLanguage() {
-        dialog=new AlertDialog.Builder(this).setTitle(t("我的惯用语言","My language"))
-                .setSingleChoiceItems(Wire.NAMES,Arrays.asList(Wire.LANGS).indexOf(language),(d,index)->{
-                    language=Wire.LANGS[index];
-                    getPreferences(MODE_PRIVATE).edit().putString("language",language).apply();d.dismiss();home();
+    private final LinkedHashSet<String> trips=new LinkedHashSet<>();
+    private final LinkedHashSet<String> editingTrips=new LinkedHashSet<>();
+    private final LinkedHashMap<String,String[]> countries=new LinkedHashMap<>();
+    private final Map<String,TextView> packLabels=new LinkedHashMap<>();
+    private String editingLanguage;
+    private OfflinePacks packs;
+    private TextView packSummary, settingsStatus;
+    private boolean settings,saveRequested,modelsChecked;
+    private void loadSettings(){
+        SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        Set<String> savedTrips=prefs.getStringSet("trips",Collections.emptySet());
+        for(String tag:Wire.LANGS) if(savedTrips.contains(tag) && !Wire.model(tag).equals(Wire.model(language))) trips.add(tag);
+        saveRequested=prefs.getBoolean("prepare",false);
+        try(java.io.BufferedReader r=new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("destinations.txt"),java.nio.charset.StandardCharsets.UTF_8))) {
+            String row;
+            while((row=r.readLine())!=null){
+                String[] fields=row.split(" ");
+                countries.put(fields[0],Arrays.copyOfRange(fields,1,fields.length));
+            }
+        } catch(java.io.IOException ignored){}
+        packs=new OfflinePacks(this);
+        packs.observe(this::packStatus);
+        if(!prefs.getBoolean("configured",false)) openSettings();
+        else home();
+        packs.refresh(()->{
+            modelsChecked=true;
+            if(saveRequested)packs.prepare(selected(language,trips),false,false);
+        });
+    }
+    private static LinkedHashSet<String> selected(String main,Collection<String> chosen) {
+        LinkedHashSet<String> result=new LinkedHashSet<>();
+        result.add(main);result.addAll(chosen);
+        return result;
+    }
+    private String modelName(String tag){
+        if(tag.equals("zh-Hans"))return t("简体中文","Chinese (简体)");
+        if(tag.equals("zh-Hant"))return t("繁体中文","Chinese (繁體)");
+        String localized=Locale.forLanguageTag(tag).getDisplayLanguage(zh?Locale.SIMPLIFIED_CHINESE:Locale.ENGLISH);
+        String nativeName=Wire.display(tag);
+        return localized.equalsIgnoreCase(nativeName)?nativeName:localized+" · "+nativeName;
+    }
+    private String stateText(String tag){
+        return switch(packs.status(tag)){
+            case BUILTIN->t("已内置","Built in");
+            case READY->t("离线可用","Ready");
+            case FETCHING->t("下载中…","Downloading…");
+            case QUEUED->t("排队中","Queued");
+            case WAITING->packs.waitsForWifi()?t("等待 Wi-Fi","Waiting for Wi-Fi"):t("等待网络","Waiting for network");
+            case REMOVING->t("删除中…","Deleting…");
+            case FAILED->t("失败，请重试","Retry needed");
+            case MISSING->t("未下载","Not installed");
+        };
+    }
+    private void packStatus(){
+        if(packSummary!=null){
+            int ready=0,total=0;
+            boolean failed=false, waiting=false;
+            Set<String> counted=new HashSet<>();
+            for(String tag:selected(language,trips)){
+                if(!counted.add(Wire.model(tag)))continue;
+                total++;if(packs.ready(tag))ready++;
+                if(packs.status(tag)==OfflinePacks.Status.FAILED)failed=true;
+                if(packs.status(tag)==OfflinePacks.Status.WAITING)waiting=true;
+            }
+            String copy;
+            if(!modelsChecked)copy=t("正在检查离线包…","Checking packs…");
+            else if(ready==total && total==1 && language.equals("en")) copy=t("英语已内置 · 添加语言","English built in · Add packs");
+            else if(ready==total && total==1)copy=t("本机语言和英语已就绪","Your language + English ready");
+            else if(ready==total)copy=t("离线可用 · "+ready+" 种语言",ready+" ready for offline use");
+            else if(failed)copy=t("下载失败 · 查看详情","Download failed · Details");
+            else if(waiting)copy=(packs.waitsForWifi()?t("等待 Wi-Fi","Waiting for Wi-Fi"):t("等待网络","Waiting for network"))+" · "+ready+"/"+total;
+            else if(saveRequested)copy=t("下载中 · "+ready+"/"+total,"Downloading · "+ready+"/"+total);
+            else copy=t("设置离线翻译","Set up offline translation");
+            packSummary.setText(copy);
+            packSummary.setTextColor(failed?WARN:TEAL);
+        }
+        for(Map.Entry<String,TextView> row:packLabels.entrySet()) {
+            row.getValue().setText(stateText(row.getKey()));
+            row.getValue().setTextColor(packs.status(row.getKey())==OfflinePacks.Status.FAILED?WARN:TEAL);
+        }
+        if(settingsStatus!=null) {
+            int n=missing();
+            String estimate=t("待下载 "+n+" 个语言包，约 "+(n*30)+" MB。默认用 Wi-Fi。","About "+(n*30)+" MB for "+n+(n==1?" pack.":" packs.")+" Wi-Fi by default.");
+            boolean failure=false;
+            for(String tag:selected(editingLanguage,editingTrips)) if(packs.status(tag)==OfflinePacks.Status.FAILED)failure=true;
+            if(failure) estimate=t("下载失败。请检查网络和存储空间后，点下方按钮重试。","Check internet access and storage, then tap below to retry.");
+            settingsStatus.setTextColor(failure?WARN:SUB);
+            settingsStatus.setText(!modelsChecked?t("检查离线包…","Checking packs…"):n>0?estimate:t("所选语言均已就绪。","All selected languages are ready."));
+        }
+    }
+    private int missing(){
+        Set<String> needed=new HashSet<>();
+        for(String tag:selected(editingLanguage,editingTrips))if(!packs.ready(tag))needed.add(Wire.model(tag));
+        return needed.size();
+    }
+    private void openSettings() {
+        editingLanguage=language;editingTrips.clear();editingTrips.addAll(trips);
+        languagePage();
+    }
+    private LinearLayout languageRow(String tag,boolean preferred){
+        LinearLayout row=stack(true);
+        row.setPadding(dp(14),dp(9),dp(6),dp(9));row.setMinimumHeight(dp(60));
+        LinearLayout text=stack(false);text.setGravity(Gravity.START);
+        add(text,label(modelName(tag),16,INK,true),MATCH_PARENT,WRAP_CONTENT,0);
+        TextView state=label(stateText(tag),12,TEAL,false);
+        packLabels.put(tag,state);add(text,state,MATCH_PARENT,WRAP_CONTENT,4);flex(row,text);
+        if(preferred){
+            add(row,art(Artwork.NEXT,TEAL),dp(21),dp(21),0);space(row,10);
+            clickable(row,WHITE,16,LINE,()->pick(false));
+        }else{
+            add(row,iconButton(Artwork.CLOSE,t("取消选择 ","Remove ")+Wire.display(tag),()->{
+                editingTrips.remove(tag);languagePage();
+            }),dp(44),dp(44),0);
+            row.setBackground(shape(WHITE,16,LINE));
+        }
+        return row;
+    }
+    private void languagePage(){
+        settings=true;inside=true;
+        LinearLayout l=page(false);root.setKeepScreenOn(false);
+        top(l,t("语言与离线包","Languages & packs"));
+        ScrollView list=new ScrollView(this);
+        LinearLayout panel=stack(false);panel.setPadding(0,0,0,dp(8));
+        list.addView(panel,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));flex(l,list);
+        add(panel,label(t("我的惯用语言","My language"),18,INK,true),MATCH_PARENT,WRAP_CONTENT,15);
+        add(panel,languageRow(editingLanguage,true),MATCH_PARENT,WRAP_CONTENT,9);
+        add(panel,label(t("出行时可能用到","Travel languages"),18,INK,true),MATCH_PARENT,WRAP_CONTENT,20);
+        add(panel,label(t("可多选。只需一台手机备齐双方语言，另一台可跳过下载。","Only one phone needs both languages. The other can skip downloading."),13,SUB,false),MATCH_PARENT,WRAP_CONTENT,7);
+        for(String tag:editingTrips)add(panel,languageRow(tag,false),MATCH_PARENT,WRAP_CONTENT,9);
+        add(panel,action(t("按目的地推荐","Choose a destination"),Artwork.LANGUAGE,false,()->pick(true)),MATCH_PARENT,WRAP_CONTENT,12);
+        TextView extra=line(panel,t("＋  直接选择语言","＋  Choose languages"),15,TEAL,true,4);
+        extra.setMinimumHeight(dp(45));extra.setOnClickListener(v->multi(t("出行语言","Travel languages"),Wire.LANGS,false));
+        TextView notes=label(t("中文繁简共用一个模型，译文可能使用简体。翻译在设备上完成，下载与 SDK 统计需要联网。","Chinese variants share a model. Chinese output may be simplified. Translation is local. Downloads and SDK metrics use the network."),12,SUB,false);
+        add(panel,notes,MATCH_PARENT,WRAP_CONTENT,7);
+        LinearLayout tools=stack(true);
+        TextView local=label(t("管理已下载","Manage packs"),13,TEAL,true);
+        TextView about=label(t("翻译说明","About translation"),13,TEAL,true);
+        local.setMinHeight(dp(44));about.setMinHeight(dp(44));local.setGravity(Gravity.CENTER);about.setGravity(Gravity.CENTER);
+        local.setOnClickListener(v->installed());about.setOnClickListener(v->aboutTranslation());
+        flex(tools,local);flex(tools,about);add(panel,tools,MATCH_PARENT,WRAP_CONTENT,4);
+        settingsStatus=line(l,"",13,SUB,false,9);
+        add(l,action(t("保存并准备离线包","Save & prepare packs"),Artwork.CHECK,true,this::saveLanguages),MATCH_PARENT,WRAP_CONTENT,10);
+        TextView skip=line(l,t("保存语言，暂不下载","Continue without downloading"),14,TEAL,false,3);
+        skip.setMinimumHeight(dp(42));skip.setOnClickListener(v->persist(false,false));
+        packStatus();
+    }
+    private void saveLanguages(){
+        if(missing()>0 && !packs.onWifi() && packs.online()){
+            dialog=new AlertDialog.Builder(this).setTitle(t("当前网络可能计费","No unmetered Wi-Fi"))
+                    .setMessage(t("本次下载约使用 "+30*missing()+" MB 流量。","These packs may use about "+30*missing()+" MB of data."))
+                    .setPositiveButton(t("允许本次使用流量","Use mobile data"),(d,w)->persist(true,true))
+                    .setNegativeButton(t("等 Wi-Fi","Wait for Wi-Fi"),(d,w)->persist(true,false)).show();
+        }else persist(true,false);
+    }
+    private void persist(boolean download,boolean cellular){
+        language=editingLanguage;trips.clear();trips.addAll(editingTrips);
+        saveRequested=download;
+        getPreferences(MODE_PRIVATE).edit().putString("language",language).putStringSet("trips",new LinkedHashSet<>(trips))
+                .putBoolean("configured",true).putBoolean("prepare",download).apply();
+        home();
+        packs.prepare(download?selected(language,trips):Collections.emptyList(),cellular,true);
+    }
+    private void pick(boolean byCountry){
+        List<String> options=new ArrayList<>();
+        if(byCountry)options.addAll(countries.keySet());else options.addAll(Arrays.asList(Wire.LANGS));
+        Map<String,String> display=new LinkedHashMap<>(),search=new HashMap<>();
+        for(String key:options) {
+            Locale region=byCountry?new Locale("",key):Locale.forLanguageTag(key);
+            String name=byCountry?region.getDisplayCountry(zh?Locale.SIMPLIFIED_CHINESE:Locale.ENGLISH):modelName(key);
+            display.put(key,name);
+            search.put(key,(key+" "+name+" "+(byCountry?region.getDisplayCountry(Locale.ENGLISH)+" "+region.getDisplayCountry(Locale.SIMPLIFIED_CHINESE):region.getDisplayLanguage(Locale.ENGLISH)+" "+region.getDisplayLanguage(Locale.SIMPLIFIED_CHINESE))).toLowerCase(Locale.ROOT));
+        }
+        if(byCountry){
+            java.text.Collator order=java.text.Collator.getInstance(zh?Locale.SIMPLIFIED_CHINESE:Locale.ENGLISH);
+            options.sort((x,y)->order.compare(display.get(x),display.get(y)));
+        }
+        List<String> shown=new ArrayList<>(options);
+        LinearLayout container=stack(false);
+        EditText field=new EditText(this);field.setHint(byCountry?t("搜索国家或地区","Find a country or region"):t("搜索语言","Search languages"));
+        field.setSingleLine();field.setTextSize(16);field.setPadding(dp(22),dp(12),dp(22),dp(12));
+        add(container,field,MATCH_PARENT,WRAP_CONTENT,10);
+        ListView list=new ListView(this);
+        ArrayAdapter<String> items=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>());
+        for(String key:shown)items.add(display.get(key));
+        list.setAdapter(items);add(container,list,MATCH_PARENT,dp(330),0);
+        field.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void afterTextChanged(android.text.Editable text){}
+            public void onTextChanged(CharSequence value,int start,int before,int count){
+                String query=value.toString().toLowerCase(Locale.ROOT).trim();
+                shown.clear();items.setNotifyOnChange(false);items.clear();
+                for(String key:options) if(search.get(key).contains(query)){shown.add(key);items.add(display.get(key));}
+                items.notifyDataSetChanged();
+            }
+        });
+        dialog=new AlertDialog.Builder(this).setTitle(byCountry?t("选择目的地","Destination"):t("我的惯用语言","My language"))
+                .setView(container).setNegativeButton(t("取消","Cancel"),null).show();
+        list.setOnItemClickListener((v,row,index,id)->{
+            String key=shown.get(index);dialog.dismiss();
+            if(byCountry) multi(display.get(key),countries.get(key),true);
+            else{editingLanguage=key;editingTrips.removeIf(tag->Wire.model(tag).equals(Wire.model(key)));languagePage();}
+        });
+    }
+    private void multi(String title,String[] candidates,boolean suggest){
+        List<String> options=new ArrayList<>();
+        if(candidates!=null)for(String tag:candidates)
+            if(Arrays.asList(Wire.LANGS).contains(tag) && !Wire.model(tag).equals(Wire.model(editingLanguage)))options.add(tag);
+        if(options.isEmpty()){
+            dialog=new AlertDialog.Builder(this).setTitle(title).setMessage(t("没有额外的推荐语言。你可以直接从列表选择。","No additional suggestions. Choose languages manually."))
+                    .setPositiveButton(t("选择语言","Languages"),(d,w)->multi(t("出行语言","Travel languages"),Wire.LANGS,false))
+                    .setNegativeButton(t("取消","Cancel"),null).show();return;
+        }
+        String[] names=new String[options.size()];boolean[] checks=new boolean[names.length];
+        for(int j=0;j<names.length;j++){String tag=options.get(j);names[j]=modelName(tag);checks[j]=suggest || editingTrips.contains(tag);}
+        dialog=new AlertDialog.Builder(this).setTitle(title).setMultiChoiceItems(names,checks,(d,n,set)->checks[n]=set)
+                .setPositiveButton(t("确定","Done"),(d,w)->{
+                    for(int j=0;j<checks.length;j++){if(checks[j])editingTrips.add(options.get(j));else editingTrips.remove(options.get(j));}
+                    languagePage();
                 }).setNegativeButton(t("取消","Cancel"),null).show();
+    }
+    private void installed(){
+        List<String> tags=packs.localTags();
+        String[] names=new String[tags.size()];
+        for(int i=0;i<tags.size();i++)names[i]=modelName(tags.get(i));
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(t("清理已下载的语言包","Remove downloaded packs"));
+        if(tags.isEmpty())b.setMessage(t("暂无可删除的语言包。英语已内置。","No packs to remove. English is built in."));
+        else b.setItems(names,(d,index)->{
+            String tag=tags.get(index);
+            dialog=new AlertDialog.Builder(this).setTitle(t("删除 ","Remove ")+names[index]+"?")
+                    .setMessage(t("离线翻译将暂时不可用。再次保存所选语言可以重新下载。","This affects offline translation. Save your choices again to download another copy."))
+                    .setNegativeButton(t("取消","Cancel"),null)
+                    .setPositiveButton(t("删除","Remove"),(a,w)->packs.delete(tag,()->{
+                        saveRequested=false;getPreferences(MODE_PRIVATE).edit().putBoolean("prepare",false).apply();
+                        if(settings)languagePage();
+                    },()->Toast.makeText(this,t("删除失败","Unable to delete"),Toast.LENGTH_SHORT).show())).show();
+        });
+        dialog=b.setNegativeButton(t("关闭","Close"),null).show();
+    }
+    private void aboutTranslation(){
+        String copy=t("机器翻译由 Google Translate 提供。译文可能出错，非英语语言之间的翻译可能经英语中转。请核对原文。聊天文字不会发送至翻译服务器。","Automatic translations by Google Translate can be incorrect. Translation between non-English languages may use English as an intermediate. Check the original. Chat text stays on the two phones.");
+        String disclaimer=t("Google 不对译文的准确性、可靠性、适销性、特定用途适用性或不侵权作任何明示或默示保证。","Google makes no express or implied warranties of accuracy, reliability, merchantability, suitability, or non-infringement for translated text.");
+        TextView content=label(copy+"\n\n"+disclaimer+"\n\nhttps://cloud.google.com/translate\n\nhttps://cloud.google.com/translate/attribution#disclaimer\n\nhttps://developers.google.com/ml-kit/terms",15,INK,false);
+        content.setTextColor(new TextView(this).getCurrentTextColor());
+        content.setPadding(dp(24),dp(16),dp(24),dp(10));
+        android.text.util.Linkify.addLinks(content,android.text.util.Linkify.WEB_URLS);
+        ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        dialog=new AlertDialog.Builder(this).setTitle(t("翻译说明","About translation"))
+            .setView(scroll).setPositiveButton(t("知道了","OK"),null).show();
     }
     private String[] required(){
         List<String> p=new ArrayList<>();
@@ -325,7 +573,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if(invitation==null) {
             long time=SystemClock.elapsedRealtime();
             if(time-lastForeign>2000 && scanHint!=null){
-                lastForeign=time;scanHint.setText(t("请扫描 NearTalk 生成的连接码","Use a code created in NearTalk"));
+                lastForeign=time;scanHint.setText(raw.startsWith("NT1:")?
+                        t("请两台手机都升级到 0.2.0。","Update both phones to 0.2.0."):t("请扫描 NearTalk 生成的连接码","Use a code created in NearTalk"));
             }
             return;
         }
@@ -356,7 +605,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         },5000);
     }
     @Override public void ready(String peer,long ms,boolean asHost) {
-        chatting=true;
+        chatting=true;peerLanguage=peer;
+        matchingLanguages=Wire.model(language).equals(Wire.model(peer));
         LinearLayout l=page(false);
         LinearLayout h=stack(true);
         View dot=new View(this);dot.setBackground(shape(0xff238451,12,0));add(h,dot,dp(9),dp(9),0);space(h,9);
@@ -367,7 +617,13 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         LinearLayout status=stack(false);status.setBackground(shape(LIGHT,16,0));status.setPadding(dp(10),dp(11),dp(10),dp(11));
         line(status,t("我用 ","Me · ")+Wire.display(language)+t("   /   对方用 ","    /    Peer · ")+Wire.display(peer),15,FOREST,true,0);
         String speed=asHost?t("双向验证 ","Handshake "):t("扫码后连接 ","Scan to chat ");
-        line(status,speed+ms+" ms"+t("  ·  仅传原文","  ·  Original text only"),12,SUB,false,6);
+        String role=switch(link.node()){
+            case LOCAL->t("本机负责双向翻译","This phone translates both ways");
+            case PEER->t("对方负责双向翻译","Peer translates both ways");
+            case NONE->matchingLanguages?t("相同语言 · 直接聊天","Same language"):t("缺少离线包 · 仅传原文","Missing packs · Originals only");
+        };
+        line(status,role,14,link.node()==Conversation.Node.NONE&&!matchingLanguages?WARN:TEAL,true,5);
+        line(status,speed+ms+" ms"+(link.hasBackup()?t(" · 有备用翻译"," · Backup ready"):""),12,SUB,false,4);
         add(l,status,MATCH_PARENT,WRAP_CONTENT,13);
         chatScroll=new ScrollView(this);chatScroll.setVerticalScrollBarEnabled(false);
         thread=stack(false);thread.setPadding(0,dp(6),0,dp(10));
@@ -378,7 +634,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         LinearLayout quick=stack(true);quick.setPadding(dp(14),dp(9),dp(14),dp(9));
         add(quick,art(Artwork.CHECK,TEAL),dp(17),dp(17),0);space(quick,6);
         add(quick,label(t("发送测试消息","Send test message"),14,TEAL,true),WRAP_CONTENT,WRAP_CONTENT,0);
-        clickable(quick,WHITE,22,LINE,()->sendMessage(t("你好！连接测试 👋","Hello! Connection test 👋"),false));
+        clickable(quick,WHITE,22,LINE,()->sendMessage(Wire.example(language),false));
         probe=quick;add(l,probe,WRAP_CONTENT,dp(46),6);
         LinearLayout compose=stack(true);
         input=new EditText(this);
@@ -407,7 +663,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         int id=link.post(msg);
         if(id<0 || thread==null)return;
         if(clearInput) input.setText("");
-        times.put(id,at);append(msg,id);
+        times.put(id,at);append(msg,id,true);
         updateControls();
     }
     private void updateControls(){
@@ -418,21 +674,119 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private void bottom(){
         if(chatScroll!=null) chatScroll.post(()->{if(chatScroll!=null && thread!=null) chatScroll.scrollTo(0,thread.getHeight());});
     }
-    private void append(String message,int id){
-        if(thread==null)return;
-        boolean mine=id!=0;
-        LinearLayout group=stack(false);group.setGravity(mine?Gravity.END:Gravity.START);
-        TextView bubble=label(message,17,mine?WHITE:INK,false);
-        bubble.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        bubble.setMaxWidth(Math.min(dp(380),(int)(getResources().getDisplayMetrics().widthPixels*.75)));
-        bubble.setBackground(shape(mine?TEAL:WHITE,18,mine?0:LINE));bubble.setPadding(dp(15),dp(11),dp(15),dp(11));
-        add(group,bubble,WRAP_CONTENT,WRAP_CONTENT,0);
-        if(mine) receipts.put(id,add(group,label(t("发送中…","Sending…"),12,SUB,false),WRAP_CONTENT,WRAP_CONTENT,4));
-        add(thread,group,MATCH_PARENT,WRAP_CONTENT,10);
-        if(thread.getChildCount()>151) thread.removeViewAt(1);
-        bottom();
+    private final Map<Integer,ChatLine> outgoing=new HashMap<>(),incoming=new HashMap<>();
+    private final Handler timeouts=new Handler(Looper.getMainLooper());
+    private String peerLanguage;
+    private boolean matchingLanguages;
+    private final class ChatLine {
+        final int id;
+        final boolean mine;
+        final String original;
+        final LinearLayout group=stack(false),body=stack(false);
+        final TextView primary,second,note;
+        boolean finished;
+        ChatLine(int id,String text,boolean mine){
+            this.id=id;this.mine=mine;original=text;
+            group.setGravity(mine?Gravity.END:Gravity.START);
+            body.setGravity(Gravity.START);
+            body.setBackground(shape(mine?TEAL:WHITE,18,mine?0:LINE));
+            body.setPadding(dp(14),dp(11),dp(14),dp(11));
+            primary=label(text,17,mine?WHITE:INK,false);
+            second=label("",15,mine?0xffdef4ec:SUB,false);
+            int w=Math.min(dp(355),(int)(getResources().getDisplayMetrics().widthPixels*.72));
+            for(TextView view:new TextView[]{primary,second}){
+                view.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                view.setMaxWidth(w);
+            }
+            add(body,primary,WRAP_CONTENT,WRAP_CONTENT,0);
+            add(body,second,WRAP_CONTENT,WRAP_CONTENT,5);second.setVisibility(View.GONE);
+            boolean waits=link.node()==Conversation.Node.LOCAL || (!mine && link.node()==Conversation.Node.PEER);
+            note=label(t("翻译中…","Translating…"),12,mine?0xffdcf9e8:SUB,false);
+            add(body,note,WRAP_CONTENT,WRAP_CONTENT,6);
+            if(!waits)note.setVisibility(View.GONE);
+            add(group,body,WRAP_CONTENT,WRAP_CONTENT,0);
+            if(mine) receipts.put(id,add(group,label(t("发送中…","Sending…"),12,SUB,false),WRAP_CONTENT,WRAP_CONTENT,4));
+            group.setTag(this);
+        }
+        void render(String result){
+            if(finished)return;
+            finished=true;
+            if(result==null){
+                note.setText(t("未能翻译 · 保留原文","Translation unavailable"));
+                note.setVisibility(View.VISIBLE);
+            }else{
+                note.setVisibility(View.GONE);
+                primary.setText(mine?original:result);
+                second.setText(mine?result:original);
+                second.setVisibility(View.VISIBLE);
+                ImageView logo=new ImageView(MainActivity.this);
+                logo.setImageResource(R.drawable.powered_by_google_translate);
+                logo.setContentDescription("Powered by Google Translate");
+                logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                logo.setPadding(dp(5),dp(4),dp(5),dp(4));
+                logo.setBackground(shape(WHITE,5,0));
+                add(body,logo,dp(186),dp(24),7);
+            }
+            if(chatScroll!=null && !chatScroll.canScrollVertically(1)) bottom();
+        }
     }
-    @Override public void incoming(String m){append(m,0);}
+    private void append(String message,int id,boolean mine){
+        if(thread==null || link==null)return;
+        ChatLine row=new ChatLine(id,message,mine);
+        (mine?outgoing:incoming).put(id,row);
+        add(thread,row.group,MATCH_PARENT,WRAP_CONTENT,10);
+        if(thread.getChildCount()>Conversation.HISTORY+1){
+            ChatLine old=(ChatLine)thread.getChildAt(1).getTag();
+            (old.mine?outgoing:incoming).remove(old.id);
+            thread.removeViewAt(1);
+        }
+        bottom();
+        if(link.node()==Conversation.Node.LOCAL) translate(row,false);
+        else if(!mine && link.node()==Conversation.Node.PEER) {
+            long current=page;
+            timeouts.postDelayed(()->{
+                if(current==page && !row.finished && row.note.getVisibility()==View.VISIBLE)
+                    row.note.setText(t("等待对方译文 · 可先查看原文","Waiting for translation"));
+            },12000);
+        }
+    }
+    private void translate(ChatLine row,boolean fallback){
+        BleLink session=link;
+        long current=page;
+        String from=row.mine?language:peerLanguage,to=row.mine?peerLanguage:language;
+        row.note.setText(t("翻译中…","Translating…"));row.note.setVisibility(View.VISIBLE);
+        class Task implements OfflinePacks.Result,Runnable{
+            private boolean done;
+            @Override public void run(){complete(null);}
+            @Override public void complete(String value){
+                if(done || page!=current || !chatting || session!=link || isDestroyed())return;
+                done=true;timeouts.removeCallbacks(this);
+                if(value!=null && Wire.bytes(value).length>Wire.MAX_TRANSLATION)value=null;
+                if(row.mine){
+                    if(!session.attach(row.id,value))value=null;
+                }else if(value==null && !fallback && session.hasBackup() && session.askBackup(row.id)){
+                    row.note.setText(t("正在使用对方的离线包…","Using peer’s packs…"));
+                    return;
+                }
+                if(session==link && page==current)row.render(value);
+            }
+        }
+        Task task=new Task();
+        timeouts.postDelayed(task,25000);
+        packs.translate(from,to,row.original,task);
+    }
+    @Override public boolean canTranslate(String from,String to){return packs.canTranslate(from,to);}
+    @Override public void incoming(int id,String message){append(message,id,false);}
+    @Override public void translation(int id,String result){
+        ChatLine row=incoming.get(id);
+        if(row==null || row.finished || link==null)return;
+        if(result==null && link.hasBackup() && link.node()==Conversation.Node.PEER) translate(row,true);
+        else row.render(result);
+    }
+    @Override public void backup(int id){
+        ChatLine row=outgoing.get(id);
+        if(row!=null)translate(row,true);else if(link!=null)link.attach(id,null);
+    }
     @Override public void receipt(int id){
         TextView state=receipts.remove(id);Long time=times.remove(id);
         if(state!=null && time!=null) state.setText(t("已送达  ·  往返 ","Delivered  ·  RTT ")+(SystemClock.elapsedRealtime()-time)+" ms");
@@ -503,6 +857,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
     @Override protected void onDestroy(){
         main.removeCallbacksAndMessages(null);
+        timeouts.removeCallbacksAndMessages(null);
+        if(packs!=null)packs.close();
         if(link!=null)link.close();
         stopCamera();if(dialog!=null) dialog.dismiss();
         super.onDestroy();

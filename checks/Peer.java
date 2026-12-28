@@ -11,7 +11,11 @@ public final class Peer implements Conversation.Events {
     private static byte[] decode(String b){return Base64.getDecoder().decode(b);}
     @Override public void transmit(List<byte[]> parts){for(byte[] b:parts)say("part "+encode(b));}
     @Override public void connected(String lang){say("ready "+lang);}
-    @Override public void received(String text){say("text "+encode(Wire.bytes(text)));}
+    private boolean capable;
+    @Override public boolean canTranslate(String source, String target) {return capable;}
+    @Override public void translated(int id,String text){say("patch "+id+" "+(text==null?"-":encode(Wire.bytes(text))));}
+    @Override public void backupRequested(int id){say("backup "+id);}
+    @Override public void received(int id,String text){say("text "+encode(Wire.bytes(text)));}
     @Override public void delivered(int id){say("ack "+id);}
     @Override public void remoteLeft(){say("left");}
     public static void main(String[] args) throws Exception {
@@ -21,6 +25,15 @@ public final class Peer implements Conversation.Events {
         for(String command;(command=r.readLine())!=null;){
             String[] pieces=command.split(" ",2);
             switch(pieces[0]) {
+                case "packs":peer.capable=true;break;
+                case "role":say("role "+chat.node().name());break;
+                case "patch":
+                    String[] args2=pieces[1].split(" ",2);
+                    if(!chat.attach(Integer.parseInt(args2[0]),args2[1].equals("-")?null:Wire.string(decode(args2[1]))))throw new IllegalStateException();
+                    break;
+                case "backup":
+                    if(!chat.askBackup(Integer.parseInt(pieces[1])))throw new IllegalStateException();
+                    break;
                 case "host":
                     Wire.Invitation invite=Wire.Invitation.create();
                     say("invite "+invite.encode());

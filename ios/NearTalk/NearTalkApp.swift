@@ -76,7 +76,7 @@ private struct TwoPhones: View {
 
 struct NearView: View {
     @ObservedObject var model: LinkModel
-    @State private var languages = false
+    @State private var languages = !UserDefaults.standard.bool(forKey: "profileConfigured")
     @State private var leave = false
     @FocusState private var editing: Bool
     private var languageName: String { Languages.name(model.language) }
@@ -108,27 +108,7 @@ struct NearView: View {
             } message: { Text(tr("断开连接并清空本机聊天内容。","Disconnect and clear messages on this phone.")) }
     }
     private var languageSheet: some View {
-        NavigationStack {
-            List(Languages.all.indices, id: \.self) { index in
-                let item = Languages.all[index]
-                Button {
-                    model.language = item.code
-                    languages = false
-                } label: {
-                    HStack {
-                        Text(item.name)
-                        Spacer()
-                        if model.language == item.code { Image(systemName: "checkmark") }
-                    }.contentShape(Rectangle())
-                }
-            }.navigationTitle(tr("我的惯用语言","My language"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("取消","Cancel")) { languages = false }
-                    }
-                }
-        }.tint(.foliage)
+        LanguageSettings(model: model).tint(.foliage)
     }
     @ViewBuilder private var home: some View {
         HStack {
@@ -149,7 +129,10 @@ struct NearView: View {
         Button { languages = true } label: {
             HStack {
                 Image(systemName: "globe").foregroundColor(.captionInk)
-                Text(tr("我的惯用语言","My language")).foregroundColor(.ink)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("语言与离线包","Languages & packs")).fontWeight(.semibold).foregroundColor(.ink)
+                    PackSummary(packs: model.packs, primary: model.language)
+                }
                 Spacer()
                 Text(languageName).fontWeight(.semibold)
                 Image(systemName: "chevron.right").font(.caption)
@@ -236,7 +219,8 @@ struct NearView: View {
                 Text(tr("我用 \(languageName)   /   对方用 \(peer)", "Me · \(languageName)   /   Peer · \(peer)"))
                     .font(.subheadline.bold()).foregroundColor(.forest)
                 let prefix = model.isHost ? tr("双向验证 ","Handshake ") : tr("扫码后连接 ","Scan to chat ")
-                Text(prefix + "\(model.elapsed) ms" + tr("  ·  仅传原文","  ·  Original text only"))
+                Text(model.role).font(.subheadline.bold()).foregroundColor(.foliage)
+                Text(prefix + "\(model.elapsed) ms" + (model.standby ? tr(" · 有备用翻译"," · Backup ready") : ""))
                     .font(.caption).foregroundColor(.captionInk)
             }.multilineTextAlignment(.center).padding(12).frame(maxWidth: .infinity)
                 .background(Color.mintWash, in: RoundedRectangle(cornerRadius: 16))
@@ -252,6 +236,7 @@ struct NearView: View {
                     }.padding(.vertical, 5)
                 }.scrollDismissesKeyboard(.interactively)
                     .onChange(of: model.lines.last?.id) { _ in proxy.scrollTo("bottom", anchor: .bottom) }
+                    .onChange(of: model.lines.last?.translationState) { _ in proxy.scrollTo("bottom", anchor: .bottom) }
                     .onChange(of: editing) { showing in
                         if showing {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { proxy.scrollTo("bottom", anchor: .bottom) }
@@ -259,7 +244,7 @@ struct NearView: View {
                     }
             }
             Button {
-                model.send(tr("你好！连接测试 👋","Hello! Connection test 👋"), clearDraft: false)
+                model.send(Languages.example(model.language), clearDraft: false)
             } label: {
                 Label(tr("发送测试消息","Send test message"), systemImage: "checkmark")
                     .font(.subheadline.bold()).padding(.horizontal, 16).frame(minHeight: 44)
@@ -288,7 +273,23 @@ private struct MessageBubble: View {
     let item: LineItem
     var body: some View {
         VStack(alignment: item.mine ? .trailing : .leading, spacing: 4) {
-            Text(item.text).foregroundColor(item.mine ? .white : .ink).padding(13)
+            VStack(alignment: .leading, spacing: 6) {
+                if case .done(let value) = item.translationState {
+                    Text(verbatim: item.mine ? item.text : value)
+                    Text(verbatim: item.mine ? value : item.text)
+                        .font(.subheadline).foregroundColor(item.mine ? .mintWash : .captionInk)
+                    Image("Attribution").resizable().scaledToFit().frame(width: 176, height: 16)
+                        .padding(5).background(.white, in: RoundedRectangle(cornerRadius: 5))
+                        .accessibilityLabel("Powered by Google Translate")
+                } else {
+                    Text(verbatim: item.text)
+                    if item.translationState == .working {
+                        Text(tr("翻译中…","Translating…")).font(.caption)
+                    } else if item.translationState == .failed {
+                        Text(tr("未能翻译 · 保留原文","Translation unavailable")).font(.caption)
+                    }
+                }
+            }.foregroundColor(item.mine ? .white : .ink).padding(13)
                 .background(item.mine ? Color.foliage : .white, in: RoundedRectangle(cornerRadius: 17))
             if item.mine {
                 if let ms = item.roundTrip {

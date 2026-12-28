@@ -10,13 +10,18 @@ public class ConversationTest {
         final ArrayList<String> messages = new ArrayList<>();
         final ArrayList<Integer> acks = new ArrayList<>();
         String language;
-        boolean ended;
+        boolean ended, capable;
+        int backupID;
+        final Map<Integer,String> patches=new HashMap<>();
         @Override public void transmit(List<byte[]> parts) {
             for(byte[] p:parts) assertTrue(p.length>0 && p.length<=20);
             out.addAll(parts);
         }
         @Override public void connected(String peer){ language=peer; }
-        @Override public void received(String msg){ messages.add(msg); }
+        @Override public boolean canTranslate(String from,String to){return capable;}
+        @Override public void translated(int id,String value){patches.put(id,value);}
+        @Override public void backupRequested(int id){backupID=id;}
+        @Override public void received(int id,String msg){ messages.add(msg); }
         @Override public void delivered(int id){ acks.add(id); }
         @Override public void remoteLeft(){ ended=true; }
     }
@@ -74,7 +79,7 @@ public class ConversationTest {
         assertEquals(84,qr.length());
         assertEquals(qr,Wire.Invitation.parse(qr).encode());
         assertNull(Wire.Invitation.parse(qr+"x"));
-        assertNull(Wire.Invitation.parse("NT2"+qr.substring(3)));
+        assertNull(Wire.Invitation.parse("NT1"+qr.substring(3)));
         assertNull(Wire.Invitation.parse(qr.toUpperCase(Locale.ROOT)));
         assertNull(Wire.Invitation.parse("https://example.com"));
         assertNull(Wire.Invitation.parse(null));
@@ -95,10 +100,64 @@ public class ConversationTest {
         assertThrows(Exception.class,()->{while(!a.right.out.isEmpty())b.h.consume(a.right.out.remove());});
     }
     @Test public void invalidFraming() {
-        for(byte[] input:new byte[][]{{},{0,0},{0,28},{3,0},new byte[21]}){
+        for(byte[] input:new byte[][]{{},{0,0},{0,28},{7,42},new byte[21]}){
             Wire w=new Wire(Wire.Invitation.create(),true);
             assertThrows(Exception.class,()->w.accept(input));
         }
+    }
+    @Test public void agreementAndAttachment() throws Exception {
+        for(int mask=0; mask<4; mask++) {
+            Pair p=new Pair();p.left.capable=(mask&1)!=0;p.right.capable=(mask&2)!=0;p.pair();
+            Conversation.Node host=p.h.node(), scanner=p.c.node();
+            if(mask==0){
+                assertEquals(Conversation.Node.NONE,host);assertEquals(host,scanner);
+                p.c.sendText("Hello",0);p.flush();assertFalse(p.c.attach(1,"Salut"));
+                continue;
+            }
+            boolean h=p.left.capable;
+            assertEquals(h?Conversation.Node.LOCAL:Conversation.Node.PEER,host);
+            assertEquals(h?Conversation.Node.PEER:Conversation.Node.LOCAL,scanner);
+            Conversation primary=h?p.h:p.c, other=h?p.c:p.h;
+            assertEquals(mask==3,primary.hasBackup());assertEquals(mask==3,other.hasBackup());
+            Radio sink=h?p.right:p.left;
+            for(int j=1;j<=4;j++){
+                primary.sendText("Bonjour "+j,1);
+                other.sendText("你好 "+j,1);
+            }
+            p.flush();
+            assertFalse(other.attach(1,"not authorized"));
+            assertFalse(primary.attach(5,"future"));
+            assertTrue(primary.attach(2,"🌎".repeat(450)));
+            assertTrue(primary.attach(3,"we".repeat(901)));
+            assertTrue(primary.attach(4,null));
+            assertTrue(primary.attach(1,"Uno"));
+            assertFalse(primary.attach(1,"Duplicate"));
+            p.flush();
+            assertEquals(4,sink.patches.size());assertEquals(4,sink.messages.size());
+            assertEquals("Uno",sink.patches.get(1));assertNull(sink.patches.get(3));assertNull(sink.patches.get(4));
+            assertEquals("🌎".repeat(450),sink.patches.get(2));
+            assertFalse(other.askBackup(1));
+            assertEquals(mask==3,primary.askBackup(2));
+            if(mask==3){
+                p.flush();
+                assertEquals(2,sink.backupID);
+                assertTrue(other.attach(2,"Depuis le téléphone de secours"));
+                p.flush();assertEquals("Depuis le téléphone de secours",p.left.patches.get(2));
+            }
+        }
+    }
+    @Test public void sameLanguageDoesNotTranslate() throws Exception {
+        Radio a=new Radio(),b=new Radio();a.capable=b.capable=true;
+        Wire.Invitation ticket=Wire.Invitation.create();
+        Conversation h=new Conversation(ticket,true,"zh-Hans",a);
+        Conversation c=new Conversation(Wire.Invitation.parse(ticket.encode()),false,"zh-Hant",b);
+        c.start();
+        while(!a.out.isEmpty()||!b.out.isEmpty()){
+            if(!a.out.isEmpty())c.consume(a.out.remove());
+            if(!b.out.isEmpty())h.consume(b.out.remove());
+        }
+        assertEquals(Conversation.Node.NONE,h.node());assertEquals(Conversation.Node.NONE,c.node());
+        assertFalse(h.hasBackup());
     }
     @Test public void variedSplits() throws Exception {
         for(int length=1;length<=600;length++) {

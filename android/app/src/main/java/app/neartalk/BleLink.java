@@ -17,7 +17,10 @@ final class BleLink implements Conversation.Events {
         void stage(Stage stage);
         void invite(String code);
         void ready(String language,long elapsed,boolean host);
-        void incoming(String message);
+        boolean canTranslate(String source,String target);
+        void incoming(int id,String message);
+        void translation(int id,String value);
+        void backup(int id);
         void receipt(int id);
         void ended(Problem error,int status);
     }
@@ -282,7 +285,7 @@ final class BleLink implements Conversation.Events {
     }
     @Override public void transmit(List<byte[]> parts) {
         if(closed) return;
-        if(queue.size()+parts.size()>200){fail(Problem.GATT,-5);return;}
+        if(queue.size()+parts.size()>640){fail(Problem.GATT,-5);return;}
         queue.addAll(parts);
         pump();
     }
@@ -322,7 +325,23 @@ final class BleLink implements Conversation.Events {
     @Override public void connected(String language){
         if(!closed){ linked=true; ui.ready(language,now()-started,host); }
     }
-    @Override public void received(String message){ if(!closed) ui.incoming(message); }
+    Conversation.Node node(){return chat.node();}
+    boolean hasBackup(){return chat.hasBackup();}
+    @Override public boolean canTranslate(String source,String target){return ui.canTranslate(source,target);}
+    @Override public void received(int id,String message){ if(!closed) ui.incoming(id,message); }
+    @Override public void translated(int id,String value){if(!closed)ui.translation(id,value);}
+    @Override public void backupRequested(int id){if(!closed)ui.backup(id);}
+    boolean attach(int id,String value) {
+        if(closed || closing || chat==null)return false;
+        boolean saturated=queue.size()>480;
+        try {return chat.attach(id,saturated?null:value) && !closed && !saturated;}
+        catch(Exception ex){fail(Problem.GATT,0);return false;}
+    }
+    boolean askBackup(int id) {
+        if(closed || closing || chat==null)return false;
+        try {return chat.askBackup(id) && !closed;}
+        catch(Exception ex){fail(Problem.GATT,0);return false;}
+    }
     @Override public void delivered(int id){ if(!closed) ui.receipt(id); }
     @Override public void remoteLeft(){ fail(Problem.LEFT,0); }
     void leave() {

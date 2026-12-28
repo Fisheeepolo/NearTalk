@@ -1,0 +1,7 @@
+source 'https://cdn.cocoapods.org/'
+platform :ios, '16.0'
+
+target 'NearTalk' do
+  use_frameworks! :linkage => :static
+  pod 'GoogleMLKit/Translate', '8.0.0'
+end

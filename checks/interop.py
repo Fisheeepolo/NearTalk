@@ -11,7 +11,7 @@ ANDROID = BASE.parent / "android/app/src/main/java/app/neartalk"
 IOS = BASE.parent / "ios/NearTalk"
 data = ["Hi!", "你好 👋", "L’été à 北京", "مرحبا 123", "びょういん", "🌍" * 150] + ["a" * j for j in (5, 6, 19, 20, 21, 39, 40, 41, 599, 600)]
 
-def verify(host_cmd, client_cmd):
+def verify(host_cmd, client_cmd, packs):
     peers = [subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              text=True, encoding="utf-8") for cmd in (host_cmd, client_cmd)]
     frames = deque()
@@ -37,13 +37,19 @@ def verify(host_cmd, client_cmd):
             submit(*frames.popleft())
 
     try:
+        for who in packs:
+            submit(who, "packs")
         submit(0, "host")
         cmd, invitation = signals[0].pop().split()
-        assert cmd == "invite" and invitation.startswith("NT1:") and len(invitation) == 84
+        assert cmd == "invite" and invitation.startswith("NT2:") and len(invitation) == 84
         submit(1, "join "+invitation)
         flush()
         assert signals[0].pop() == "ready fr"
         assert signals[1].pop() == "ready zh-Hans"
+        node = min(packs) if packs else None
+        for who in range(2):
+            submit(who, "role")
+            assert signals[who].pop() == "role " + ("NONE" if node is None else "LOCAL" if who == node else "PEER")
         for sequence, text in enumerate(data, 1):
             encoded = base64.b64encode(text.encode("utf-8")).decode()
             submit(0, "send " + encoded)
@@ -52,6 +58,20 @@ def verify(host_cmd, client_cmd):
             for events in signals:
                 assert events == ["text " + encoded, "ack " + str(sequence)], events
                 events.clear()
+        if packs:
+            # Attach in reverse order after receipts. Empty results signal failure, never a second message.
+            for i in reversed(range(1,len(data)+1)):
+                patch = "-" if i == 1 else base64.b64encode(("译" * (600 if i == 2 else i)).encode()).decode()
+                submit(node, f"patch {i} " + patch)
+                flush()
+                assert signals[1-node].pop() == f"patch {i} " + patch
+            if len(packs) == 2:
+                submit(0,"backup 4")
+                flush()
+                assert signals[1].pop() == "backup 4"
+                submit(1,"patch 4 YWJj")
+                flush()
+                assert signals[0].pop() == "patch 4 YWJj"
         submit(1, "end")
         flush()
         assert signals == [["left"], []]
@@ -74,5 +94,6 @@ with tempfile.TemporaryDirectory() as folder:
         subprocess.run(["swiftc", IOS / "Wire.swift", BASE / "main.swift", "-o", binary], check=True)
         swift = [binary]
     for host, client, name in [(java, swift, "Java host / Swift scanner"), (swift, java, "Swift host / Java scanner")]:
-        verify(host, client)
-        print(f"PASS {name}: invite, handshake, languages, {2*len(data)} messages and receipts, exit")
+        for packs in [(),(0,),(1,),(0,1)]:
+            verify(host, client, packs)
+            print(f"PASS {name} with packs on {packs}: roles, {2*len(data)} texts and receipts, patches, exit")

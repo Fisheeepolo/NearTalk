@@ -1,0 +1,258 @@
+AC en
+AD ca es
+AE ar en
+AF fa
+AG en
+AI en
+AL sq
+AM ru
+AO pt
+AQ
+AR es
+AS en
+AT de en
+AU en
+AW nl
+AX sv
+AZ
+BA hr en
+BB en
+BD bn en
+BE nl fr de en
+BF fr
+BG bg en ru
+BH ar
+BI fr en
+BJ fr
+BL fr
+BM en
+BN ms
+BO es
+BQ nl
+BR pt
+BS en
+BT
+BV no
+BW en
+BY ru be
+BZ en es
+CA en fr
+CC en ms
+CD fr sw
+CF fr
+CG fr
+CH de fr it en
+CI fr
+CK en
+CL es
+CM fr en
+CN zh-Hans
+CO es
+CP
+CQ en
+CR es
+CU es
+CV pt
+CW nl
+CX en
+CY el tr en
+CZ cs en sk de
+DE de en fr
+DG en
+DJ fr ar
+DK da en de
+DM en
+DO es
+DZ ar fr
+EA es
+EC es
+EE et ru en fi
+EG ar en
+EH ar
+ER en ar
+ES es en ca
+ET en
+FI fi sv en de
+FJ en hi
+FK en
+FM en
+FO
+FR fr en
+GA fr
+GB en fr
+GD en
+GE ka
+GF fr
+GG en
+GH en
+GI en es
+GL
+GM en
+GN fr
+GP fr
+GQ es fr pt
+GR el en
+GS en
+GT es
+GU en
+GW pt fr
+GY en
+HK zh-Hant en
+HM
+HN es
+HR hr en
+HT ht fr
+HU hu en de
+IC es
+ID id
+IE en ga
+IL he ar en
+IM en
+IN hi en
+IO en
+IQ ar en
+IR fa
+IS is
+IT it en fr
+JE en
+JM en
+JO ar en
+JP ja
+KE sw en
+KG ru
+KH
+KI en
+KM ar fr
+KN en
+KP ko
+KR ko
+KW ar
+KY en
+KZ ru en
+LA
+LB ar en fr
+LC en
+LI de
+LK ta
+LR en
+LS en
+LT lt ru en
+LU fr de en pt
+LV lv en ru
+LY ar
+MA ar fr
+MC fr
+MD ro
+ME
+MF fr
+MG fr en
+MH en
+MK mk sq
+ML fr
+MM
+MN
+MO zh-Hant pt en
+MP en
+MQ fr
+MR ar
+MS en
+MT mt en it
+MU fr en
+MV en
+MW en
+MX es
+MY ms en zh-Hans
+MZ pt
+NA en af
+NC fr
+NE fr
+NF en
+NG en
+NI es
+NL nl en de fr
+NO no
+NP
+NR en
+NU en
+NZ en
+OM ar
+PA es
+PE es
+PF fr
+PG en
+PH en tl es
+PK ur en
+PL pl en de ru
+PM fr
+PN en
+PR es en
+PS ar
+PT pt en fr
+PW en
+PY es
+QA ar
+RE fr ta
+RO ro en
+RS sq
+RU ru
+RW en fr
+SA ar
+SB en
+SC fr en
+SD ar en
+SE sv en
+SG en zh-Hans ms ta
+SH en
+SI sl hr en de
+SJ no ru
+SK sk cs en de
+SL en
+SM it
+SN fr
+SO ar
+SR nl
+SS en ar
+ST pt fr
+SV es
+SX en nl
+SY ar
+SZ en
+TA en
+TC en
+TD ar fr
+TF fr
+TG fr
+TH th en
+TJ
+TK en
+TL pt
+TM
+TN ar fr
+TO en
+TR tr en
+TT en
+TV en
+TW zh-Hant
+TZ sw en
+UA uk ru
+UG sw en
+UM en
+US en
+UY es
+UZ
+VA it
+VC en
+VE es
+VG en
+VI en
+VN vi
+VU en fr
+WF fr
+WS en
+XK sq
+YE ar
+YT fr
+ZA en
+ZM en
+ZW en
+ZZ

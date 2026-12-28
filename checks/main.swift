@@ -5,16 +5,26 @@ func report(_ string: String) {
 }
 
 var chat: Conversation?
+var capable = false
 while let line = readLine() {
     let command = line.split(separator: " ", maxSplits: 1).map(String.init)
     switch command[0] {
+    case "packs": capable = true
+    case "role":
+        if let c = chat { report("role " + String(describing: c.node).uppercased()) }
+    case "patch":
+        let bits = command[1].split(separator: " ", maxSplits: 1).map(String.init)
+        let result = bits[1] == "-" ? nil : Data(base64Encoded: bits[1]).flatMap { String(data: $0, encoding: .utf8) }
+        guard let id = UInt32(bits[0]), try chat?.attach(id, translation: result) == true else { throw WireError.invalid }
+    case "backup":
+        guard let id = UInt32(command[1]), try chat?.askBackup(id) == true else { throw WireError.invalid }
     case "host":
         let ticket = Invitation()
         report("invite " + ticket.encoded)
-        chat = Conversation(ticket, host: true, language: "zh-Hans")
+        chat = Conversation(ticket, host: true, language: "zh-Hans") { _,_ in capable }
     case "join":
         guard let ticket = Invitation(code: command[1]) else { throw WireError.invalid }
-        chat = Conversation(ticket, host: false, language: "fr")
+        chat = Conversation(ticket, host: false, language: "fr") { _,_ in capable }
         try chat?.start()
     case "send":
         guard let data = Data(base64Encoded: command[1]),
@@ -25,7 +35,11 @@ while let line = readLine() {
         if let event = try chat?.consume(data) {
             switch event {
             case .ready(let language): report("ready " + language)
-            case .text(let text): report("text " + Data(text.utf8).base64EncodedString())
+            case .translation(let id, let text):
+                let v = text.map { Data($0.utf8).base64EncodedString() } ?? "-"
+                report("patch \(id) " + v)
+            case .backup(let id): report("backup \(id)")
+            case .text(_, let text): report("text " + Data(text.utf8).base64EncodedString())
             case .receipt(let id): report("ack \(id)")
             case .left: report("left")
             }
