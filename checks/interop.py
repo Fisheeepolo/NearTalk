@@ -1,0 +1,78 @@
+"""Drive independent Java and Swift processes over an ordered, 20-byte simulated ATT channel."""
+import base64
+from collections import deque
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+BASE = Path(__file__).resolve().parent
+ANDROID = BASE.parent / "android/app/src/main/java/app/neartalk"
+IOS = BASE.parent / "ios/NearTalk"
+data = ["Hi!", "你好 👋", "L’été à 北京", "مرحبا 123", "びょういん", "🌍" * 150] + ["a" * j for j in (5, 6, 19, 20, 21, 39, 40, 41, 599, 600)]
+
+def verify(host_cmd, client_cmd):
+    peers = [subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             text=True, encoding="utf-8") for cmd in (host_cmd, client_cmd)]
+    frames = deque()
+    signals = [[], []]
+    def submit(who, command):
+        peer = peers[who]
+        peer.stdin.write(command + "\n")
+        peer.stdin.flush()
+        while True:
+            raw = peer.stdout.readline()
+            assert raw, "peer aborted"
+            value = raw.strip()
+            if value == "done":
+                break
+            if value.startswith("part "):
+                b64 = value.split(" ")[1]
+                assert 1 <= len(base64.b64decode(b64)) <= 20
+                frames.append((1-who, "in "+b64))
+            else:
+                signals[who].append(value)
+    def flush():
+        while frames:
+            submit(*frames.popleft())
+
+    try:
+        submit(0, "host")
+        cmd, invitation = signals[0].pop().split()
+        assert cmd == "invite" and invitation.startswith("NT1:") and len(invitation) == 84
+        submit(1, "join "+invitation)
+        flush()
+        assert signals[0].pop() == "ready fr"
+        assert signals[1].pop() == "ready zh-Hans"
+        for sequence, text in enumerate(data, 1):
+            encoded = base64.b64encode(text.encode("utf-8")).decode()
+            submit(0, "send " + encoded)
+            submit(1, "send " + encoded)
+            flush()
+            for events in signals:
+                assert events == ["text " + encoded, "ack " + str(sequence)], events
+                events.clear()
+        submit(1, "end")
+        flush()
+        assert signals == [["left"], []]
+    finally:
+        for peer in peers:
+            peer.stdin.close()
+            peer.wait(timeout=15)
+            assert peer.returncode == 0
+
+with tempfile.TemporaryDirectory() as folder:
+    subprocess.run(["javac", "-encoding", "UTF-8", "-d", folder, ANDROID / "Conversation.java",
+                    ANDROID / "Wire.java", BASE / "Peer.java"], check=True)
+    java = ["java", "-cp", folder, "app.neartalk.Peer"]
+    if os.environ.get("NT_SWIFT_CHECK"):
+        swift = [os.environ["NT_SWIFT_CHECK"]]
+    elif os.environ.get("NT_WSL_CHECK"):
+        swift = ["wsl.exe", "-d", "Ubuntu", "--exec", os.environ["NT_WSL_CHECK"]]
+    else:
+        binary = Path(folder) / "swift-peer"
+        subprocess.run(["swiftc", IOS / "Wire.swift", BASE / "main.swift", "-o", binary], check=True)
+        swift = [binary]
+    for host, client, name in [(java, swift, "Java host / Swift scanner"), (swift, java, "Swift host / Java scanner")]:
+        verify(host, client)
+        print(f"PASS {name}: invite, handshake, languages, {2*len(data)} messages and receipts, exit")

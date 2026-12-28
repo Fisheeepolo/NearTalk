@@ -1,0 +1,16 @@
+*.jks
+*.keystore
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+*.apk
+*.idsig
+__pycache__/
+
+/dist/

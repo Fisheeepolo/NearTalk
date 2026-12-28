@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">NearTalk</string>
+    <color name="icon_bg">#07574E</color>
+    <style name="NearTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#006B5D</item>
+        <item name="android:windowBackground">#F6F8F4</item>
+        <item name="android:statusBarColor">#F6F8F4</item>
+        <item name="android:navigationBarColor">#F6F8F4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

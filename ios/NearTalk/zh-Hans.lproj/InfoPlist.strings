@@ -1,0 +1,2 @@
+"NSBluetoothAlwaysUsageDescription" = "通过蓝牙与眼前的手机直连，在没有网络时收发消息。";
+"NSCameraUsageDescription" = "扫描另一台手机上的一次性连接码。";
