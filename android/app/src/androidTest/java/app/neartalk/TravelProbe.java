@@ -45,7 +45,46 @@ final class TravelProbe {
             return false;
         }
     }
+    // Invoke the real production path, including its model lookup and completion listeners.
+    // One instrumentation launch must start a fresh, offline process for each cold trial.
+    private void simultaneous(String code,Bundle result) throws Exception {
+        ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
+        if(cm==null || cm.getActiveNetwork()!=null)throw new IllegalStateException("Needs offline device");
+        if(!Arrays.asList(Wire.LANGS).contains(code) || Wire.model(code).equals("zh"))
+            throw new IllegalArgumentException("Pick a non-Chinese target");
+        java.util.concurrent.atomic.AtomicReference<OfflinePacks> owner=new java.util.concurrent.atomic.AtomicReference<>();
+        CountDownLatch ready=new CountDownLatch(1);
+        test.runOnMainSync(()->{
+            OfflinePacks packs=new OfflinePacks(context);owner.set(packs);
+            packs.observe(()->{});
+            packs.refresh(ready::countDown);
+        });
+        try{
+            if(!ready.await(15,TimeUnit.SECONDS))throw new IOException("Model lookup timeout");
+            final int count=8;
+            String[] replies=new String[count];
+            CountDownLatch done=new CountDownLatch(count);
+            test.runOnMainSync(()->{
+                for(int i=0;i<count;i++){
+                    int index=i;
+                    String from=i%2==0?"zh-Hans":code;
+                    String to=i%2==0?code:"zh-Hans";
+                    owner.get().translate(from,to,Wire.example(from),v->{replies[index]=v;done.countDown();});
+                }
+            });
+            if(!done.await(35,TimeUnit.SECONDS))throw new IOException("Cold response timeout");
+            for(int i=0;i<count;i++) {
+                String from=i%2==0?"zh-Hans":code;
+                if(Wire.blank(replies[i]) || Wire.example(from).equals(replies[i]) ||
+                        !replies[i].equals(replies[i%2]))throw new IOException("Missing or mismatched response");
+            }
+            if(cm.getActiveNetwork()!=null)throw new IllegalStateException("Unexpected network");
+            result.putInt("simultaneous",count);
+            result.putBoolean("offline",true);
+        }finally{test.runOnMainSync(()->owner.get().close());}
+    }
     void run(String action,String list,boolean download,Bundle result) throws Exception {
+        if(action.equals("simultaneous") && !download){simultaneous(list,result);return;}
         if(action.equals("prepare")){
             LinkedHashSet<String> codes=new LinkedHashSet<>();
             for(String lang:list.split(",")){
@@ -89,8 +128,7 @@ final class TravelProbe {
                     previous=pair;
                     status("pair "+pair);
                     if(codes.contains(a) && codes.contains(b)){
-                        active=Translation.getClient(new TranslatorOptions.Builder()
-                                .setSourceLanguage(a).setTargetLanguage(b).build());
+                        active=OfflinePacks.newTranslator(a,b);
                     }
                 }
                 String text="",state="missing";

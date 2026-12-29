@@ -17,6 +17,17 @@ import java.util.*;
 final class OfflinePacks {
     enum Status { BUILTIN, READY, FETCHING, QUEUED, WAITING, MISSING, FAILED, REMOVING }
     interface Result { void complete(String translated); }
+    // ML Kit's native initialization is process-wide. Cold translators for opposite
+    // directions must never race, including across a destroyed and recreated Activity.
+    // The executor is owned by the process and does not retain an Activity.
+    private static final java.util.concurrent.Executor TRANSLATION_WORKER=
+            java.util.concurrent.Executors.newSingleThreadExecutor(
+                    task->new Thread(task,"NearTalk-MLKit"));
+    static Translator newTranslator(String from,String to){
+        return Translation.getClient(new TranslatorOptions.Builder()
+                .setSourceLanguage(from).setTargetLanguage(to)
+                .setExecutor(TRANSLATION_WORKER).build());
+    }
     private final RemoteModelManager manager;
     private static RemoteModelManager managerIfAvailable(){
         try{return RemoteModelManager.getInstance();}
@@ -32,6 +43,8 @@ final class OfflinePacks {
     // Each direction owns a translator for the active chat. A reply can arrive before
     // an earlier task finishes, so swapping a single Translator would close it mid-flight.
     private final Map<String,Translator> translators=new HashMap<>();
+    private static final TranslationQueue JOBS=new TranslationQueue();
+    private Translator running;
     private boolean registered;
     private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
     private final ConnectivityManager.NetworkCallback onNetwork=new ConnectivityManager.NetworkCallback() {
@@ -143,41 +156,70 @@ final class OfflinePacks {
         if(!installed.contains(code) || !erasing.add(code))return;
         releaseTranslator();
         changed();
-        try{
-            manager.deleteDownloadedModel(remote(code)).addOnCompleteListener(result->{
-                revision++;
-                erasing.remove(code);
-                if(result.isSuccessful())installed.remove(code);
-                if(listener==null)return;
-                if(result.isSuccessful())success.run();else error.run();
-                changed();
-            });
-        }catch(RuntimeException | LinkageError unavailable){
-            erasing.remove(code);error.run();changed();
-        }
+        // A confirmed deletion survives a page change but cannot overtake active inference.
+        boolean accepted=JOBS.submit(new Object(),done->{
+            try{
+                manager.deleteDownloadedModel(remote(code)).addOnCompleteListener(result->{
+                    try{
+                        revision++;
+                        erasing.remove(code);
+                        if(result.isSuccessful())installed.remove(code);
+                        if(listener==null)return;
+                        if(result.isSuccessful())success.run();else error.run();
+                        changed();
+                    }finally{done.run();}
+                });
+            }catch(RuntimeException | LinkageError unavailable){
+                try{erasing.remove(code);if(listener!=null)error.run();changed();}
+                finally{done.run();}
+            }
+        });
+        if(!accepted){erasing.remove(code);error.run();changed();}
     }
     void translate(String source,String target,String original,Result result) {
         if(!canTranslate(source,target)){result.complete(null);return;}
-        String src=Wire.model(source),dst=Wire.model(target);
-        String pair=src+"-"+dst;
-        try {
-            Translator current=translators.get(pair);
-            if(current==null) {
-                String from=TranslateLanguage.fromLanguageTag(src),to=TranslateLanguage.fromLanguageTag(dst);
-                if(from==null || to==null){result.complete(null);return;}
-                current=Translation.getClient(new TranslatorOptions.Builder()
-                        .setSourceLanguage(from).setTargetLanguage(to).build());
-                translators.put(pair,current);
+        long submitted=android.os.SystemClock.elapsedRealtime();
+        boolean accepted=JOBS.submit(this,done->{
+            if(listener==null || !canTranslate(source,target) ||
+                    android.os.SystemClock.elapsedRealtime()-submitted>=25000){
+                try{if(listener!=null)result.complete(null);}
+                finally{done.run();}
+                return;
             }
-            current.translate(original).addOnCompleteListener(task->{
-                if(listener==null)return;
-                String translated=task.isSuccessful()?task.getResult():null;
-                result.complete(Wire.blank(translated)?null:translated.trim());
-            });
-        }catch(RuntimeException | LinkageError ex){result.complete(null);}
+            String src=Wire.model(source),dst=Wire.model(target);
+            String pair=src+"-"+dst;
+            try {
+                Translator existing=translators.get(pair);
+                if(existing==null){
+                    String from=TranslateLanguage.fromLanguageTag(src),to=TranslateLanguage.fromLanguageTag(dst);
+                    if(from==null || to==null)throw new IllegalArgumentException("Unsupported language");
+                    existing=newTranslator(from,to);
+                    translators.put(pair,existing);
+                }
+                Translator current=running=existing;
+                current.translate(original).addOnCompleteListener(task->{
+                    running=null;
+                    try{
+                        if(translators.get(pair)!=current){closeModel(current);return;}
+                        if(listener==null)return;
+                        String translated=task.isSuccessful()?task.getResult():null;
+                        result.complete(Wire.blank(translated)?null:translated.trim());
+                    }finally{done.run();}
+                });
+            }catch(RuntimeException | LinkageError ex){
+                running=null;
+                try{if(listener!=null)result.complete(null);}
+                finally{done.run();}
+            }
+        });
+        if(!accepted)result.complete(null);
+    }
+    private static void closeModel(Translator translator){
+        try{translator.close();}catch(RuntimeException | LinkageError ignored){}
     }
     void releaseTranslator(){
-        for(Translator model:translators.values())model.close();
+        JOBS.abandon(this);
+        for(Translator model:translators.values())if(model!=running)closeModel(model);
         translators.clear();
     }
     void close() {

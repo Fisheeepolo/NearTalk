@@ -60,8 +60,7 @@ public final class ModelProbe extends Instrumentation {
             output.putBoolean("presentAfter",Tasks.await(manager.isModelDownloaded(target),10,TimeUnit.SECONDS));
             for(String src:new String[]{"en",code}) {
                 String dst=src.equals("en")?code:"en";
-                Translator t=Translation.getClient(new TranslatorOptions.Builder()
-                        .setSourceLanguage(src).setTargetLanguage(dst).build());
+                Translator t=OfflinePacks.newTranslator(src,dst);
                 try {
                     String sample=src.equals("en")?"Where is the train station?":"请问，火车站在哪里？";
                     String answer=Tasks.await(t.translate(sample),30,TimeUnit.SECONDS);

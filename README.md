@@ -12,17 +12,20 @@
 
 ## 两台安卓手机怎么装
 
-| 手机 | 推荐安装包 | 第一次使用 |
-| --- | --- | --- |
-| A，负责翻译 | [OPUS 版 · 244.4 MB](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0-OPUS.apk) | 选简体中文，等待「中英 OPUS-MT 已启用」。首次解包可离线完成，安装后另留约 251 MiB 空间 |
-| B，不用准备语言包 | [普通版 · 84.8 MB](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0.apk) | 选 English，点「保存语言，暂不下载」或 Continue without downloading |
+**两台手机都扫下方同一个下载码。** 它直接下载 [中英完整版 · 244.4 MB](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0-OPUS.apk)。支持 Android 8.0 及以上。首次离线解包另留约 251 MiB 空间。
 
-支持 Android 8.0 及以上，两个包使用同一应用 ID 和签名，可覆盖安装 0.2.0。每台任选一个包。两机都能用普通版，需先在一台准备好语言包。换装普通版会保留原有模型和语言偏好，验证单机翻译时留意第二台的已下载列表。
+<a href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0-OPUS.apk"><img src="docs/download-0.3.0.png" width="245" alt="两台安卓手机通用，直接下载 NearTalk 0.3.0 中英完整版"></a>
 
-1. 两台手机关闭移动数据和 Wi-Fi，打开蓝牙，保持应用在前台。一台点「出示连接码」，另一台点「扫一扫」。允许附近设备和扫码所需的相机权限，90 秒内扫码。
-2. 确认 A 显示「本机负责双向翻译 · OPUS-MT」，B 显示「Peer translates both ways · OPUS-MT」。各点一次「发送测试消息」，再输入两句不同的话。接收者会看到译文和原文。
-3. 结束后交换出码和扫码角色，A 仍应负责两个方向。收件方负责翻译时，发送方只见自己的原文和送达状态，属于预期表现。
+1. 安装后，一台选简体中文，另一台选 English。等待「中英 OPUS-MT 已启用」。两台都可以出示连接码，也可以扫码。
+2. 关闭移动数据和 Wi-Fi，打开蓝牙，保持应用在前台。一台点「出示连接码」，另一台在 NearTalk 里点「扫一扫」。允许附近设备和扫码所需的相机权限，90 秒内扫码。上方下载码只用来安装。
+3. 各点一次「发送测试消息」，再输入两句不同的话。双方都有 OPUS 时默认由出码方承担双向翻译。收件方负责翻译时，发送方只见自己的原文和送达状态。
 4. 想试中日、中泰或其他组合，在一台手机的「语言与离线包」中选好两门语言，联网点「保存并准备离线包」。等都显示离线可用后断网，重新扫码。另一台只设置惯用语言即可。
+
+### 只让一台手机准备中英模型
+
+任选一台安装完整版。另一台可安装 [普通版 · 84.8 MB](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0.apk)，选 English，点「保存语言，暂不下载」或 Continue without downloading。确认此机没有中英 OPUS 或标准中文包。交换出码角色，两轮都应由有模型的手机负责双向翻译。
+
+两个安装包使用同一应用 ID 和签名，可覆盖安装 0.2.0。覆盖安装会保留原有模型和语言偏好。两台都装普通版也可以，在其中一台提前准备好所需模型即可。
 
 ## 只有一台手机装了 NearTalk
 
@@ -58,4 +61,4 @@
 
 ## English quick start
 
-Install the OPUS APK on one Android phone and the standard APK on the other. Choose Simplified Chinese on the first and English on the second. Wait for OPUS-MT to be ready, then disconnect both phones from the internet, keep Bluetooth on and select **Show my code** and **Scan a code**. Only one phone needs the models. Other language pairs use standard packs prepared on the same device. Use **One phone** to share a screen, or **Invite guest** for the download page and a temporary Web Bluetooth invitation. The guest page needs internet for its first load. Check the original before relying on translations.
+Both Android phones can scan the same download code above to install the OPUS APK. To test a single translator, install the standard APK on one phone and skip model downloads on that phone. Choose Simplified Chinese on the first and English on the second. Wait for OPUS-MT to be ready, then disconnect both phones from the internet, keep Bluetooth on and select **Show my code** and **Scan a code**. Only one phone needs the models. Other language pairs use standard packs prepared on the same device. Use **One phone** to share a screen, or **Invite guest** for the download page and a temporary Web Bluetooth invitation. The guest page needs internet for its first load. Check the original before relying on translations.
