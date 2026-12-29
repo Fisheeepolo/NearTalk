@@ -1,4 +1,4 @@
-import { connect, supported, validInvite, LANGS, NAMES } from './ble.js'
+import { connect, supported, validInvite, hasText, LANGS, NAMES } from './ble.js'
 import { languages } from './assets/locales.js'
 
 const byId = id => document.getElementById(id)
@@ -102,6 +102,7 @@ function reset() {
     else if (controller) controller.abort()
     controller = peer = rank = undefined
     pending.clear()
+    for (const row of waiting.values()) clearTimeout(row.timer)
     waiting.clear()
     field.value = ''
     list.textContent = ''
@@ -281,19 +282,50 @@ function append(id, value, mine) {
     original.dir = 'auto'
     if (mine) pending.set(id, child(row, 'small', 'delivery', text.sending))
     else if (rank) {
-        waiting.set(id, { original, bubble, status: child(bubble, 'small', 'delivery', text.translating) })
+        // The guest has rank 0. Only one 25-second host task can be pending.
+        const timer = setTimeout(() => translate({ id, text: null }), 35000)
+        waiting.set(id, { original, bubble, timer, status: child(bubble, 'small', 'delivery', text.translating) })
         row.dataset.translation = String(id)
     }
     if (list.childElementCount > 150) {
         const old = list.firstElementChild
-        if (old.dataset.translation) waiting.delete(Number(old.dataset.translation))
+        if (old.dataset.translation) {
+            const id = Number(old.dataset.translation)
+            clearTimeout(waiting.get(id)?.timer)
+            waiting.delete(id)
+        }
         old.remove()
     }
     if (scroll) bottom()
 }
+// Formatting differences merit a check. Never substitute a gate or time for the user.
+function missingDetails(original, translated) {
+    const digits = s => s.normalize('NFKC').replace(/[٠-٩۰-۹०-९০-৯૦-૯೦-೯౦-౯௦-௯๐-๙]/g, c => {
+        const n = c.charCodeAt(0)
+        for (const z of [0x660,0x6f0,0x966,0x9e6,0xae6,0xce6,0xc66,0xbe6,0xe50]) {
+            if (n >= z && n < z + 10) return String(n - z)
+        }
+        return c
+    })
+    function tokens(s, pattern) {
+        const result = new Set()
+        const normalized = digits(s)
+        let m
+        while ((m = pattern.exec(normalized))) {
+            result.add(m[1] ? m[1].toUpperCase() + m[2] : m[3].padStart(2,'0') + ':' + m[4])
+        }
+        return result
+    }
+    const src = tokens(original, /(?:^|[^A-Za-z0-9])([A-Z]{1,3})([0-9]{1,4})(?![A-Za-z0-9])|(?:^|\D)([01]?[0-9]|2[0-3]):([0-5][0-9])(?![0-9])/g)
+    if (!src.size) return ''
+    const target = tokens(translated, /(?:^|[^A-Za-z0-9])([A-Za-z]{1,3})[\s-]*([0-9]{1,4})(?![A-Za-z0-9]|\s*:\s*[0-9])|(?:^|\D)([01]?[0-9]|2[0-3])\s*:\s*([0-5][0-9])(?![0-9])/g)
+    const absent = [...src].filter(v => !target.has(v))
+    return absent.slice(0,4).join(' · ') + (absent.length > 4 ? ' · …' : '')
+}
 function translate(e) {
     const row = waiting.get(e.id)
     if (!row) return
+    clearTimeout(row.timer)
     waiting.delete(e.id)
     const scroll = nearBottom()
     const { bubble, original, status } = row
@@ -317,6 +349,8 @@ function translate(e) {
             link.appendChild(image)
         }
         const src = original.textContent
+        const missing = missingDetails(src, e.text)
+        if (missing) child(bubble, 'small', 'note', text.details + ' · \u2066' + missing + '\u2069')
         if (/^excuse\s+me[.!?\s。！？…]*$/i.test(src.trim())) child(bubble, 'small', 'note', text.ambiguous)
         else if (/傻[逼比]|你有病吧|\b(idiot|asshole|dumbass|dickhead)\b/i.test(src + ' ' + e.text)) {
             child(bubble, 'small', 'note', text.tone)
@@ -331,7 +365,7 @@ function composer(problem = '') {
     const count = new TextEncoder().encode(value).length
     if (count > 600) problem = text.length
     else if (pending.size >= 4) problem = text.wait
-    byId('send').disabled = !session || !value || count > 600 || pending.size >= 4
+    byId('send').disabled = !session || !hasText(value) || count > 600 || pending.size >= 4
     byId('compose-status').classList.toggle('problem', Boolean(problem))
     show('compose-status', Boolean(problem) || count >= 480)
     set('compose-status', problem || (count + ' / 600 B'))

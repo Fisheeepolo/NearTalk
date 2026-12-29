@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#0c201e" media="(prefers-color-scheme: dark)">
   <title>NearTalk · Guest chat</title>
   <script type="module" src="./app.js"></script>
+  <script type="module" src="./assets/phrase-ui.js"></script>
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -86,6 +87,13 @@
             <span>Download with OPUS-MT</span>
           </a>
           <a id="release" class="link" target="_blank" href="https://github.com/Fisheeepolo/NearTalk/releases/tag/v0.3.0" rel="noreferrer noopener">GitHub · v0.3.0</a>
+          <button id="travel-open" aria-haspopup="dialog" aria-controls="travel" type="button" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+            </svg>
+            <span>Travel phrases</span>
+            <svg aria-hidden="true" class="small forward"><use href="#down"/></svg>
+          </button>
         </div>
       </div>
     </section>
@@ -140,5 +148,42 @@
       </div>
     </dialog>
   </main>
+  <dialog id="travel" aria-labelledby="travel-title" aria-modal="true">
+    <header class="nav">
+      <h2 id="travel-title"></h2>
+      <button type="button" id="travel-close" autofocus>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <section id="travel-choose">
+      <p id="travel-note"></p>
+      <div class="travel-selectors">
+        <label for="travel-from">
+          <span></span>
+          <bdi></bdi>
+          <svg aria-hidden="true" class="small"><use href="#down"/></svg>
+          <select id="travel-from"></select>
+        </label>
+        <button type="button" id="travel-swap"><svg aria-hidden="true"><use href="#swap"/></svg></button>
+        <label for="travel-to">
+          <span></span>
+          <bdi></bdi>
+          <svg aria-hidden="true" class="small"><use href="#down"/></svg>
+          <select id="travel-to"></select>
+        </label>
+      </div>
+      <div id="travel-list"></div>
+    </section>
+    <section id="travel-card" hidden>
+      <button id="travel-back" class="pill" type="button">
+        <svg aria-hidden="true" class="small"><use href="#down"/></svg><span></span>
+      </button>
+      <article>
+        <bdi id="travel-target-name"></bdi>
+        <p id="travel-target-line" dir="auto"></p>
+        <p id="travel-source-line" dir="auto"></p>
+      </article>
+    </section>
+  </dialog>
 </body>
 </html>

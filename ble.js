@@ -42,7 +42,10 @@ export function validInvite(raw) {
 
 function error(name) { return new DOMException(name, name) }
 function check(valid) { if (!valid) throw error('DataError') }
-function hasText(s) { return /[^\x00-\x20]/.test(s) }
+// Fixed across the Java, Swift and web clients. Platform trim() rules differ.
+export function hasText(s) {
+    return /[^\x00-\x20\u0085\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]/.test(s)
+}
 function model(lang) { return lang.startsWith('zh-') ? 'zh' : lang }
 function isOpus(a, b) {
     return (a === 'zh-Hans' && b === 'en') || (a === 'en' && b === 'zh-Hans')
@@ -239,9 +242,11 @@ class Guest {
             check(data.length === 4 && this.outstanding.delete(id))
             this.emit({ type: 'receipt', id })
         } else if (type === TEXT) {
-            check(id === this.inId && data.length <= MAX_TEXT + 4)
-            const text = this.decoder.decode(data.subarray(4))
-            check(hasText(text))
+            check(id === this.inId && data.length > 4 && data.length <= MAX_TEXT + 4)
+            // Older peers may send a nonempty, all-whitespace payload. Keep
+            // acknowledging its ID and show a placeholder rather than disconnect.
+            const raw = this.decoder.decode(data.subarray(4))
+            const text = hasText(raw) ? raw : '…'
             this.inId++
             if (this.rank) {
                 this.waiting.add(id)
@@ -256,8 +261,7 @@ class Guest {
             if (this.inId - id > HISTORY) return
             check(this.waiting.delete(id))
             const text = this.decoder.decode(data.subarray(4))
-            check(!text || hasText(text))
-            this.emit({ type: 'translation', id, text: text || null, opus })
+            this.emit({ type: 'translation', id, text: hasText(text) ? text : null, opus })
         } else throw error('DataError')
     }
 
