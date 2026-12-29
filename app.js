@@ -1,5 +1,6 @@
 import { connect, supported, validInvite, hasText, LANGS, NAMES } from './ble.js'
-import { languages } from './assets/locales.js'
+import { languages } from './assets/locales.js?v=041'
+import { dictation } from './dictation.js'
 
 const byId = id => document.getElementById(id)
 const set = (id, text) => { byId(id).textContent = text }
@@ -15,6 +16,7 @@ const confirmation = byId('confirmation')
 const about = byId('about')
 const waiting = new Map()
 const pending = new Map()
+const voice = dictation(() => composer())
 
 let raw = '', view, timer, operation, session, peer, rank, controller
 let epoch = 0
@@ -92,6 +94,7 @@ function clearInvitation() {
 }
 function reset() {
     epoch++
+    voice.close()
     clearInvitation()
     if (confirmation.open) confirmation.close()
     if (about.open) about.close()
@@ -127,7 +130,10 @@ function route() {
         document.documentElement.lang = ui.value
     }
     reset()
-    if (download) return display('download')
+    if (download) {
+        if (window.self === window.top && supported()) voice.warm()
+        return display('download')
+    }
     if (hash.length <= 256) {
         try { raw = decodeURIComponent(hash) } catch (_) {}
     }
@@ -140,7 +146,9 @@ function route() {
         reset()
         display('expired')
     }, 90000)
-    display(supported() ? 'guest' : 'unsupported')
+    const compatible = supported()
+    if (compatible) voice.warm()
+    display(compatible ? 'guest' : 'unsupported')
 }
 async function transfer() {
     if (!raw || !window.confirm(text.confirmCopy)) return
@@ -238,7 +246,7 @@ function openRoom(event) {
     show('room', true)
     document.body.classList.add('chat')
     transcript.scrollTop = 0
-    composer()
+    voice.start(text, picker.value)
 }
 function receive(e) {
     switch (e.type) {
@@ -365,7 +373,7 @@ function composer(problem = '') {
     const count = new TextEncoder().encode(value).length
     if (count > 600) problem = text.length
     else if (pending.size >= 4) problem = text.wait
-    byId('send').disabled = !session || !hasText(value) || count > 600 || pending.size >= 4
+    byId('send').disabled = !session || field.readOnly || !hasText(value) || count > 600 || pending.size >= 4
     byId('compose-status').classList.toggle('problem', Boolean(problem))
     show('compose-status', Boolean(problem) || count >= 480)
     set('compose-status', problem || (count + ' / 600 B'))
@@ -384,8 +392,7 @@ function submit() {
     }
     field.value = ''
     append(id, value, true)
-    composer()
-    field.focus()
+    voice.submitted()
 }
 function leave() {
     reset()
@@ -402,7 +409,7 @@ function boot() {
     byId('transfer').addEventListener('click', transfer)
     byId('connect').addEventListener('click', start)
     byId('cancel').addEventListener('click', cancel)
-    field.addEventListener('input', () => composer())
+    field.addEventListener('input', voice.edit)
     field.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing && !event.shiftKey && event.keyCode !== 229) {
             event.preventDefault()
@@ -411,11 +418,13 @@ function boot() {
     })
     byId('compose').addEventListener('submit', event => { event.preventDefault(); submit() })
     byId('info').addEventListener('click', () => {
+        voice.interrupt()
         if (about.showModal) about.showModal()
         else window.alert(about.innerText || text.note)
     })
     byId('close-info').addEventListener('click', () => about.close())
     byId('end').addEventListener('click', () => {
+        voice.interrupt()
         if (confirmation.showModal) confirmation.showModal()
         else if (window.confirm(text.endQuestion)) leave()
     })
@@ -423,6 +432,7 @@ function boot() {
     byId('leave').addEventListener('click', leave)
     window.addEventListener('hashchange', route)
     window.addEventListener('pagehide', () => {
+        voice.close(true)
         reset()
         display(view === 'download' ? 'download' : 'finished')
     })
