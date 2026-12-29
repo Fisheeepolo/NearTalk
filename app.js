@@ -1,6 +1,6 @@
 import { connect, supported, validInvite, hasText, LANGS, NAMES } from './ble.js'
-import { languages } from './assets/locales.js?v=041'
-import { dictation } from './dictation.js'
+import { languages } from './assets/locales.js?v=042'
+import { dictation } from './dictation.js?v=042'
 
 const byId = id => document.getElementById(id)
 const set = (id, text) => { byId(id).textContent = text }
@@ -49,11 +49,16 @@ function display(next, message = '') {
     const transfer = view === 'unsupported'
     const download = view === 'download'
     const busy = join && Boolean(operation)
-    const compact = join || transfer
+    const icon = transfer ? 'browser' : ['left','finished'].includes(view) ? 'done' : 'scan'
+    byId('landing').dataset.view = view
+    byId('state-icon').querySelector('use').setAttribute('href', '#' + icon)
+    show('state-icon', !join && !download)
+    byId('alternatives').classList.toggle('standalone', !join && !transfer)
     const detail = { guest: 'invite', download: 'choose', unsupported: 'switch', missing: 'scan',
                      expired: 'fresh', left: 'left', lost: 'lost', finished: 'finished' }[view]
     set('title', text[['left', 'lost', 'finished'].includes(view) ? 'ended' : view])
     set('lead', text[detail])
+    show('lead', !busy)
     document.documentElement.dir = ui.value === 'ar' ? 'rtl' : 'ltr'
     document.title = 'NearTalk · ' + byId('title').textContent
     set('ui-label', named(ui.value))
@@ -72,17 +77,18 @@ function display(next, message = '') {
     show('connect', !busy)
     show('cancel', busy)
     show('transfer-panel', transfer)
-    show('alternatives', !busy)
-    byId('alternatives').classList.toggle('compact', compact)
+    show('alternatives', !busy && !download)
+    // Keep a still-valid invitation when a guest opens the optional APK page.
+    byId('get-app').target = join || transfer ? '_blank' : '_self'
+    inside('get-app', text.getApp)
     set('one-phone', text.onePhone)
-    show('one-phone', !download)
+    show('one-phone', transfer)
+    show('downloads', download)
+    show('full', download)
     set('standard-note', text.standardNote)
     set('full-note', text.fullNote)
-    for (const id of ['standard-note', 'full-note', 'full']) show(id, download)
     inside('install', text.install)
     inside('full', text.full)
-    show('privacy-note', true)
-    inside('privacy-note', download ? text.installNote : text.data)
     feedback(message, true)
     document.body.classList.remove('chat')
     show('room', false)
@@ -98,7 +104,7 @@ function reset() {
     clearInvitation()
     if (confirmation.open) confirmation.close()
     if (about.open) about.close()
-    for (const id of ['my-language','their-language','capability']) set(id, '')
+    for (const id of ['my-language','their-language','capability','about-languages']) set(id, '')
     const active = session
     session = operation = undefined
     if (active) active.close()
@@ -224,15 +230,21 @@ function openRoom(event) {
     set('connected', text.connected)
     set('my-language', named(picker.value))
     set('their-language', named(peer))
-    set('capability', rank === 0 ? (same ? text.same : text.noPack) :
-        text.capability + (rank === 2 ? ' · OPUS-MT' : ' · ML Kit'))
-    byId('info').disabled = !rank
-    byId('info').title = rank ? text.about : ''
-    show('info-icon', Boolean(rank))
+    const pair = '\u2068' + named(picker.value) + '\u2069 ↔ \u2068' + named(peer) + '\u2069'
+    set('about-languages', pair)
+    set('capability', rank ? text.capability : (same ? text.same : text.noPack))
+    set('no-pack', text.noPack)
+    show('no-pack', !rank && !same)
+    byId('info').title = text.about
+    set('about-privacy', text.data)
     show('opus-credit', rank === 2)
+    show('google-credit', rank === 1)
+    show('about-note', Boolean(rank))
     set('about-title', text.about)
+    set('close-info', text.done)
     set('about-note', text.note)
     inside('conversation-note', text.clear)
+    show('conversation-note', Boolean(rank || same))
     transcript.setAttribute('aria-label', text.messages)
     set('end', text.end)
     set('stay', text.cancel)
@@ -241,7 +253,7 @@ function openRoom(event) {
     field.lang = picker.value
     field.placeholder = text.input
     field.setAttribute('aria-label', text.input)
-    byId('send').setAttribute('aria-label', text.send)
+    inside('send', text.send)
     show('landing', false)
     show('room', true)
     document.body.classList.add('chat')
@@ -283,6 +295,7 @@ function nearBottom() {
 function bottom() { transcript.scrollTop = transcript.scrollHeight }
 function append(id, value, mine) {
     const scroll = mine || nearBottom()
+    show('conversation-note', false)
     const row = child(list, 'article', mine ? 'row mine' : 'row')
     const bubble = child(row, 'div', 'bubble')
     const original = child(bubble, 'p', '', value)
@@ -345,8 +358,9 @@ function translate(e) {
         translated.lang = picker.value
         translated.dir = 'auto'
         bubble.insertBefore(translated, original)
-        if (e.opus) child(bubble, 'small', 'source', 'OPUS-MT · Helsinki-NLP')
+        if (e.opus) show('opus-credit', true)
         else {
+            show('google-credit', true)
             const link = child(bubble, 'a', 'badge')
             link.href = 'https://translate.google.com/'
             link.rel = 'noreferrer noopener'
@@ -373,6 +387,11 @@ function composer(problem = '') {
     const count = new TextEncoder().encode(value).length
     if (count > 600) problem = text.length
     else if (pending.size >= 4) problem = text.wait
+    // Reserve the same place for the microphone and send action. A draft
+    // stays editable, even while the user is reviewing a voice transcript.
+    show('send', !field.readOnly && Boolean(field.value))
+    byId('compose').classList.toggle('listening', field.readOnly)
+    byId('compose').classList.toggle('typing-only', byId('voice-button').hidden && byId('send').hidden)
     byId('send').disabled = !session || field.readOnly || !hasText(value) || count > 600 || pending.size >= 4
     byId('compose-status').classList.toggle('problem', Boolean(problem))
     show('compose-status', Boolean(problem) || count >= 480)
@@ -420,7 +439,9 @@ function boot() {
     byId('info').addEventListener('click', () => {
         voice.interrupt()
         if (about.showModal) about.showModal()
-        else window.alert(about.innerText || text.note)
+        else window.alert(Array.from(about.children)
+            .filter(item => !item.hidden && !item.classList.contains('options'))
+            .map(item => item.textContent.trim()).join('\n'))
     })
     byId('close-info').addEventListener('click', () => about.close())
     byId('end').addEventListener('click', () => {

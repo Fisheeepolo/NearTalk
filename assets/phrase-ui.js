@@ -3,18 +3,18 @@ import { phrases, extraNames } from './phrases.js'
 import { LANGS, NAMES } from '../ble.js'
 
 const labels = {
-    en: ['Travel phrases', '12 fixed phrases for this screen only. Tap one to show it in large type. No messages or network requests.', 'I speak', 'Show in', 'Swap languages', 'All phrases', 'Close'],
-    'zh-Hans': ['旅行短句', '12 条固定短句，仅供当面出示。点选放大，无需联网，不会发送。', '我用', '出示为', '交换语言', '全部短句', '关闭'],
-    'zh-Hant': ['旅行短句', '12 句固定短語，僅供當面出示。點選放大，無須連網，不會傳送。', '我使用', '顯示為', '交換語言', '全部短句', '關閉'],
-    ja: ['旅のフレーズ', '定型文は12件です。タップすると相手に見せるために拡大します。通信や送信は行いません。', '使う言語', '見せる言語', '言語を入れ替える', '一覧に戻る', '閉じる'],
-    ko: ['여행 표현', '미리 준비된 12개 문장입니다. 누르면 크게 보여 줍니다. 인터넷 연결이 필요 없으며 메시지를 전송하지 않습니다.', '내 언어', '보여 줄 언어', '언어 바꾸기', '모든 문장', '닫기'],
-    es: ['Frases de viaje', '12 frases fijas para mostrar en pantalla. Toca una para ampliarla. No se envía nada ni se usa internet.', 'Hablo', 'Mostrar en', 'Intercambiar idiomas', 'Todas las frases', 'Cerrar'],
-    fr: ['Phrases de voyage', '12 phrases fixes à montrer sur cet écran. Touchez-en une pour l’agrandir. Aucun envoi ni accès à internet.', 'Je parle', 'Afficher en', 'Inverser les langues', 'Toutes les phrases', 'Fermer'],
-    pt: ['Frases de viagem', '12 frases prontas para mostrar na tela. Toque para ampliar. Nada é enviado e não é preciso usar a internet.', 'Eu falo', 'Mostrar em', 'Trocar idiomas', 'Todas as frases', 'Fechar'],
-    de: ['Reisesätze', '12 feste Sätze zum Vorzeigen. Zum Vergrößern antippen. Funktioniert offline und sendet nichts.', 'Ich spreche', 'Anzeigen auf', 'Sprachen tauschen', 'Alle Sätze', 'Schließen'],
-    ru: ['Фразы в поездке', '12 готовых фраз для показа на экране. Нажмите, чтобы увеличить. Работает без интернета и ничего не отправляет.', 'Мой язык', 'Показать на', 'Поменять языки', 'Все фразы', 'Закрыть'],
-    id: ['Frasa perjalanan', '12 frasa siap pakai untuk diperlihatkan di layar. Ketuk untuk memperbesar. Tanpa internet dan tanpa mengirim pesan.', 'Bahasa saya', 'Tampilkan dalam', 'Tukar bahasa', 'Semua frasa', 'Tutup'],
-    ar: ['عبارات السفر', '١٢ عبارة جاهزة للعرض على هذه الشاشة فقط. اضغط على العبارة لتكبيرها. لا تُرسل أي رسائل ولا تحتاج إلى الإنترنت.', 'أتحدث', 'العرض بلغة', 'تبديل اللغتين', 'كل العبارات', 'إغلاق']
+    en: ['Travel phrases', 'Tap a phrase to enlarge it. Nothing is sent.', 'I speak', 'Show in', 'Swap languages', 'All phrases', 'Close'],
+    'zh-Hans': ['旅行短句', '点按放大，短句不会发送。', '我用', '出示为', '交换语言', '全部短句', '关闭'],
+    'zh-Hant': ['旅行短句', '點一下放大，短句不會送出。', '我使用', '顯示為', '交換語言', '全部短句', '關閉'],
+    ja: ['旅のフレーズ', 'タップで拡大。送信されません。', '使う言語', '見せる言語', '言語を入れ替える', '一覧に戻る', '閉じる'],
+    ko: ['여행 표현', '누르면 확대됩니다. 전송되지 않습니다.', '내 언어', '보여 줄 언어', '언어 바꾸기', '모든 문장', '닫기'],
+    es: ['Frases de viaje', 'Toca para ampliar. No se envía nada.', 'Hablo', 'Mostrar en', 'Intercambiar idiomas', 'Todas las frases', 'Cerrar'],
+    fr: ['Phrases de voyage', 'Touchez pour agrandir. Aucun envoi.', 'Je parle', 'Afficher en', 'Inverser les langues', 'Toutes les phrases', 'Fermer'],
+    pt: ['Frases de viagem', 'Toque para ampliar. Nada será enviado.', 'Eu falo', 'Mostrar em', 'Trocar idiomas', 'Todas as frases', 'Fechar'],
+    de: ['Reisesätze', 'Zum Vergrößern antippen. Kein Versand.', 'Ich spreche', 'Anzeigen auf', 'Sprachen tauschen', 'Alle Sätze', 'Schließen'],
+    ru: ['Фразы в поездке', 'Нажмите, чтобы увеличить. Без отправки.', 'Мой язык', 'Показать на', 'Поменять языки', 'Все фразы', 'Закрыть'],
+    id: ['Frasa perjalanan', 'Ketuk untuk memperbesar. Tidak dikirim.', 'Bahasa saya', 'Tampilkan dalam', 'Tukar bahasa', 'Semua frasa', 'Tutup'],
+    ar: ['عبارات السفر', 'اضغط للتكبير. لا يتم إرسال شيء.', 'أتحدث', 'العرض بلغة', 'تبديل اللغتين', 'كل العبارات', 'إغلاق']
 }
 
 const get = id => document.getElementById('travel-' + id)
@@ -84,8 +84,11 @@ function back() {
     selected = null
 }
 function open() {
-    if (!source || lastChoice !== chat.value) {
-        lastChoice = chat.value
+    // Outside an invitation there is no chat-language selector. Use the
+    // language the visitor actually chose on this page to open the phrasebook.
+    const choice = document.getElementById('connect-panel').hidden ? ui.value : chat.value
+    if (!source || lastChoice !== choice) {
+        lastChoice = choice
         const initial = [lastChoice, ui.value, 'en'].find(tag => tags.includes(tag))
         pair(initial, initial === 'en' ? 'zh-Hans' : 'en')
     }
