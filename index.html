@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f8f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c201e" media="(prefers-color-scheme: dark)">
+  <title>NearTalk · Guest chat</title>
+  <script type="module" src="./app.js"></script>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <svg id="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+    <symbol id="globe" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.4" ry="9.5"/><path d="M2.5 12h19"/>
+    </symbol>
+    <symbol id="lock" viewBox="0 0 24 24">
+      <rect x="4.5" y="10" width="15" height="11" rx="2.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>
+    </symbol>
+    <symbol id="ble" viewBox="0 0 24 24"><path d="M5.5 6L17 17l-5.6 4.7V2.3L17 7 5.5 18"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+      <rect x="7.5" y="7.5" width="13.5" height="13.5" rx="2.5"/><path d="M16 4V3H5.5A2.5 2.5 0 0 0 3 5.5V16h1"/>
+    </symbol>
+    <symbol id="download" viewBox="0 0 24 24">
+      <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+    </symbol>
+    <symbol id="swap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 21V3m-8 8 8-8 8 8"/></symbol>
+  </svg>
+  <!-- The badge is local and loaded while the page is online. -->
+  <img hidden id="badge" src="./assets/powered_by_google_translate.png" alt="Powered by Google Translate" width="176" height="16">
+  <main id="landing">
+    <header class="nav">
+      <div class="brand"><img src="./assets/mark.svg" alt="" width="36" height="36">NearTalk</div>
+      <label class="ui-picker" hidden>
+        <svg aria-hidden="true"><use href="#globe"/></svg>
+        <span id="ui-label"></span>
+        <select id="ui-language" aria-label="Interface language"></select>
+        <svg aria-hidden="true" class="small"><use href="#down"/></svg>
+      </label>
+    </header>
+    <section class="join">
+      <div class="intro">
+        <div class="art"><img src="./assets/nearby.svg" alt="" width="380" height="196"></div>
+        <h1 id="title">NearTalk</h1>
+        <p id="lead">Open this invitation in an Android browser with JavaScript and Bluetooth. You can also use the NearTalk app on the other person’s phone.<br>请用支持蓝牙和 JavaScript 的安卓浏览器打开，也可以共用对方手机的「同机互译」。</p>
+      </div>
+      <div class="controls">
+        <div id="connect-panel" hidden>
+          <label class="lang-picker" for="chat-language">
+            <svg aria-hidden="true"><use href="#globe"/></svg>
+            <span id="lang-caption"></span>
+            <strong id="lang-label"></strong>
+            <svg aria-hidden="true" class="small"><use href="#down"/></svg>
+            <select id="chat-language" aria-label="My language"></select>
+          </label>
+          <button class="action primary" type="button" id="connect">
+            <svg aria-hidden="true"><use href="#ble"/></svg>
+            <span></span>
+          </button>
+          <button class="action secondary" type="button" id="cancel" hidden></button>
+        </div>
+        <div id="transfer-panel" hidden>
+          <p id="privacy" class="tip"></p>
+          <button class="action primary" type="button" id="transfer">
+            <svg aria-hidden="true"><use href="#copy"/></svg>
+            <span></span>
+          </button>
+        </div>
+        <p id="feedback" role="status" hidden></p>
+        <div id="alternatives">
+          <p id="one-phone" class="tip" hidden></p>
+          <p id="standard-note" class="tip" hidden></p>
+          <a class="action primary" id="install" href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0.apk" rel="noreferrer noopener">
+            <svg aria-hidden="true"><use href="#download"/></svg>
+            <span>Download Android APK</span>
+          </a>
+          <p id="full-note" class="tip" hidden></p>
+          <a class="action secondary" id="full" href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0-OPUS.apk" rel="noreferrer noopener">
+            <svg aria-hidden="true"><use href="#download"/></svg>
+            <span>Download with OPUS-MT</span>
+          </a>
+          <a id="release" class="link" target="_blank" href="https://github.com/Fisheeepolo/NearTalk/releases/tag/v0.3.0" rel="noreferrer noopener">GitHub · v0.3.0</a>
+        </div>
+      </div>
+    </section>
+    <p id="privacy-note" class="foot" hidden>
+      <svg aria-hidden="true"><use href="#lock"/></svg>
+      <span></span>
+    </p>
+  </main>
+  <main id="room" hidden>
+    <header id="chat-header">
+      <div class="nav">
+        <div class="brand">
+          <img src="./assets/mark.svg" alt="" width="36" height="36">
+          <span>NearTalk<small id="connected"></small></span>
+        </div>
+        <button class="pill" id="end" type="button"></button>
+      </div>
+      <div id="pair">
+        <strong><bdi id="my-language"></bdi><svg aria-hidden="true"><use href="#swap"/></svg><bdi id="their-language"></bdi></strong>
+        <button type="button" id="info" aria-haspopup="dialog">
+          <span id="capability"></span>
+          <svg aria-hidden="true" id="info-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.4"/></svg>
+        </button>
+      </div>
+    </header>
+    <section id="transcript" tabindex="0" role="log" aria-live="polite" aria-relevant="additions text">
+      <p id="conversation-note" class="foot"><svg aria-hidden="true"><use href="#lock"/></svg><span></span></p>
+      <div id="messages"></div>
+    </section>
+    <div class="composer">
+      <p id="compose-status" role="status" hidden></p>
+      <form id="compose" autocomplete="off">
+        <textarea id="message" rows="1" dir="auto" required spellcheck="false" autocomplete="off" autocorrect="off"></textarea>
+        <button id="send" type="submit" disabled><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      </form>
+    </div>
+    <dialog id="about" aria-labelledby="about-title">
+      <h2 id="about-title"></h2>
+      <p id="about-note"></p>
+      <div lang="en" dir="ltr">
+        <p id="opus-credit">OPUS-MT · Helsinki-NLP</p>
+        <p>Standard translations may be provided by Google. Google gives no express or implied warranty as to accuracy, reliability, merchantability, fitness for a particular purpose or non-infringement.</p>
+        <a href="https://docs.cloud.google.com/translate/attribution#disclaimer" target="_blank" rel="noreferrer noopener">Google Translate · Disclaimer ↗</a>
+      </div>
+      <div class="options"><button class="pill" id="close-info" type="button" autofocus>OK</button></div>
+    </dialog>
+    <dialog id="confirmation" aria-labelledby="end-question">
+      <h2 id="end-question"></h2>
+      <div class="options">
+        <button class="pill" id="stay" type="button" autofocus></button>
+        <button class="pill" id="leave" type="button"></button>
+      </div>
+    </dialog>
+  </main>
+</body>
+</html>
