@@ -38,7 +38,34 @@ function matrix(data, start, end) {
     return count
 }
 
-export async function checkPhrases({root, code, evaluate, expect, tap}) {
+// Check the live invite on a narrow phone without copying its fragment or
+// changing the separate language selected for the actual Bluetooth chat.
+function checkLanding() {
+    const ui = document.querySelector('#ui-language')
+    const initial = ui.value
+    const speak = document.querySelector('#chat-language')
+    const selected = speak.value
+    const failures = []
+    const choose = value => {
+        ui.value = value
+        ui.dispatchEvent(new Event('change'))
+    }
+    for (const option of ui.options) {
+        choose(option.value)
+        if (document.documentElement.scrollWidth > innerWidth + 1 || speak.value !== selected)
+            failures.push([ui.value, 'page'])
+        for (const id of ['chat-language', 'connect', 'travel-open', 'get-app']) {
+            const el = document.getElementById(id)
+            const rect = el.getBoundingClientRect()
+            if (!rect.width || rect.left < -1 || rect.right > innerWidth + 1 ||
+                (id === 'connect' && rect.bottom > innerHeight + 1)) failures.push([ui.value, id])
+        }
+    }
+    choose(initial)
+    return {locales:ui.options.length, failures}
+}
+
+export async function checkPhrases({root, code, evaluate, expect, tap, send}) {
     const rows = readFileSync(join(root, 'shared', 'travel.tsv'), 'utf8').trimEnd().split(/\r?\n/)
     const book = Object.fromEntries(rows.map(row => {
         const [tag, ...lines] = row.split('\t')
@@ -78,6 +105,12 @@ export async function checkPhrases({root, code, evaluate, expect, tap}) {
         await tap('#travel-close')
         await expect("!document.querySelector('#travel').open && !document.body.classList.contains('reading') && !document.querySelector('#landing').inert")
     }
+    assert(await evaluate(`document.querySelector('#get-app').target === '_blank' &&
+        document.querySelector('#get-app').href === location.origin + location.pathname + '#download' &&
+        document.querySelector('#downloads').hidden`), 'The optional download must keep the invitation private and active')
+    await send('Emulation.setDeviceMetricsOverride', {width:320, height:568, deviceScaleFactor:2, mobile:true})
+    assert.deepEqual(await evaluate('(' + checkLanding + ')()'), {locales:12, failures:[]})
+    await send('Emulation.setDeviceMetricsOverride', {width:390, height:844, deviceScaleFactor:2, mobile:true})
     await choose('ui-language', 'ar')
     await choose('chat-language', 'ja')
     await open()
@@ -125,10 +158,19 @@ export async function checkPhrases({root, code, evaluate, expect, tap}) {
     await open()
     await evaluate("void(location.hash='download')")
     await expect("!document.querySelector('#full').hidden && !document.querySelector('#travel').open && !document.body.classList.contains('reading') && !" + entry)
+    assert(await evaluate(`(() => {
+        const url = document.querySelector('#release').href
+        const version = url.split('/tag/v').pop()
+        const path = url.replace('/tag/', '/download/') + '/NearTalk-' + version
+        return document.querySelector('#full').href === path + '-Voice.apk' &&
+            document.querySelector('#install').href === path + '.apk' &&
+            !document.querySelector('#downloads').hidden && document.querySelector('#alternatives').hidden
+    })()`), 'Both builds must belong to the displayed release')
     await evaluate("void(location.hash='')")
     await expect("document.querySelector('#full').hidden && document.querySelector('#connect-panel').hidden && " + entry)
     await choose('ui-language','en')
     await open()
+    assert.equal(await evaluate("document.querySelector('#travel-from').value"), 'en')
     await close()
 
     // Simulate an embedded scanner missing Bluetooth and dialog methods.

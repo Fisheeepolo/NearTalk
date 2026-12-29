@@ -29,7 +29,7 @@ export function dictation(changed) {
         clock.hidden = phase !== 'recording'
         el('voice-status').textContent = notice
         el('voice-feedback').hidden = !notice && cancel.hidden
-        el('dictation').hidden = !showButton && !notice && cancel.hidden
+        el('dictation').hidden = !notice && cancel.hidden
         field.readOnly = recording()
         changed()
     }

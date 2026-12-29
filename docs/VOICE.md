@@ -1,6 +1,6 @@
-# NearTalk 0.4.1 · 安卓与网页语音输入
+# NearTalk 0.4.2 · 安卓与网页语音输入
 
-[下载语音完整版](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.1/NearTalk-0.4.1-Voice.apk) · [两台手机上手](../README.md) · [验证记录](TESTS.md)
+[下载语音完整版](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.2/NearTalk-0.4.2-Voice.apk) · [两台手机上手](../README.md) · [验证记录](TESTS.md)
 
 ## 谁负责听写和翻译
 
@@ -14,12 +14,12 @@
 
 ## 在手机上操作
 
-安卓在「语言与离线包」或对话页顶部的「语音」打开「语音输入」，确认语音包已就绪。网页在连接后操作。
+点安卓首页右上角的语言，再点「语音输入」。对话中可点顶部的波形图标打开「语音设置」，查看语音包是否就绪。网页在连接后操作。
 
 - **同机互译**　选择两门语言，按住下面对应的语言按钮说话，松开并点「确认翻译」。直接打字时，麦克风键会变为文字的翻译方向键。清空输入框后恢复麦克风键。
 - **双机聊天**　一台出示连接码，另一台在应用内扫码。等显示「已连接」，按住「按住说话」说自己的惯用语言。松开后核对草稿，可直接修改。点「确认发送」才发给对方。蓝牙里传的是确认后的文字和按需补发的译文，沿用[文字协议](../PROTOCOL.md)。例如对方本机承担翻译时，自己发出的气泡可能只有原文和送达回执。
 - **权限和取消**　首次用语音时才申请麦克风权限。授权后需重新按住说话。每次最长 15 秒。上滑取消，或在校对框选择取消。听写期间也可点提示条取消。离开应用或失去窗口焦点会终止未完成的录音。无障碍点击及键盘可点一次开始、再点一次结束。
-- **网页访客**　选定说话的语言，连上蓝牙后在空输入框上方点「点按说话」。首次确认下载后再次点按，授予麦克风权限，看到倒计时再说。点「结束录音」后核对草稿，确认后发送。最长 15 秒。可以取消或丢弃草稿。详见[访客说明](GUEST-COMPATIBILITY.md)。
+- **网页访客**　选定说话的语言，连上蓝牙后在空输入框右侧点「点按说话」。首次确认下载后再次点按，授予麦克风权限，看到倒计时再说。点「结束录音」后核对草稿，确认后发送。最长 15 秒。可以取消或丢弃草稿。详见[访客说明](GUEST-COMPATIBILITY.md)。
 - **经验**　每次说清楚一件事。核对人名、地名、数字、时间、金额、否定词和语气。要请对方重复，直接说 “Could you say that again?” 比 “Excuse me?” 更明确。校对的是听写内容，后续翻译仍有可能出错。
 
 ## 安装包和空间
@@ -47,7 +47,7 @@
 
 网页首次加载和首次获取模型需要网络。两份大文件只在访客确认后从网页同一站点获取。若浏览器允许使用 [Cache Storage](https://developer.mozilla.org/en-US/docs/Web/API/Cache)，可跨会话复用。每次读取都会复核文件大小和 SHA-256。隐私模式、空间不足或清理网站数据可能导致下次再下载。请勿把“模型已缓存”理解成关网后一定能首次打开邀请链接。
 
-网页使用多语 Whisper Tiny Q5_1，按访客选择的语言听写。中文使用普通话，简繁选择通过固定提示引导，不能保证每个字都符合预期。模型、编译步骤和许可见[浏览器构建说明](../checks/guest/wasm/README.md)。长句和噪声下的[实测误差](TESTS.md)较大，确认草稿时请检查关键信息。
+网页使用多语 Whisper Tiny Q5_1，按访客选择的语言听写。中文使用普通话，简繁选择通过固定提示引导，不能保证每个字都符合预期。模型、编译步骤和许可见[浏览器构建说明](../checks/guest/wasm/README.md)。长句和噪声下的[实测误差](TESTS-0.4.1.md)较大，确认草稿时请检查关键信息。
 
 ## 构建
 
@@ -56,8 +56,8 @@
 Windows PowerShell
 
 ```powershell
-$voice = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\voice-assets-0.4.1'
-$opus = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.1'
+$voice = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\voice-assets-0.4.2'
+$opus = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.2'
 python checks/prepare_voice.py --out "$voice"
 if ($LASTEXITCODE -ne 0) { throw '语音资源准备失败' }
 python checks/prepare_opus.py --out "$opus"
@@ -68,8 +68,8 @@ if ($LASTEXITCODE -ne 0) { throw '翻译资源准备失败' }
 macOS 或 Linux
 
 ```sh
-voice="$HOME/NearTalkBuild/voice-assets-0.4.1"
-opus="$HOME/NearTalkBuild/opus-assets-0.4.1"
+voice="$HOME/NearTalkBuild/voice-assets-0.4.2"
+opus="$HOME/NearTalkBuild/opus-assets-0.4.2"
 python3 checks/prepare_voice.py --out "$voice" &&
   python3 checks/prepare_opus.py --out "$opus" &&
   ./android/gradlew -p android "-PntVoiceAssets=$voice" "-PntOpusAssets=$opus" :app:assembleDebug :app:testDebugUnitTest
@@ -80,4 +80,4 @@ python3 checks/prepare_voice.py --out "$voice" &&
 ## 资源和许可
 
 - [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) 由阿里巴巴 FunAudioLLM / FunASR 团队提供。使用 [csukuangfj 发布的 ONNX INT8 模型与词表](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/2365baeacb507f821a0c8120fcee3d484dba7a07)，随包附 [FunASR 模型许可和说明](../android/app/src/main/assets/voice-licenses/SenseVoiceSmall-MODEL_LICENSE.md)。
-- [Silero VAD 6.3](https://github.com/snakers4/silero-vad/tree/v6.3) 用于检测语音活动。相关[署名、来源及许可](../android/app/src/main/assets/voice-licenses/)同时提供在「语音输入」中。此次使用预训练模型，未重新训练翻译或语音模型。
+- [Silero VAD 6.3](https://github.com/snakers4/silero-vad/tree/v6.3) 用于检测语音活动。相关[署名、来源及许可](../android/app/src/main/assets/voice-licenses/)同时提供在「语音设置」中。此次使用预训练模型，未重新训练翻译或语音模型。

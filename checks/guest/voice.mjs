@@ -77,11 +77,13 @@ export async function checkVoice({tap, evaluate, expect, host, send, packRequest
         const draft = await evaluate("document.querySelector('#message').value")
         assert.match(draft, /train ticket/i)
         assert.equal(mark(), 1, 'A draft must never send itself')
+        assert(await evaluate("!document.querySelector('#message').readOnly && !document.querySelector('#send').hidden && !document.querySelector('#send').disabled"))
         assert(await evaluate("qaTracks.every(t => t.readyState==='ended')"))
         await evaluate("document.querySelector('#message').value='A checked draft'; document.querySelector('#message').dispatchEvent(new Event('input'))")
         await tap('#send')
         await expect("document.querySelector('#messages .mine:last-child .delivery')?.textContent === " + JSON.stringify(t.delivered))
         assert.equal(mark(), 2)
+        assert(await evaluate("!document.querySelector('#voice-button').hidden && document.querySelector('#send').hidden"))
         console.log('PASS real offline speech, edited draft sent once through Java peer')
     }
     assert.equal(packRequests.length, 3)

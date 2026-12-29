@@ -3,11 +3,19 @@
     <color name="icon_bg">#07574E</color>
     <style name="NearTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#006B5D</item>
-        <item name="android:windowBackground">#F6F8F4</item>
-        <item name="android:statusBarColor">#F6F8F4</item>
-        <item name="android:navigationBarColor">#F6F8F4</item>
+        <item name="android:colorAccent">#00695D</item>
+        <item name="android:windowBackground">#F6F8F6</item>
+        <item name="android:statusBarColor">#F6F8F6</item>
+        <item name="android:navigationBarColor">#F6F8F6</item>
+        <item name="android:alertDialogTheme">@style/NearDialog</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="NearDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:colorAccent">#00695D</item>
+        <item name="android:textColorPrimary">#102E2A</item>
+        <item name="android:textColorSecondary">#526B65</item>
+        <item name="android:backgroundDimAmount">0.32</item>
     </style>
 </resources>

@@ -35,8 +35,7 @@ final class OfflinePacks {
     }
     private final ConnectivityManager network;
     private final Set<String> installed=new HashSet<>(), failed=new HashSet<>(), erasing=new HashSet<>();
-    private final LinkedHashSet<String> queue=new LinkedHashSet<>();
-    private boolean cellular;
+    private final PackQueue queue=new PackQueue();
     private String active;
     private int revision;
     private Runnable listener;
@@ -90,7 +89,7 @@ final class OfflinePacks {
     boolean canTranslate(String source,String target){
         return ready(source) && ready(target) && !Wire.model(source).equals(Wire.model(target));
     }
-    boolean waitsForWifi(){ return !cellular; }
+    boolean waitsForWifi(String tag){ return !queue.allowsCellular(Wire.model(tag)); }
     private NetworkCapabilities capabilities() {
         try { return network==null?null:network.getNetworkCapabilities(network.getActiveNetwork()); }
         catch(SecurityException e) {return null;}
@@ -111,7 +110,7 @@ final class OfflinePacks {
         if(erasing.contains(code))return Status.REMOVING;
         if(ready(tag))return Status.READY;
         if(code.equals(active))return Status.FETCHING;
-        if(queue.contains(code))return (cellular?online():onWifi())?Status.QUEUED:Status.WAITING;
+        if(queue.contains(code))return (queue.allowsCellular(code)?online():onWifi())?Status.QUEUED:Status.WAITING;
         if(failed.contains(code))return Status.FAILED;
         return Status.MISSING;
     }
@@ -121,22 +120,26 @@ final class OfflinePacks {
         return all;
     }
     void prepare(Collection<String> tags,boolean useCellular,boolean retry) {
-        cellular=useCellular;
         queue.clear();
+        enqueue(tags,useCellular,retry);
+    }
+    /** Preparing an additional pair in the current conversation must not replace a trip. */
+    void enqueue(Collection<String> tags,boolean useCellular,boolean retry) {
         for(String tag:tags) {
             String code=Wire.model(tag);
             if(retry) failed.remove(code);
-            if(!ready(tag)&& !code.equals(active) && !failed.contains(code) && !erasing.contains(code))queue.add(code);
+            if(!ready(tag)&& !code.equals(active) && !failed.contains(code) && !erasing.contains(code))queue.request(code,useCellular);
         }
         next();
         changed();
     }
     private void next(){
         if(listener==null || active!=null || queue.isEmpty())return;
-        if(manager==null){failed.addAll(queue);queue.clear();changed();return;}
-        if(!(cellular?online():onWifi())){changed();return;}
-        Iterator<String> it=queue.iterator();
-        String code=it.next();it.remove();
+        if(manager==null){queue.failAll(failed);changed();return;}
+        String code=queue.next(onWifi(),online());
+        if(code==null){changed();return;}
+        boolean cellular=queue.allowsCellular(code);
+        queue.remove(code);
         if(ready(code) || erasing.contains(code)){next();return;}
         active=code;changed();
         try {

@@ -1,4 +1,4 @@
-# NearTalk 0.4.1 · Android 中英离线包
+# NearTalk 0.4.2 · Android 中英离线包
 
 下文说明中英翻译资源。要复现发布的 Voice 版，还需同时准备[独立的语音资源](VOICE.md#构建)。
 
@@ -6,12 +6,14 @@
 
 | 版本 | 手机如何准备 OPUS-MT | 删除离线包后 |
 | --- | --- | --- |
-| 常规版 | 在「语言与离线包」中选择「中英高质量翻译 · OPUS-MT」，按需联网下载约 226 MB | 重新下载 |
+| 常规版 | 在「语言与离线包」中选择「中英互译」，按需联网下载约 226 MB | 重新下载 |
 | 完整版 | 全新安装后首次启动时从 APK 提取并校验，可以断网完成 | 可从 APK 离线恢复 |
 
-两种方式都会在应用私有目录保存约 218 MiB 的六个文件。安装 APK 后建议另留至少 251 MiB 空闲空间。等一台手机显示「已启用」后再扫码连接，即可由它负责两个方向的翻译。仅用这组语言时，可选「保存语言，暂不下载」跳过标准包。
+两种方式都会在应用私有目录保存约 218 MiB 的六个文件。安装 APK 后建议另留至少 251 MiB 空闲空间。等一台手机显示「已启用」后再扫码连接，即可由它负责两个方向的翻译。仅用这组语言时，可选择「保存」或「仅保存语言」跳过标准包。
 
 **OPUS-MT 只负责简体中文与英语之间的翻译。** 繁体中文及其他语言组合仍走 ML Kit。标准翻译内置英语，其他所需语言包须提前在同一台手机上备齐。中英 OPUS-MT 单条翻译失败时，已准备的标准包也可用于回退。两种引擎都在设备上翻译，蓝牙传输不需要联网。
+
+0.4.2 在英语到简体中文方向先查[短句表](../android/app/src/main/java/app/neartalk/OpusShortReplies.java)，只有整句符合的常用问候和简单答复才使用固定译法。支持大小写、空格和一个句号或感叹号。问句、人名、数字、重复输入和其他内容继续交给模型。原文照常显示。模型生成的部分异常重复结果会被跳过，不能保证所有短句都正确。
 
 ## 从源码构建
 
@@ -36,7 +38,7 @@
 Windows PowerShell
 
 ```powershell
-$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.1'
+$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.2'
 python checks/prepare_opus.py --out "$assets"
 if ($LASTEXITCODE -ne 0) { throw 'OPUS 资源准备失败' }
 .\android\gradlew.bat -p android "-PntOpusAssets=$assets" :app:assembleDebug
@@ -45,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw 'OPUS 资源准备失败' }
 macOS / Linux
 
 ```sh
-assets="$HOME/NearTalkBuild/opus-assets-0.4.1"
+assets="$HOME/NearTalkBuild/opus-assets-0.4.2"
 python3 checks/prepare_opus.py --out "$assets" &&
   ./android/gradlew -p android "-PntOpusAssets=$assets" :app:assembleDebug
 ```
@@ -68,7 +70,7 @@ python3 checks/prepare_opus.py --out "$assets" &&
 已有本地权重时，可用下面的命令替换下载步骤。`--cache` 指向只读缓存根目录，须与输出目录分开。缺失或校验失败时脚本会报错退出，不会联网补齐。
 
 ```powershell
-$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.1'
+$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.2'
 $cache = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\offline-quality'
 python checks/prepare_opus.py --out "$assets" --cache "$cache"
 if ($LASTEXITCODE -ne 0) { throw '请检查离线缓存' }

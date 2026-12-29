@@ -11,6 +11,7 @@ import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import static android.view.ViewGroup.LayoutParams.*;
+import static app.neartalk.VoicePanel.*;
 
 /** The speech pack and translation packs are independent. Nothing downloads on a mic press. */
 final class VoiceSettings {
@@ -24,7 +25,6 @@ final class VoiceSettings {
     private TextView card,summary;
     private Button manage,remove;
     private ProgressBar progress;
-    private static final int GREEN=0xff076257,INK=0xff102e2a,SUB=0xff516862;
 
     VoiceSettings(Context context,boolean chinese,ModelPack pack,VoiceCapture capture){
         this.context=context;zh=chinese;this.pack=pack;this.capture=capture;
@@ -35,7 +35,7 @@ final class VoiceSettings {
     private int dp(float v){return Math.round(context.getResources().getDisplayMetrics().density*v);}
     boolean preferPack(){return prefs.getBoolean("local",true);}
     boolean cantonese(){return prefs.getBoolean("cantonese",false);}
-    String name(){return t("语音输入","Voice input");}
+    String name(){return t("语音设置","Voice settings");}
 
     private TextView label(String text,int size,int color,boolean bold){
         TextView row=new TextView(context);
@@ -45,94 +45,108 @@ final class VoiceSettings {
         return row;
     }
     View card(){
-        card=label("",14,GREEN,true);
-        card.setMinHeight(dp(50));card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setOnClickListener(v->show());
+        LinearLayout row=new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);row.setBaselineAligned(false);
+        row.setMinimumHeight(dp(56));row.setPadding(dp(14),dp(7),dp(12),dp(7));
+        row.setBackground(Sheet.ripple(dp(18),0xffffffff));
+        row.addView(new Artwork(context,Artwork.WAVE,GREEN),dp(21),dp(21));
+        TextView title=label(t("语音输入","Voice input"),15,INK,true);
+        title.setPadding(dp(10),0,dp(4),0);
+        row.addView(title,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+        card=label("",13,GREEN,false);card.setGravity(Gravity.END);
+        card.setPadding(0,0,dp(6),0);
+        row.addView(card,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+        row.addView(new Artwork(context,Artwork.NEXT,SUB),dp(17),dp(17));
+        row.setFocusable(true);row.setOnClickListener(v->show());
         update();
-        return card;
+        return row;
     }
     private String status(){
         return switch(pack.state()){
-            case READY->t("语音包已就绪","Speech pack ready");
-            case CHECKING->t("校验语音包…","Checking speech pack…");
-            case PREPARING->(pack.bundled()?t("准备语音包 ","Preparing speech "):t("下载语音包 ","Downloading speech "))+pack.progress()+"%";
-            case DISABLED->t("语音包已停用","Speech pack off");
-            case SPACE->t("空间不足，至少留出 265 MiB","Free up at least 265 MiB");
-            case FAILED->t("语音包准备失败，请重试","Could not prepare speech pack. Retry.");
-            case REMOVING->t("正在移除…","Removing…");
-            case CANCELLED->t("已取消准备","Canceled");
-            case OFFLINE->t("请联网后重试","Connect to download");
-            case ABSENT->pack.bundled()?t("可离线恢复","Restore offline"):t("可选语音包 · 242 MB","Optional pack · 242 MB");
+            case READY->t("已启用","Ready");
+            case CHECKING->t("校验中…","Checking…");
+            case PREPARING->(pack.bundled()?t("准备中 ","Preparing "):t("下载中 ","Downloading "))+pack.progress()+"%";
+            case DISABLED->t("已停用","Off");
+            case SPACE->t("请留出 265 MiB","Free up 265 MiB");
+            case FAILED->t("准备失败","Setup failed");
+            case REMOVING->t("移除中…","Removing…");
+            case CANCELLED->t("已取消","Canceled");
+            case OFFLINE->t("请联网重试","Connect to retry");
+            case ABSENT->pack.bundled()?t("可恢复","Not installed"):t("可选 · 242 MB","Optional · 242 MB");
         };
     }
     private void update(){
-        if(card!=null){
-            String title=name()+"   ·   "+status()+"  ›";
-            card.setText(title);
-        }
+        int color=switch(pack.state()){
+            case FAILED,OFFLINE,SPACE->WARN;
+            case READY,PREPARING,CHECKING->GREEN;
+            default->SUB;
+        };
+        if(card!=null){card.setText(status());card.setTextColor(color);}
         if(summary==null)return;
-        summary.setText(status());
+        summary.setText(status());summary.setTextColor(color);
         progress.setVisibility(pack.state()==ModelPack.State.PREPARING?View.VISIBLE:View.GONE);
         progress.setProgress(pack.progress());
         manage.setEnabled(!pack.busy() || pack.state()==ModelPack.State.PREPARING);
         manage.setText(switch(pack.state()){
-            case PREPARING->t("取消准备","Cancel");
-            case READY->t("停用语音包","Turn off pack");
-            case DISABLED->t("启用语音包","Turn on pack");
+            case PREPARING->t("取消","Cancel");
+            case READY->t("停用","Turn off");
+            case DISABLED->t("启用","Turn on");
             case CHECKING,REMOVING->t("请稍候","Please wait");
-            default->pack.bundled()?t("从安装包恢复","Restore from APK"):t("下载语音包","Download pack");
+            default->pack.bundled()?t("离线恢复","Restore offline"):t("下载语音包","Download pack");
         });
+        boolean primary=!pack.busy() && !pack.ready();
+        if(manage.isActivated()!=primary){
+            manage.setActivated(primary);
+            manage.setTextColor(primary?0xffffffff:GREEN);
+            manage.setBackground(Sheet.ripple(dp(15),primary?GREEN:0xffdff2e7));
+        }
+        manage.setAlpha(manage.isEnabled()?1f:.62f);
         remove.setVisibility(!pack.busy() && pack.hasFiles()?View.VISIBLE:View.GONE);
     }
-    private void toggle(LinearLayout group,String text,String key,boolean checked){
-        CheckBox check=new CheckBox(context);
+    private void toggle(Sheet sheet,String text,String key,boolean checked){
+        Switch check=new Switch(context);
         check.setText(text);check.setTextSize(15);check.setTextColor(INK);
-        check.setMinHeight(dp(46));check.setChecked(checked);
+        check.setSwitchPadding(dp(12));check.setGravity(Gravity.CENTER_VERTICAL);
+        check.setMinHeight(dp(52));check.setChecked(checked);
         check.setOnCheckedChangeListener((v,on)->{
             prefs.edit().putBoolean(key,on).apply();
             capture.recheck();
         });
-        group.addView(check,MATCH_PARENT,WRAP_CONTENT);
+        sheet.add(check,0);
     }
-    private Button button(String caption,Runnable click){
-        Button button=new Button(context, null,android.R.attr.borderlessButtonStyle);
-        button.setAllCaps(false);button.setText(caption);button.setTextColor(GREEN);
-        button.setTextSize(14);button.setMinHeight(dp(48));
-        button.setOnClickListener(v->click.run());
-        return button;
-    }
-    private void split(LinearLayout row,View v){row.addView(v,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1f));}
 
     boolean visible(){return panel!=null;}
     void show(){
         if(visible())return;
         capture.cancel();
-        ScrollView scroll=new ScrollView(context);
+        Sheet sheet=new Sheet(context,name());
+        sheet.header.addView(sheet.button(t("完成","Done"),GREEN,0x00000000,sheet.dialog::dismiss),
+                WRAP_CONTENT,WRAP_CONTENT);
         LinearLayout group=new LinearLayout(context);
         group.setOrientation(LinearLayout.VERTICAL);
-        group.setPadding(dp(21),dp(10),dp(21),dp(5));
-        scroll.addView(group,MATCH_PARENT,WRAP_CONTENT);
-        group.addView(label(t("按住说话，松开校对，上滑取消。每次最多 15 秒。确认后只显示文字，不发送或保存原声。",
-                "Hold to speak for up to 15 seconds. Release to review or slide up to cancel. Only text is shown. Audio is never saved or sent."),14,SUB,false));
-        group.addView(label(t("离线听写","Offline dictation"),16,INK,true));
-        group.addView(label(VoiceCapture.hasSystem(context)?
-                t("系统也提供离线听写，可用语言取决于设备。","Device dictation is also available. Installed languages vary."):
-                t("未检测到系统离线识别，可使用语音包。","No on-device recognizer detected. Use the speech pack."),13,SUB,false));
-        summary=label("",14,GREEN,true);group.addView(summary);
+        group.setPadding(dp(14),dp(14),dp(14),dp(14));
+        group.setBackground(Sheet.round(dp(18),0xfff2f6f4));
+        LinearLayout head=sheet.row();
+        head.addView(sheet.label(t("离线语音包","Speech pack"),15,INK,true),new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+        summary=sheet.label("",13,GREEN,true);summary.setGravity(Gravity.END);summary.setMaxWidth(dp(108));
+        summary.setPadding(dp(5),0,0,0);head.addView(summary,WRAP_CONTENT,WRAP_CONTENT);
+        group.addView(head,MATCH_PARENT,WRAP_CONTENT);
         progress=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);
         group.addView(progress,MATCH_PARENT,dp(6));
-        group.addView(label(t("SenseVoiceSmall 支持普通话、粤语、英语、日语和韩语。与翻译包分开，占用约 231 MiB。",
-                "SenseVoiceSmall supports Mandarin, Cantonese, English, Japanese and Korean. Separate from translation, about 231 MiB."),13,SUB,false));
-        LinearLayout packActions=new LinearLayout(context);
-        manage=button("",this::manage);
-        remove=button(t("移除文件","Remove files"),this::remove);
-        split(packActions,manage);split(packActions,remove);group.addView(packActions);
-        toggle(group,t("可用时优先用语音包","Prefer speech pack when ready"),"local",preferPack());
-        toggle(group,t("中文用粤语听写","Use Cantonese for Chinese dictation"),"cantonese",cantonese());
-        group.addView(button(t("语音模型来源与许可","Model credits & licenses"),this::credits),MATCH_PARENT,WRAP_CONTENT);
+        TextView languages=label(t("普通话、粤语、英语、日语、韩语",
+                "Mandarin, Cantonese, English, Japanese and Korean"),13,SUB,false);
+        languages.setPadding(0,dp(7),0,dp(14));group.addView(languages);
+        manage=sheet.button("",GREEN,0xffdff2e7,this::manage);
+        remove=sheet.button(t("移除","Remove"),WARN,0xffffffff,this::remove);
+        group.addView(sheet.actions(manage,remove),MATCH_PARENT,WRAP_CONTENT);
+        sheet.add(group,10);
+        if(VoiceCapture.hasSystem(context)){
+            toggle(sheet,t("优先用语音包","Prefer speech pack"),"local",preferPack());
+        }
+        toggle(sheet,t("中文用粤语听写","Cantonese for Chinese"),"cantonese",cantonese());
+        sheet.add(sheet.button(t("模型来源与许可","Credits & licenses"),GREEN,0x00000000,this::credits),0);
         update();
-        panel=new AlertDialog.Builder(context).setTitle(name()).setView(scroll)
-                .setPositiveButton(t("完成","Done"),null).create();
+        panel=sheet.dialog;
         panel.setOnDismissListener(d->{
             panel=null;summary=null;progress=null;remove=null;manage=null;
         });
@@ -146,8 +160,8 @@ final class VoiceSettings {
         ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
         boolean metered=cm==null || cm.isActiveNetworkMetered();
         child=new AlertDialog.Builder(context).setTitle(t("下载离线语音包？","Download offline speech?"))
-                .setMessage(t("从 Hugging Face 和 GitHub 下载约 242 MB。只下载模型和词表。下载后即可断网听写。",
-                        "Download about 242 MB from Hugging Face and GitHub for offline dictation. Only model files and vocabulary are downloaded."))
+                .setMessage(t("从 Hugging Face 和 GitHub 下载约 242 MB 的模型和词表。",
+                        "Download about 242 MB of model and vocabulary files from Hugging Face and GitHub."))
                 .setPositiveButton(metered?t("允许本次流量下载","Allow mobile data"):t("下载","Download"),(d,w)->pack.prepare(metered))
                 .setNegativeButton(t("取消","Cancel"),null).show();
     }

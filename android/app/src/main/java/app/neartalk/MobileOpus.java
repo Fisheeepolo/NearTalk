@@ -16,12 +16,14 @@ final class MobileOpus implements AutoCloseable {
     private final OrtEnvironment env;
     private final OrtSession encoder, decoder;
     private final OpusTokens tokens;
+    private final String sourceLanguage;
     private static final int beam=4;
     private static final String[] KEYS={"decoder.key","decoder.value","encoder.key","encoder.value"};
 
     MobileOpus(File dir, String lang, int threads) throws IOException,OrtException {
         if(!("en".equals(lang) || "zh".equals(lang)))
             throw new IllegalArgumentException("Unexpected language");
+        sourceLanguage=lang;
         tokens=new OpusTokens(new File(dir,lang+".dict"));
         env=OrtEnvironment.getEnvironment();
         env.setTelemetry(false);
@@ -107,6 +109,8 @@ final class MobileOpus implements AutoCloseable {
     }
     String translate(String text, java.util.function.BooleanSupplier cancelled) throws OrtException {
         if (cancelled.getAsBoolean()) return null;
+        String fixed=OpusShortReplies.lookup(sourceLanguage,text);
+        if(fixed!=null)return fixed;
         long[] ids=tokens.encode(text);
         float[] hidden;
         try (Inputs x=new Inputs()) {

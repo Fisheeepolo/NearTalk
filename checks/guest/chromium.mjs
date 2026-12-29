@@ -44,7 +44,7 @@ export async function runBrowser(root, output, execute) {
     let leaked = false, allowPack = false, corrupt = true
     const packRequests = []
     const http = createServer((req, res) => {
-        const path = req.url.replace(/\?v=041$/, '')
+        const path = req.url.replace(/\?v=042$/, '')
         const publicWorker = path === '/NearTalk/voice/runtime.js' &&
             req.headers.referer === 'http://' + req.headers.host + '/NearTalk/voice/worker.js'
         if (/[?#]|NT[23]:/.test(path) || req.method !== 'GET' || (req.headers.referer && !publicWorker)) leaked = true
@@ -192,7 +192,7 @@ export async function runBrowser(root, output, execute) {
         })
         assert(await evaluate("navigator.onLine === false"))
         const before = requests
-        await checkPhrases({ root, code, evaluate, expect, tap })
+        await checkPhrases({ root, code, evaluate, expect, tap, send })
         assert.equal(requests, before, 'Offline phrasebook attempted a request')
         assert.equal(prompts + writes, 0, 'Phrasebook attempted to pair or transmit a message')
         assert.deepEqual(host, [])
@@ -218,16 +218,26 @@ export async function runBrowser(root, output, execute) {
         await expect("!document.querySelector('#room').hidden")
         assert(await evaluate("!document.querySelector('#travel-open').getClientRects().length && !document.querySelector('#travel').open"))
         assert.deepEqual(host, ['ready en LOCAL'])
-        assert(await evaluate("document.querySelector('#capability').textContent.includes('OPUS-MT')"))
+        await expect("!document.querySelector('#voice-button').hidden && document.querySelector('#send').hidden")
+        assert(await evaluate("document.querySelector('#my-language').textContent === 'English' && !document.querySelector('#no-pack').getClientRects().length"))
+        await tap('#info')
+        await expect("document.querySelector('#about').open && document.querySelector('#opus-credit').getClientRects().length")
+        assert(await evaluate("document.querySelector('#opus-credit').textContent.includes('OPUS-MT') && document.querySelector('#google-credit').hidden"))
+        await tap('#close-info')
+        await expect("!document.querySelector('#about').open")
+        const inputWidth = "document.querySelector('#message').getBoundingClientRect().width"
+        const width = await evaluate(inputWidth)
         await evaluate("document.querySelector('#message').value='Hello 👋';" +
             "document.querySelector('#message').dispatchEvent(new Event('input'))")
+        await expect("document.querySelector('#voice-button').hidden && !document.querySelector('#send').hidden && !document.querySelector('#send').disabled")
+        assert.equal(await evaluate(inputWidth), width, 'Switching from the mic to Send must not move the input')
         await tap('#send')
         await expect("document.querySelector('#messages .delivery')?.textContent === " + JSON.stringify(languages.en.delivered))
         assert.equal(host[1], 'text 1 ' + Buffer.from('Hello 👋').toString('base64'))
         await deliver(await execute('text ' + Buffer.from('你好').toString('base64')))
         await deliver(await execute('translation 1 opus ' + Buffer.from('Hello').toString('base64')))
         await expect("document.querySelector('#messages .translated')?.textContent === 'Hello'")
-        assert(await evaluate("document.querySelector('#messages .source').textContent.includes('OPUS-MT')"))
+        assert(await evaluate("!document.querySelector('#messages').textContent.includes('OPUS-MT') && document.querySelector('#conversation-note').hidden"))
         if (process.env.NT_GUEST_PREVIEW) {
             assert(await evaluate("!location.hash && !location.search && !document.body.innerText.includes('NT3:')"))
             const image = await send('Page.captureScreenshot', {format:'png'})
@@ -236,6 +246,7 @@ export async function runBrowser(root, output, execute) {
         await deliver(await execute('text ' + Buffer.from('<b>明天见</b>').toString('base64')))
         await deliver(await execute('translation 2 standard ' + Buffer.from('See you tomorrow').toString('base64')))
         await expect("!!document.querySelector('#messages .badge img')")
+        assert(await evaluate("!document.querySelector('#google-credit').hidden"))
         assert(await evaluate("!document.querySelector('#messages b') && document.querySelector('#messages').textContent.includes('<b>明天见</b>')"))
         await deliver(await execute('text ' + Buffer.from('早上07:45在B12登机口见。').toString('base64')))
         await deliver(await execute('translation 3 standard ' + Buffer.from('Meet at the gate at 7:45.').toString('base64')))

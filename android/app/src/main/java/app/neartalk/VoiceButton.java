@@ -6,6 +6,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.function.BooleanSupplier;
@@ -28,7 +30,7 @@ final class VoiceButton extends LinearLayout {
     final BooleanSupplier allowed;
     final Predicate<String> confirm;
     private final TextView label;
-    private final Artwork icon;
+    private final Artwork icon,wave;
     private final int slop;
     private float initialY;
     private int pointer=-1;
@@ -40,14 +42,22 @@ final class VoiceButton extends LinearLayout {
         this.chinese=chinese;this.shared=shared;this.primary=primary;this.events=events;
         this.source=language;this.allowed=allowed;this.confirm=confirm;
         slop=ViewConfiguration.get(context).getScaledTouchSlop();
-        setGravity(Gravity.CENTER);setOrientation(HORIZONTAL);setMinimumHeight(dp(50));
-        setPadding(dp(7),dp(8),dp(7),dp(8));setFocusable(true);
-        icon=new Artwork(context,Artwork.MIC,primary?0xffffffff:0xff076257);
-        addView(icon,dp(21),dp(21));
+        setGravity(Gravity.CENTER);setOrientation(HORIZONTAL);setMinimumHeight(dp(52));
+        int inset=dp(shared?9:12);
+        setPadding(inset,dp(9),inset,dp(9));setFocusable(true);
+        int ink=primary?0xffffffff:0xff07574e;
+        FrameLayout symbol=new FrameLayout(context);
+        icon=new Artwork(context,Artwork.MIC,ink);
+        wave=new Artwork(context,Artwork.WAVE,ink);
+        symbol.addView(icon,LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT);
+        symbol.addView(wave,LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT);
+        int size=dp(shared?21:19);
+        addView(symbol,size,size);
         label=new TextView(context);
-        label.setGravity(Gravity.CENTER);label.setTextSize(15);label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setPadding(dp(5),0,0,0);label.setMaxLines(2);label.setIncludeFontPadding(false);
-        label.setTextColor(primary?0xffffffff:0xff07574e);
+        label.setGravity(Gravity.CENTER);label.setTextSize(shared?15:14);label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setPadding(dp(5),0,0,0);label.setTextColor(ink);
+        label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if(!shared)label.setMaxWidth(dp(100));
         addView(label,LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT);
         setSoundEffectsEnabled(false);
         setOnClickListener(v->{
@@ -57,6 +67,7 @@ final class VoiceButton extends LinearLayout {
         refresh();
     }
     String tag(){return source.get();}
+    @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
     private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     void refresh(){
         String name=Wire.display(tag());
@@ -67,12 +78,14 @@ final class VoiceButton extends LinearLayout {
     }
     void showHeld(boolean held,boolean cancel){
         GradientDrawable bg=new GradientDrawable();
-        bg.setColor(primary?(held?(cancel?0xff993c2c:0xff06483f):0xff076257)
-                :(held?(cancel?0xffffe6df:0xffcef3dd):0xffffffff));
-        bg.setCornerRadius(dp(17));
-        if(!primary)bg.setStroke(dp(1),held?0xff348a73:0xffc2dad0);
+        bg.setColor(primary?(held?(cancel?0xff993c2c:0xff06483f):0xff00695d)
+                :(held?(cancel?0xffffe6df:0xffbdecd6):0xffe0f3ea));
+        bg.setCornerRadius(dp(18));
+        if(!primary && held)bg.setStroke(dp(1),cancel?0xff993c2c:0xff348a73);
         setBackground(bg);
-        icon.setScaleX(held?1.12f:1);icon.setScaleY(held?1.12f:1);
+        // Keep the original touch bounds, even if a translated label wraps.
+        icon.setVisibility(held?INVISIBLE:VISIBLE);
+        wave.setVisibility(held?VISIBLE:INVISIBLE);
     }
     @Override public boolean performClick(){return super.performClick();}
     @Override public boolean onTouchEvent(MotionEvent event){

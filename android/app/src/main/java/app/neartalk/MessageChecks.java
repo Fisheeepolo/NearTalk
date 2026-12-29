@@ -100,11 +100,18 @@ final class MessageChecks {
         }
         return result.toString();
     }
-    // A short input can lead to a decoder loop, e.g. five copies of a greeting.
+    private static final Pattern SHORT_RUN=Pattern.compile("([一-鿿])\\1{2,4}[。.!]?");
+    // Screen decoder loops, without treating numbers, laughter or emphasis as failed translations.
     static boolean loops(String src,String dst) {
         String s=norm(dst).replaceAll("\\s+","");
-        if(s.length()<6 || repeated(norm(src).replaceAll("\\s+",""))) return false;
-        return repeated(s);
+        if(s.length()<3)return false;
+        String source=norm(src).replaceAll("\\s+","");
+        if(repeated(source))return false;
+        if(s.length()<=6 && SHORT_RUN.matcher(s).matches()
+                && "哈呵嘻嘿啊哦嗯哇".indexOf(s.charAt(0))<0 && source.matches("[a-z]+[.!]?")){
+            return !repeated(source.replaceFirst("[.!]$",""));
+        }
+        return s.length()>=6 && repeated(s);
     }
     // Collapse only exact, whole-sentence runs with the same end punctuation.
     // Do not trim ordinary repeated words, or a user who actually repeated a sentence.

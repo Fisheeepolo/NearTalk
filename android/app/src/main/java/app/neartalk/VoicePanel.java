@@ -3,11 +3,16 @@ package app.neartalk;
 import android.Manifest;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.*;
 import android.text.InputType;
+import android.util.TypedValue;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -23,7 +28,7 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 /** Foreground only. Both modes share permissions, editable drafts and offline speech. */
 final class VoicePanel implements VoiceButton.Listener {
-    private static final int GREEN=0xff076257, SUB=0xff516862, WARN=0xff9f3521;
+    static final int GREEN=0xff00695d, INK=0xff102e2a, SUB=0xff516862, WARN=0xff9f3521;
     private final ComponentActivity app;
     private final boolean zh;
     private final Runnable trimTranslation;
@@ -51,8 +56,8 @@ final class VoicePanel implements VoiceButton.Listener {
             requesting=false;
             if(closing || screen!=permissionScreen)return;
             // Granting permission never starts the microphone. A fresh touch is required.
-            toast(ok?t("麦克风已允许，请重新按住说话。","Microphone allowed. Hold again to speak."):
-                    t("没有麦克风权限，仍可打字。可在应用设置中授权。","Microphone denied. You can still type or allow it in app settings."));
+            toast(ok?t("请重新按住说话","Hold again to speak"):
+                    t("麦克风未授权，可打字或在设置中允许","Microphone blocked. Type or allow access in settings."));
         });
     }
 
@@ -66,12 +71,12 @@ final class VoicePanel implements VoiceButton.Listener {
     }
     View settingsCard(){return settings.card();}
     View options(){
-        LinearLayout row=new LinearLayout(app);row.setGravity(Gravity.CENTER);
-        row.addView(new Artwork(app,Artwork.WAVE,GREEN),dp(19),dp(19));
-        TextView caption=new TextView(app);caption.setText(t("语音","Voice"));caption.setTextSize(13);
-        caption.setPadding(dp(4),0,0,0);caption.setTextColor(GREEN);caption.setTypeface(Typeface.DEFAULT_BOLD);
-        row.addView(caption,WRAP_CONTENT,WRAP_CONTENT);
+        FrameLayout row=new FrameLayout(app);
+        row.addView(new Artwork(app,Artwork.WAVE,GREEN),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
+        row.setBackground(Sheet.ripple(dp(24),0x00000000));
         row.setContentDescription(settings.name());
+        row.setTooltipText(settings.name());
+        row.setFocusable(true);
         row.setOnClickListener(v->{cancel();settings.show();});
         return row;
     }
@@ -88,8 +93,11 @@ final class VoicePanel implements VoiceButton.Listener {
     View wrap(EditText editor){
         FrameLayout frame=new FrameLayout(app);
         frame.addView(editor,MATCH_PARENT,WRAP_CONTENT);
-        strip=new TextView(app);strip.setTextSize(14);strip.setTypeface(Typeface.DEFAULT_BOLD);
-        strip.setGravity(Gravity.CENTER);strip.setPadding(dp(7),dp(3),dp(7),dp(3));
+        strip=new TextView(app);strip.setTypeface(Typeface.DEFAULT_BOLD);
+        strip.setGravity(Gravity.CENTER);strip.setPadding(dp(4),dp(2),dp(4),dp(2));
+        strip.setMaxLines(2);
+        strip.setAutoSizeTextTypeUniformWithConfiguration(11,14,1,TypedValue.COMPLEX_UNIT_SP);
+        strip.setFocusable(true);
         strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         strip.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         strip.setOnClickListener(v->cancel());
@@ -98,12 +106,15 @@ final class VoicePanel implements VoiceButton.Listener {
         return frame;
     }
     private void show(String text,boolean warn){
+        show(text,text,warn,true);
+    }
+    private void show(String text,String description,boolean warn,boolean announce){
         if(strip==null)return;
-        GradientDrawable g=new GradientDrawable();
-        g.setCornerRadius(dp(18));g.setColor(warn?0xffffe6df:0xffe1f4e9);
-        strip.setTextColor(warn?WARN:GREEN);strip.setBackground(g);
+        strip.setAccessibilityLiveRegion(announce?View.ACCESSIBILITY_LIVE_REGION_POLITE:View.ACCESSIBILITY_LIVE_REGION_NONE);
+        strip.setTextColor(warn?WARN:GREEN);
+        strip.setBackground(Sheet.round(dp(18),warn?0xffffe6df:0xffe0f3ea));
         strip.setText(text);
-        strip.setContentDescription(text+" · "+t("点按取消","Tap to cancel"));
+        strip.setContentDescription(description+" · "+t("点按取消","Tap to cancel"));
         strip.setVisibility(View.VISIBLE);
     }
     private void tick(){
@@ -111,8 +122,11 @@ final class VoicePanel implements VoiceButton.Listener {
         if(current==null || sliding || decoding || since==0)return;
         long elapsed=SystemClock.elapsedRealtime()-since;
         int left=Math.max(0,VoiceFlow.SECONDS-(int)(elapsed/1000));
-        String hint=handsFree?t("再点一次完成","Tap again to finish"):t("松开校对 · 上滑取消","Release to review · Slide up to cancel");
-        show(left+"s  "+hint,left<=3);
+        String hint=handsFree?t("点麦克风结束","Tap mic to stop"):t("上滑取消","Slide up");
+        String guidance=handsFree?t("再点麦克风结束","Tap the microphone again to finish"):
+                t("松开校对，上滑取消","Release to review or slide up to cancel");
+        // Announce the gesture and the last warning, not every second of the countdown.
+        show(left+"s · "+hint,left+"s · "+guidance,left<=3,left==VoiceFlow.SECONDS || left==3);
         timer.postDelayed(this::tick,1000-elapsed%1000);
     }
     private boolean limitedMemory(){
@@ -146,12 +160,12 @@ final class VoicePanel implements VoiceButton.Listener {
         }
         key.showHeld(true,false);
         if(onAvailability!=null)onAvailability.run();
-        show(t("正在打开麦克风…","Starting microphone…"),false);
+        show(t("准备中…","Starting…"),false);
         capture.begin(key.tag(),settings.cantonese(),settings.preferPack(),new VoiceCapture.Events(){
             @Override public void ready(){since=SystemClock.elapsedRealtime();tick();}
             @Override public void decoding(){
                 decoding=true;
-                if(!sliding)show(t("正在听写 · 点此取消","Transcribing · Tap to cancel"),false);
+                if(!sliding)show(t("识别中…","Transcribing…"),false);
             }
             @Override public void review(String text){
                 boolean canceled=sliding;
@@ -167,9 +181,9 @@ final class VoicePanel implements VoiceButton.Listener {
         sliding=cancel;
         key.showHeld(true,cancel);
         if(cancel)show(t("松开取消","Release to cancel"),true);
-        else if(decoding)show(t("正在听写 · 点此取消","Transcribing · Tap to cancel"),false);
+        else if(decoding)show(t("识别中…","Transcribing…"),false);
         else if(since!=0)tick();
-        else show(t("正在打开麦克风…","Starting microphone…"),false);
+        else show(t("准备中…","Starting…"),false);
     }
     @Override public void up(VoiceButton key,boolean discard){
         if(current!=key)return;
@@ -191,13 +205,16 @@ final class VoicePanel implements VoiceButton.Listener {
     private void failed(String error){
         if(!foreground)return;
         if("pack".equals(error) || "language".equals(error)){
-            if(pack.busy()){toast(t("正在准备语音包，完成后再试。","Preparing speech pack. Try again when ready."));return;}
-            showDialog(new AlertDialog.Builder(app).setTitle(t("这门语言暂时无法离线听写","Offline dictation unavailable"))
-                    .setMessage("pack".equals(error)?t("可以在「语音输入」中准备语音包，或继续打字。","Prepare the speech pack in Voice input or keep typing."):
-                            t("此机缺少相应的系统离线识别能力。可在系统中安装该语言的离线听写，或继续打字。",
-                                    "This device has no offline recognizer for this language. Install it in system settings or keep typing."))
-                    .setPositiveButton(settings.name(),(d,w)->settings.show())
-                    .setNegativeButton(t("继续打字","Keep typing"),null).create());
+            if(pack.busy()){toast(t("语音包准备中，请稍后重试","Speech pack not ready yet. Try again shortly."));return;}
+            boolean canInstall="pack".equals(error);
+            AlertDialog.Builder prompt=new AlertDialog.Builder(app)
+                    .setTitle(canInstall?t("需要离线语音包","Speech pack needed"):t("此语言暂不支持听写","Dictation unavailable"))
+                    .setMessage(canInstall?t("可在语音设置中启用，或直接打字。","Set up a speech pack or type instead."):
+                            t("请在系统设置中安装对应语言的离线听写，或直接打字。",
+                                    "Install this language in your phone’s offline dictation settings or type instead."))
+                    .setNegativeButton(t("继续打字","Keep typing"),null);
+            if(canInstall)prompt.setPositiveButton(settings.name(),(d,w)->settings.show());
+            showDialog(prompt.create());
             return;
         }
         toast(switch(error){
@@ -219,26 +236,93 @@ final class VoicePanel implements VoiceButton.Listener {
         dialog.setOnDismissListener(d->{if(overlay==dialog)overlay=null;});
         dialog.show();
     }
+
+    /** Both voice dialogs scroll as a unit on short displays and with enlarged text. */
+    static final class Sheet {
+        private final Context context;
+        final AlertDialog dialog;
+        final LinearLayout content,header;
+
+        Sheet(Context context,String title){
+            this.context=context;
+            ScrollView area=new ScrollView(context);
+            content=new LinearLayout(context);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(20),dp(16),dp(20),dp(18));
+            area.addView(content,MATCH_PARENT,WRAP_CONTENT);
+            dialog=new AlertDialog.Builder(context).setView(area).create();
+            Window window=dialog.getWindow();
+            if(window!=null)window.setBackgroundDrawable(new InsetDrawable(round(dp(24),0xffffffff),dp(10)));
+            header=row();
+            TextView heading=label(title,19,INK,true);
+            heading.setMinHeight(dp(42));heading.setGravity(Gravity.CENTER_VERTICAL);
+            header.addView(heading,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+            add(header,0);
+        }
+        private int dp(int n){return Math.round(context.getResources().getDisplayMetrics().density*n);}
+        static GradientDrawable round(int radius,int color){
+            GradientDrawable drawable=new GradientDrawable();
+            drawable.setCornerRadius(radius);drawable.setColor(color);
+            return drawable;
+        }
+        static RippleDrawable ripple(int radius,int color){
+            return new RippleDrawable(ColorStateList.valueOf(0x26007565),round(radius,color),round(radius,0xffffffff));
+        }
+        void add(View view,int margin){
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT);
+            params.topMargin=dp(margin);content.addView(view,params);
+        }
+        LinearLayout row(){
+            LinearLayout layout=new LinearLayout(context);
+            layout.setBaselineAligned(false);layout.setGravity(Gravity.CENTER_VERTICAL);
+            return layout;
+        }
+        TextView label(String text,int size,int color,boolean bold){
+            TextView v=new TextView(context);v.setText(text);v.setTextColor(color);v.setTextSize(size);
+            if(bold)v.setTypeface(Typeface.DEFAULT_BOLD);
+            return v;
+        }
+        Button button(String caption,int ink,int fill,Runnable click){
+            Button button=new Button(context,null,android.R.attr.borderlessButtonStyle);
+            button.setAllCaps(false);button.setText(caption);button.setTextColor(ink);button.setTextSize(14);
+            button.setSingleLine(false);button.setTypeface(Typeface.DEFAULT_BOLD);button.setStateListAnimator(null);
+            button.setBackground(ripple(dp(15),fill));button.setPadding(dp(9),dp(9),dp(9),dp(9));
+            button.setMinHeight(dp(48));button.setMinWidth(dp(48));
+            button.setOnClickListener(v->click.run());
+            return button;
+        }
+        LinearLayout actions(Button first,Button second){
+            LinearLayout row=row();
+            row.addView(first,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,WRAP_CONTENT,1.2f);
+            params.setMarginStart(dp(10));row.addView(second,params);
+            return row;
+        }
+    }
+
     private void draft(VoiceButton key,String original){
         long owner=screen;
         String tag=key.tag();
         boolean shared=keys.size()==2;
+        Sheet sheet=new Sheet(app,t("校对原文","Review text"));
+        TextView lang=sheet.label(Wire.display(tag),13,GREEN,true);
+        lang.setMaxWidth(dp(116));lang.setGravity(Gravity.END);
+        lang.setPadding(dp(8),0,0,0);
+        sheet.header.addView(lang,WRAP_CONTENT,WRAP_CONTENT);
         EditText text=new EditText(app);
-        text.setTextSize(18);text.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        text.setTextSize(18);text.setTextColor(INK);
+        text.setBackground(Sheet.round(dp(16),0xfff2f6f4));text.setPadding(dp(14),dp(12),dp(14),dp(12));
+        text.setHint(t("输入原文","Enter text"));text.setHintTextColor(SUB);
+        text.setGravity(Gravity.TOP|Gravity.START);
         text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        text.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_NONE);
+        text.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        text.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_NONE);
         text.setMinLines(2);text.setMaxLines(5);text.setText(original);text.setSelection(text.length());
         text.setContentDescription(t("校对听写原文","Review transcript"));
-        FrameLayout frame=new FrameLayout(app);frame.setPadding(dp(19),dp(5),dp(19),0);frame.addView(text,MATCH_PARENT,WRAP_CONTENT);
-        AlertDialog dialog=new AlertDialog.Builder(app)
-                .setTitle(t("校对原文 · ","Review · ")+Wire.display(tag))
-                .setMessage(t("可直接修改。请确认数字、地名和否定词。","Edit before confirming. Check numbers, names and negatives."))
-                .setView(frame).setNegativeButton(t("取消","Cancel"),null)
-                .setPositiveButton(shared?t("确认翻译","Translate"):t("确认发送","Send"),null).create();
-        showDialog(dialog);
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN |
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        sheet.add(text,10);
+        AlertDialog dialog=sheet.dialog;
+        Button dismiss=sheet.button(t("取消","Cancel"),GREEN,0xffe8f2ed,dialog::dismiss);
+        Button confirm=sheet.button(shared?t("确认翻译","Translate"):t("确认发送","Send"),0xffffffff,GREEN,()->{
             if(owner!=screen || !foreground || !keys.contains(key) || !tag.equals(key.tag())){dialog.dismiss();return;}
             String message=text.getText().toString().trim();
             if(Wire.blank(message)){text.setError(t("请填写文字","Enter text"));return;}
@@ -249,6 +333,11 @@ final class VoicePanel implements VoiceButton.Listener {
             app.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(text.getWindowToken(),0);
             dialog.dismiss();
         });
+        sheet.add(sheet.actions(dismiss,confirm),16);
+        Window window=dialog.getWindow();
+        if(window!=null)window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN |
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        showDialog(dialog);
     }
     void resume(){
         foreground=true;capture.recheck();
