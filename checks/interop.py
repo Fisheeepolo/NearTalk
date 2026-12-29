@@ -11,7 +11,7 @@ ANDROID = BASE.parent / "android/app/src/main/java/app/neartalk"
 IOS = BASE.parent / "ios/NearTalk"
 data = ["Hi!", "你好 👋", "L’été à 北京", "مرحبا 123", "びょういん", "🌍" * 150] + ["a" * j for j in (5, 6, 19, 20, 21, 39, 40, 41, 599, 600)]
 
-def verify(host_cmd, client_cmd, packs):
+def verify(host_cmd, client_cmd, packs, opus=None):
     peers = [subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              text=True, encoding="utf-8") for cmd in (host_cmd, client_cmd)]
     frames = deque()
@@ -39,14 +39,17 @@ def verify(host_cmd, client_cmd, packs):
     try:
         for who in packs:
             submit(who, "packs")
+        if opus is not None:
+            submit(opus,"quality")
+            submit(1-opus,"qualityPair")
         submit(0, "host")
         cmd, invitation = signals[0].pop().split()
-        assert cmd == "invite" and invitation.startswith("NT2:") and len(invitation) == 84
+        assert cmd == "invite" and invitation.startswith("NT3:") and len(invitation) == 84
         submit(1, "join "+invitation)
         flush()
-        assert signals[0].pop() == "ready fr"
+        assert signals[0].pop() == ("ready en" if opus is not None else "ready fr")
         assert signals[1].pop() == "ready zh-Hans"
-        node = min(packs) if packs else None
+        node = opus if opus is not None else (min(packs) if packs else None)
         for who in range(2):
             submit(who, "role")
             assert signals[who].pop() == "role " + ("NONE" if node is None else "LOCAL" if who == node else "PEER")
@@ -62,16 +65,17 @@ def verify(host_cmd, client_cmd, packs):
             # Attach in reverse order after receipts. Empty results signal failure, never a second message.
             for i in reversed(range(1,len(data)+1)):
                 patch = "-" if i == 1 else base64.b64encode(("译" * (600 if i == 2 else i)).encode()).decode()
-                submit(node, f"patch {i} " + patch)
+                kind="opus" if opus is not None and i>1 and i%2==0 else "patch"
+                submit(node, f"{kind} {i} " + patch)
                 flush()
-                assert signals[1-node].pop() == f"patch {i} " + patch
+                assert signals[1-node].pop() == f"{kind} {i} " + patch
             if len(packs) == 2:
-                submit(0,"backup 4")
+                submit(node,"backup 4")
                 flush()
-                assert signals[1].pop() == "backup 4"
-                submit(1,"patch 4 YWJj")
+                assert signals[1-node].pop() == "backup 4"
+                submit(1-node,"patch 4 YWJj")
                 flush()
-                assert signals[0].pop() == "patch 4 YWJj"
+                assert signals[node].pop() == "patch 4 YWJj"
         submit(1, "end")
         flush()
         assert signals == [["left"], []]
@@ -97,3 +101,7 @@ with tempfile.TemporaryDirectory() as folder:
         for packs in [(),(0,),(1,),(0,1)]:
             verify(host, client, packs)
             print(f"PASS {name} with packs on {packs}: roles, {2*len(data)} texts and receipts, patches, exit")
+        quality_node=0 if host is java else 1
+        for packs in [(quality_node,), (0,1)]:
+            verify(host,client,packs,quality_node)
+            print(f"PASS {name}: OPUS-MT on Android, ML Kit backup {len(packs)==2}, source labels")

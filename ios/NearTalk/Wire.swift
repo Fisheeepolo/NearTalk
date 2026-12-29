@@ -78,7 +78,10 @@ enum Languages {
 struct Invitation {
     let service: UUID
     let key: SymmetricKey
+    let legacy: Bool
+    var version: String { legacy ? "NT2" : "NT3" }
     init() {
+        legacy = false
         service = UUID()
         key = SymmetricKey(size: .bits256)
     }
@@ -86,17 +89,18 @@ struct Invitation {
         let token = key.withUnsafeBytes { Data($0).base64EncodedString() }
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
-        return "NT2:\(service.uuidString.lowercased()):\(token)"
+        return "\(version):\(service.uuidString.lowercased()):\(token)"
     }
     init?(code: String) {
         guard code.utf8.count == 84 else { return nil }
         let bits = code.split(separator: ":", omittingEmptySubsequences: false)
-        guard bits.count == 3, bits[0] == "NT2", bits[2].count == 43,
+        guard bits.count == 3, (bits[0] == "NT2" || bits[0] == "NT3"), bits[2].count == 43,
               let u = UUID(uuidString: String(bits[1])),
               u.uuid.6 >> 4 == 4, u.uuid.8 >> 6 == 2 else { return nil }
         let raw = String(bits[2]).replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/") + "="
         guard let k = Data(base64Encoded: raw), k.count == 32 else { return nil }
+        legacy = bits[0] == "NT2"
         service = u
         key = SymmetricKey(data: k)
         guard code == encoded else { return nil }
@@ -110,9 +114,23 @@ final class Conversation {
     static let maxBytes = 600
     static let maxTranslation = 1800
     static let history = 150
+    // Keep the protocol's whitespace set independent of the OS and Unicode version.
+    private static let blanks: CharacterSet = {
+        var set = CharacterSet(charactersIn: "\u{0}"..."\u{20}")
+        set.insert(charactersIn: "\u{2000}"..."\u{200B}")
+        set.insert(charactersIn: "\u{85}\u{A0}\u{1680}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}")
+        return set
+    }()
+    static func trimmed(_ value: String) -> String {
+        value.trimmingCharacters(in: blanks)
+    }
+    static func usableTranslation(_ value: String?) -> String? {
+        guard let value, value.utf8.count <= maxTranslation, !trimmed(value).isEmpty else { return nil }
+        return value
+    }
     enum Node { case none, local, peer }
     enum Event {
-        case ready(String), text(UInt32, String), translation(UInt32, String?)
+        case ready(String), text(UInt32, String), translation(UInt32, String?, opus: Bool)
         case backup(UInt32), receipt(UInt32), left
     }
     private struct Window {
@@ -132,8 +150,9 @@ final class Conversation {
     private var available = false
     private(set) var node: Node = .none
     private(set) var hasBackup = false
+    private(set) var peerOpus = false
     private enum Kind: UInt8 {
-        case hello = 1, welcome, ready, confirm, text, receipt, bye, translation, backup
+        case hello = 1, welcome, ready, confirm, text, receipt, bye, translation, backup, opusTranslation
     }
     private let ticket: Invitation
     private let host: Bool
@@ -169,7 +188,7 @@ final class Conversation {
         return result
     }
     private func aad(fromHost: Bool, count: UInt64) -> Data {
-        Data("NT2|\(ticket.service.uuidString.lowercased())|\(fromHost ? "H" : "C")|\(count)".utf8)
+        Data("\(ticket.version)|\(ticket.service.uuidString.lowercased())|\(fromHost ? "H" : "C")|\(count)".utf8)
     }
     private func emit(_ kind: Kind, _ payload: Data = Data()) throws {
         let box = try AES.GCM.seal(Data([kind.rawValue]) + payload, using: ticket.key,
@@ -186,8 +205,9 @@ final class Conversation {
     }
     func send(_ value: String, at now: TimeInterval) throws -> UInt32 {
         guard canSend else { throw WireError.busy }
+        guard !Self.trimmed(value).isEmpty else { throw WireError.invalid }
         let text = Data(value.utf8)
-        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= Self.maxBytes else { throw WireError.tooLong }
+        guard text.count <= Self.maxBytes else { throw WireError.tooLong }
         let id = nextID
         try emit(.text, number(id) + text)
         nextID += 1
@@ -199,10 +219,7 @@ final class Conversation {
     @discardableResult
     func attach(_ id: UInt32, translation: String?) throws -> Bool {
         guard ready, !ended, toTranslate.take(id) else { return false }
-        var text = translation ?? ""
-        if text.utf8.count > Self.maxTranslation || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            text = ""
-        }
+        let text = Self.usableTranslation(translation) ?? ""
         try emit(.translation, number(id) + Data(text.utf8))
         return true
     }
@@ -243,11 +260,14 @@ final class Conversation {
                 else { try emit(.ready, Data([available ? 1 : 0])) }
                 return nil
             }
-            guard data.count == 1, data[0] <= 1, kind == .ready || kind == .confirm else { throw WireError.invalid }
-            let peerAvailable = data[0] == 1
+            guard data.count == 1, kind == .ready || kind == .confirm else { throw WireError.invalid }
+            let pair = (language == "zh-Hans" && peer == "en") || (language == "en" && peer == "zh-Hans")
+            peerOpus = data[0] == 2 && pair && !ticket.legacy
+            guard data[0] <= 1 || peerOpus else { throw WireError.invalid }
+            let peerAvailable = data[0] != 0
             guard !peerAvailable || Languages.model(language) != Languages.model(peer) else { throw WireError.invalid }
             hasBackup = available && peerAvailable
-            node = (available && (host || !peerAvailable)) ? .local : (peerAvailable ? .peer : .none)
+            node = (available && !peerOpus && (host || !peerAvailable)) ? .local : (peerAvailable ? .peer : .none)
             if host { try emit(.confirm, Data([available ? 1 : 0])) }
             expected = nil
             ready = true
@@ -257,19 +277,21 @@ final class Conversation {
         switch kind {
         case .text:
             guard data.count > 4, data.count <= Self.maxBytes + 4, id == nextIncoming,
-                  let text = String(data: data.dropFirst(4), encoding: .utf8),
-                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw WireError.invalid }
+                  let text = String(data: data.dropFirst(4), encoding: .utf8) else { throw WireError.invalid }
             nextIncoming += 1
             try emit(.receipt, number(id))
             if node == .peer { awaiting.add(id) }
-            return .text(id, text)
-        case .translation:
+            // Older clients could send non-empty whitespace. Acknowledge without ending the chat.
+            return .text(id, Self.trimmed(text).isEmpty ? "…" : text)
+        case .translation, .opusTranslation:
+            let opus = kind == .opusTranslation
+            guard !opus || (peerOpus && data.count > 4) else { throw WireError.invalid }
             guard data.count >= 4, data.count <= Self.maxTranslation + 4,
                   id > 0, id < nextIncoming else { throw WireError.invalid }
             guard nextIncoming - id <= UInt32(Self.history) else { return nil }
-            guard awaiting.take(id), let text = String(data: data.dropFirst(4), encoding: .utf8),
-                  text.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw WireError.invalid }
-            return .translation(id, text.isEmpty ? nil : text)
+            guard awaiting.take(id), let text = String(data: data.dropFirst(4), encoding: .utf8) else { throw WireError.invalid }
+            let translation = Self.usableTranslation(text)
+            return .translation(id, translation, opus: opus && translation != nil)
         case .backup:
             guard data.count == 4, hasBackup, node == .peer, id > 0, id < nextID else { throw WireError.invalid }
             guard nextID - id <= UInt32(Self.history) else { return nil }

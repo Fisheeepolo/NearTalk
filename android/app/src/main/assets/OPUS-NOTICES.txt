@@ -1,0 +1,23 @@
+OPUS-MT · English ↔ Simplified Chinese
+Helsinki-NLP, University of Helsinki, Jörg Tiedemann, Santhosh Thottingal and contributors. OPUS-MT — Building open translation services for the World, EAMT 2020.
+https://aclanthology.org/2020.eamt-1.61/
+https://opus.nlpl.eu/
+
+Original Marian / SentencePiece models
+https://huggingface.co/Helsinki-NLP/opus-mt-en-zh
+Apache License 2.0
+https://huggingface.co/Helsinki-NLP/opus-mt-zh-en
+Apache License 2.0 and CC BY 4.0 on the model card.
+https://www.apache.org/licenses/LICENSE-2.0
+https://creativecommons.org/licenses/by/4.0/
+
+Quantized ONNX conversions by Xenova
+https://huggingface.co/Xenova/opus-mt-en-zh/tree/046f55aec303cdee3e0318604406d4df20f1e8ea
+https://huggingface.co/Xenova/opus-mt-zh-en/tree/39d480d52a9ea3065a1f117adfe4dbc55de10e6f
+
+The conversion providers quantized the models. NearTalk uses those ONNX files unchanged and repacks the vocabularies and source unigram scores into a binary dictionary. NearTalk implements its own tokenizer and four-candidate decoding. No endorsement by the original authors is implied. Exact file revisions, lengths and hashes are in assets/opus/manifest.txt.
+
+ONNX Runtime 1.31.1
+Copyright (c) Microsoft Corporation. MIT License.
+https://github.com/microsoft/onnxruntime
+The APK includes license texts and notices in assets/licenses/ (apache.txt, CC-BY.txt, onnxruntime.txt, onnxthird.txt).

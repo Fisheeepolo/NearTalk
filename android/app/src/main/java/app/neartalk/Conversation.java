@@ -14,6 +14,8 @@ final class Conversation {
         void transmit(List<byte[]> parts);
         void connected(String language);
         boolean canTranslate(String from, String to);
+        default boolean canUseOpus(String from,String to) { return false; }
+        default void opusTranslated(int id,String translation) { translated(id,translation); }
         void received(int id, String message);
         void translated(int id, String translation);
         void backupRequested(int id);
@@ -26,7 +28,16 @@ final class Conversation {
     private final boolean host;
     private String peerLanguage;
     private Node node=Node.NONE;
-    private boolean available, both;
+    // 0 = unavailable, 1 = ML Kit, 2 = OPUS preferred. Ties go to the QR host.
+    private int localRank, peerRank;
+    private boolean both;
+    static boolean opusPair(String from,String to) {
+        return ("en".equals(from) && "zh-Hans".equals(to)) ||
+               ("zh-Hans".equals(from) && "en".equals(to));
+    }
+    boolean prefersOpus() { return Math.max(localRank,peerRank)==2; }
+    boolean localOpus() { return localRank==2; }
+    boolean legacy() { return box.invitation.legacy; }
     private int expected;
     // The selected device translates either locally or by attaching to its own sent text.
     // Only IDs are retained here. Both directions start at 1 and use separate windows.
@@ -64,7 +75,7 @@ final class Conversation {
         send(Wire.HELLO,Wire.bytes(language));
     }
     int sendText(String text, long now) throws Exception {
-        require(canSend() && !text.trim().isEmpty() && Wire.bytes(text).length<=Wire.MAX_TEXT);
+        require(canSend() && !Wire.blank(text) && Wire.bytes(text).length<=Wire.MAX_TEXT);
         int id=nextId++;
         outstanding.put(id,now);
         if(node==Node.LOCAL) toTranslate.add(id);
@@ -72,10 +83,12 @@ final class Conversation {
         send(Wire.TEXT,Wire.numbered(id,text));
         return id;
     }
-    boolean attach(int id,String result) throws Exception {
+    boolean attach(int id,String result) throws Exception {return attach(id,result,false);}
+    boolean attach(int id,String result,boolean opus) throws Exception {
+        if(opus && localRank!=2) return false;
         if(!isReady() || !toTranslate.take(id)) return false;
-        if(result==null || result.trim().isEmpty() || Wire.bytes(result).length>Wire.MAX_TRANSLATION) result="";
-        send(Wire.TRANSLATION,Wire.numbered(id,result));
+        if(Wire.blank(result) || Wire.bytes(result).length>Wire.MAX_TRANSLATION) result="";
+        send(opus && !result.isEmpty()?Wire.OPUS_TRANSLATION:Wire.TRANSLATION,Wire.numbered(id,result));
         return true;
     }
     boolean askBackup(int id) throws Exception {
@@ -85,7 +98,7 @@ final class Conversation {
         return true;
     }
     private byte[] capability() {
-        return new byte[]{(byte)(available?1:0)};
+        return new byte[]{(byte)localRank};
     }
     void leave() throws Exception {
         if(isReady()) {
@@ -104,17 +117,21 @@ final class Conversation {
             if(type==Wire.HELLO || type==Wire.WELCOME) {
                 peerLanguage=Wire.string(data);
                 require(Arrays.asList(Wire.LANGS).contains(peerLanguage));
-                available=!Wire.model(language).equals(Wire.model(peerLanguage)) &&
-                        events.canTranslate(language,peerLanguage);
+                if (!legacy() && opusPair(language,peerLanguage) && events.canUseOpus(language,peerLanguage))
+                    localRank=2;
+                else if (!Wire.model(language).equals(Wire.model(peerLanguage)) &&
+                        events.canTranslate(language,peerLanguage)) localRank=1;
                 expected=host?Wire.READY:Wire.CONFIRM;
                 if(host) send(Wire.WELCOME,Wire.bytes(language));
                 else send(Wire.READY,capability());
             } else {
-                require(data.length==1 && (data[0]==0 || data[0]==1));
-                boolean peer=data[0]==1;
-                require(!peer || !Wire.model(language).equals(Wire.model(peerLanguage)));
-                both=available && peer;
-                node=available && (host || !peer)?Node.LOCAL:(peer?Node.PEER:Node.NONE);
+                require(data.length==1);
+                peerRank=data[0]&255;
+                require(peerRank<=1 || (peerRank==2 && !legacy() && opusPair(language,peerLanguage)));
+                require(peerRank==0 || !Wire.model(language).equals(Wire.model(peerLanguage)));
+                both=localRank>0 && peerRank>0;
+                boolean win=localRank>peerRank || (localRank==peerRank && host);
+                node=localRank+peerRank==0?Node.NONE:(win?Node.LOCAL:Node.PEER);
                 expected=0;
                 if(host) send(Wire.CONFIRM,capability());
                 events.connected(peerLanguage);
@@ -127,20 +144,24 @@ final class Conversation {
                 int id=ByteBuffer.wrap(data).getInt();
                 require(id==incomingId++);
                 String text=Wire.string(Arrays.copyOfRange(data,4,data.length));
-                require(!text.trim().isEmpty());
+                if(Wire.blank(text))text="…"; // Accept a legacy text without breaking the next message.
                 if(node==Node.PEER) awaiting.add(id);
                 events.received(id,text);
                 send(Wire.RECEIPT,Wire.numbered(id,""));
                 break;
+            case Wire.OPUS_TRANSLATION:
             case Wire.TRANSLATION:
+                boolean opus=type==Wire.OPUS_TRANSLATION;
+                require(!opus || (peerRank==2 && data.length>4));
                 require(data.length>=4 && data.length<=4+Wire.MAX_TRANSLATION);
                 int ref=ByteBuffer.wrap(data).getInt();
                 require(ref>0 && ref<incomingId);
                 if(incomingId-ref>HISTORY) break;
                 require(awaiting.take(ref));
                 String value=Wire.string(Arrays.copyOfRange(data,4,data.length));
-                require(value.isEmpty() || !value.trim().isEmpty());
-                events.translated(ref,value.isEmpty()?null:value);
+                if(Wire.blank(value))events.translated(ref,null);
+                else if(opus)events.opusTranslated(ref,value);
+                else events.translated(ref,value);
                 break;
             case Wire.BACKUP:
                 require(data.length==4 && both && node==Node.PEER);
@@ -169,7 +190,7 @@ final class Conversation {
         events.transmit(box.seal(kind,payload));
     }
     private static void require(boolean ok) {
-        if(!ok) throw new IllegalArgumentException("NT2 state mismatch");
+        if(!ok) throw new IllegalArgumentException("Conversation state mismatch");
     }
     void close() { box.close(); outstanding.clear(); expected=-2; }
 }

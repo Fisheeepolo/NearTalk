@@ -16,3 +16,5 @@ __pycache__/
 /dist/
 /ios/Pods/
 /ios/NearTalk.xcworkspace/
+# Large third-party OPUS weights live outside the source tree.
+*.onnx

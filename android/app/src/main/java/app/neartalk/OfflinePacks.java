@@ -17,7 +17,11 @@ import java.util.*;
 final class OfflinePacks {
     enum Status { BUILTIN, READY, FETCHING, QUEUED, WAITING, MISSING, FAILED, REMOVING }
     interface Result { void complete(String translated); }
-    private final RemoteModelManager manager=RemoteModelManager.getInstance();
+    private final RemoteModelManager manager;
+    private static RemoteModelManager managerIfAvailable(){
+        try{return RemoteModelManager.getInstance();}
+        catch(RuntimeException | LinkageError unavailable){return null;}
+    }
     private final ConnectivityManager network;
     private final Set<String> installed=new HashSet<>(), failed=new HashSet<>(), erasing=new HashSet<>();
     private final LinkedHashSet<String> queue=new LinkedHashSet<>();
@@ -36,6 +40,7 @@ final class OfflinePacks {
         @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps){main.post(OfflinePacks.this::next);}
     };
     OfflinePacks(Context context) {
+        manager=managerIfAvailable();
         network=context.getApplicationContext().getSystemService(ConnectivityManager.class);
         if(network!=null) {
             try {network.registerDefaultNetworkCallback(onNetwork);registered=true;}catch(RuntimeException ignored){}
@@ -46,18 +51,24 @@ final class OfflinePacks {
     private TranslateRemoteModel remote(String code){return new TranslateRemoteModel.Builder(code).build();}
     void refresh(Runnable after) {
         int seen=revision;
-        manager.getDownloadedModels(TranslateRemoteModel.class).addOnCompleteListener(task->{
-            if(task.isSuccessful() && seen==revision){
-                installed.clear();
-                for(TranslateRemoteModel model:task.getResult()) installed.add(model.getLanguage());
-                failed.removeAll(installed);
-                queue.removeAll(installed);
-            }
-            if(listener==null)return;
-            after.run();
-            changed();
-            next();
-        });
+        if(manager==null){finishRefresh(after);return;}
+        try{
+            manager.getDownloadedModels(TranslateRemoteModel.class).addOnCompleteListener(task->{
+                if(task.isSuccessful() && seen==revision){
+                    installed.clear();
+                    for(TranslateRemoteModel model:task.getResult()) installed.add(model.getLanguage());
+                    failed.removeAll(installed);
+                    queue.removeAll(installed);
+                }
+                finishRefresh(after);
+            });
+        }catch(RuntimeException | LinkageError unavailable){finishRefresh(after);}
+    }
+    private void finishRefresh(Runnable after){
+        if(listener==null)return;
+        after.run();
+        changed();
+        next();
     }
     boolean ready(String tag) {
         String code=Wire.model(tag);
@@ -83,6 +94,7 @@ final class OfflinePacks {
     Status status(String tag){
         String code=Wire.model(tag);
         if(code.equals("en"))return Status.BUILTIN;
+        if(manager==null)return Status.FAILED;
         if(erasing.contains(code))return Status.REMOVING;
         if(ready(tag))return Status.READY;
         if(code.equals(active))return Status.FETCHING;
@@ -108,14 +120,15 @@ final class OfflinePacks {
     }
     private void next(){
         if(listener==null || active!=null || queue.isEmpty())return;
+        if(manager==null){failed.addAll(queue);queue.clear();changed();return;}
         if(!(cellular?online():onWifi())){changed();return;}
         Iterator<String> it=queue.iterator();
         String code=it.next();it.remove();
         if(ready(code) || erasing.contains(code)){next();return;}
         active=code;changed();
-        DownloadConditions.Builder conditions=new DownloadConditions.Builder();
-        if(!cellular)conditions.requireWifi();
         try {
+            DownloadConditions.Builder conditions=new DownloadConditions.Builder();
+            if(!cellular)conditions.requireWifi();
             manager.download(remote(code),conditions.build()).addOnCompleteListener(task->{
                 active=null;
                 revision++;
@@ -123,21 +136,25 @@ final class OfflinePacks {
                 else failed.add(code);
                 changed();next();
             });
-        }catch(RuntimeException ex){active=null;failed.add(code);changed();next();}
+        }catch(RuntimeException | LinkageError ex){active=null;failed.add(code);changed();next();}
     }
     void delete(String tag, Runnable success,Runnable error) {
         String code=Wire.model(tag);
         if(!installed.contains(code) || !erasing.add(code))return;
         releaseTranslator();
         changed();
-        manager.deleteDownloadedModel(remote(code)).addOnCompleteListener(result->{
-            revision++;
-            erasing.remove(code);
-            if(result.isSuccessful())installed.remove(code);
-            if(listener==null)return;
-            if(result.isSuccessful())success.run();else error.run();
-            changed();
-        });
+        try{
+            manager.deleteDownloadedModel(remote(code)).addOnCompleteListener(result->{
+                revision++;
+                erasing.remove(code);
+                if(result.isSuccessful())installed.remove(code);
+                if(listener==null)return;
+                if(result.isSuccessful())success.run();else error.run();
+                changed();
+            });
+        }catch(RuntimeException | LinkageError unavailable){
+            erasing.remove(code);error.run();changed();
+        }
     }
     void translate(String source,String target,String original,Result result) {
         if(!canTranslate(source,target)){result.complete(null);return;}
@@ -155,9 +172,9 @@ final class OfflinePacks {
             current.translate(original).addOnCompleteListener(task->{
                 if(listener==null)return;
                 String translated=task.isSuccessful()?task.getResult():null;
-                result.complete(translated==null || translated.trim().isEmpty()?null:translated.trim());
+                result.complete(Wire.blank(translated)?null:translated.trim());
             });
-        }catch(RuntimeException ex){result.complete(null);}
+        }catch(RuntimeException | LinkageError ex){result.complete(null);}
     }
     void releaseTranslator(){
         for(Translator model:translators.values())model.close();

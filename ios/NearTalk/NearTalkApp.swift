@@ -263,7 +263,8 @@ struct NearView: View {
                     Image(systemName: "arrow.up").font(.title3.bold()).foregroundColor(.white)
                         .frame(width: 50, height: 50).background(Color.foliage, in: Circle())
                 }.accessibilityLabel(tr("发送","Send"))
-                    .disabled(!model.available || model.draft.utf8.count > Conversation.maxBytes)
+                    .disabled(!model.available || model.draft.utf8.count > Conversation.maxBytes ||
+                              Conversation.trimmed(model.draft).isEmpty)
             }
         }.padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: 530)
     }
@@ -278,9 +279,13 @@ private struct MessageBubble: View {
                     Text(verbatim: item.mine ? item.text : value)
                     Text(verbatim: item.mine ? value : item.text)
                         .font(.subheadline).foregroundColor(item.mine ? .mintWash : .captionInk)
-                    Image("Attribution").resizable().scaledToFit().frame(width: 176, height: 16)
-                        .padding(5).background(.white, in: RoundedRectangle(cornerRadius: 5))
-                        .accessibilityLabel("Powered by Google Translate")
+                    if item.fromOpus {
+                        Text("OPUS-MT · Helsinki-NLP").font(.caption)
+                    } else {
+                        Image("Attribution").resizable().scaledToFit().frame(width: 176, height: 16)
+                            .padding(5).background(.white, in: RoundedRectangle(cornerRadius: 5))
+                            .accessibilityLabel("Powered by Google Translate")
+                    }
                 } else {
                     Text(verbatim: item.text)
                     if item.translationState == .working {

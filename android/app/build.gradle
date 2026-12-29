@@ -10,12 +10,16 @@ android {
     namespace "app.neartalk"
     compileSdk 36
     sourceSets.main.assets.srcDirs += ["../../shared"]
+    // Optional full build. The directory contains opus/{en,zh}-{encoder,decoder}.onnx.
+    if (providers.gradleProperty("ntOpusAssets").isPresent()) {
+        sourceSets.main.assets.srcDirs += [file(providers.gradleProperty("ntOpusAssets").get())]
+    }
     defaultConfig {
         applicationId "app.neartalk.offline"
         minSdk 26
         targetSdk 36
-        versionCode 2
-        versionName "0.2.0"
+        versionCode 3
+        versionName "0.3.0"
         testInstrumentationRunner "app.neartalk.ModelProbe"
     }
     compileOptions {
@@ -41,6 +45,8 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    // A universal test APK contains all four ABIs. Installers unpack only the applicable one.
+    packaging { jniLibs { useLegacyPackaging = true } }
     lint { abortOnError true }
 }
 
@@ -51,5 +57,10 @@ dependencies {
     implementation 'androidx.camera:camera-view:1.4.2'
     implementation 'com.google.zxing:core:3.5.4'
     implementation 'com.google.mlkit:translate:17.0.3'
+    if (providers.gradleProperty("ntOrtAar").isPresent()) {
+        implementation files(providers.gradleProperty("ntOrtAar").get())
+    } else {
+        implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.1'
+    }
     testImplementation 'junit:junit:4.13.2'
 }

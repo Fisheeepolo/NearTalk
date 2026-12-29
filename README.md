@@ -1,57 +1,61 @@
 # NearTalk · 面对面离线翻译
 
-两台手机在 NearTalk 里扫码，直接用低功耗蓝牙收发文字。**只要其中一台备齐两种语言，就能在两台手机都断网时双向翻译。** 无需账号、路由器、热点或聊天服务器。
+两个人说不同的语言，可以轮流用一部手机，也可以扫码后各用自己的手机。**双机聊天通过低功耗蓝牙直连，只需一台手机备齐双方语言。** 无需登录、热点、聊天服务器或翻译服务器。
 
-**[下载 Android 测试版 v0.2.0](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.2.0/NearTalk-0.2.0.apk)**　·　[发布说明与校验文件](https://github.com/Fisheeepolo/NearTalk/releases/tag/v0.2.0)　·　[验证记录](docs/TESTS.md)　·　[通信协议](PROTOCOL.md)
+**[下载 Android 0.3.0](https://fisheeepolo.github.io/NearTalk/#download)**　·　[两个 APK 和校验文件](https://github.com/Fisheeepolo/NearTalk/releases/tag/v0.3.0)　·　[验证记录](docs/TESTS.md)　·　[通信协议](PROTOCOL.md)
 
 <p>
-  <img alt="A 的中日离线包都已就绪" src="docs/packs.png" width="30%">
-  <img alt="A 的聊天页显示本机负责双向翻译" src="docs/chat-cn.png" width="30%">
-  <img alt="B 没有语言包，仍能收到日文译文" src="docs/chat-peer.png" width="30%">
+  <img src="docs/home-03.png" alt="选择双机、同机或邀请访客" width="30%">
+  <img src="docs/translate-03.png" alt="只在一台设备运行中英 OPUS-MT 翻译" width="30%">
+  <img src="docs/travel-03.png" alt="无需语言包的当面旅行短句" width="30%">
 </p>
 
-## 只给一台手机下载语言包
+## 两台安卓手机怎么装
 
-两台 Android 8.0 及以上的手机都安装同一个 APK。可以直接升级 v0.1.0，**新旧版本不能混用**。第一次打开时可直接设置，以后可在首页「语言与离线包」修改。界面随系统显示中文或英文，聊天语言由自己选择。
+| 手机 | 推荐安装包 | 第一次使用 |
+| --- | --- | --- |
+| A，负责翻译 | [OPUS 版 · 244.4 MB](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0-OPUS.apk) | 选简体中文，等待「中英 OPUS-MT 已启用」。首次解包可离线完成，安装后另留约 251 MiB 空间 |
+| B，不用准备语言包 | [普通版 · 84.8 MB](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.3.0/NearTalk-0.3.0.apk) | 选 English，点「保存语言，暂不下载」或 Continue without downloading |
 
-1. **A 联网准备**　惯用语言选「简体中文」，点「按目的地推荐」搜索日本，勾选日语。也可以点「直接选择语言」选日语。点「保存并准备离线包」。回到设置，等中文和日语都显示「离线可用」。
-2. **B 不下载**　惯用语言选「日本語」，点「保存语言，暂不下载」。如果这台手机之前下载过包，可在「管理已下载」中查看和删除。请勿为了测试删除需要的语言包。
-3. **两台都断网**　关闭 Wi-Fi、热点和移动数据，保留蓝牙。A 点「出示连接码」，B 在应用中点「扫一扫」。允许附近设备权限和扫码所需的相机权限。连接码 90 秒有效。
-4. **检查谁负责翻译**　A 应显示「本机负责双向翻译」，B 显示「对方负责双向翻译」。双方各点一次「发送测试消息」，再各自输入一句不同的话。A 应看到中文译文，B 应看到日文译文，都能核对原文。
-5. **交换扫码角色**　结束聊天，由 B 出码，A 扫码。A 仍应负责两个方向的翻译。
+支持 Android 8.0 及以上，两个包使用同一应用 ID 和签名，可覆盖安装 0.2.0。每台任选一个包。两机都能用普通版，需先在一台准备好语言包。换装普通版会保留原有模型和语言偏好，验证单机翻译时留意第二台的已下载列表。
 
-想更快试用，可把日语换成 English。英语已内置，A 只需下载中文包。更多语言可通过国家或地区推荐，也可直接多选。语言推荐来自 [Unicode CLDR 48](https://github.com/unicode-org/cldr-json/tree/48.0.0)，只作参考，见[数据许可](shared/UNICODE-LICENSE.txt)。
+1. 两台手机关闭移动数据和 Wi-Fi，打开蓝牙，保持应用在前台。一台点「出示连接码」，另一台点「扫一扫」。允许附近设备和扫码所需的相机权限，90 秒内扫码。
+2. 确认 A 显示「本机负责双向翻译 · OPUS-MT」，B 显示「Peer translates both ways · OPUS-MT」。各点一次「发送测试消息」，再输入两句不同的话。接收者会看到译文和原文。
+3. 结束后交换出码和扫码角色，A 仍应负责两个方向。收件方负责翻译时，发送方只见自己的原文和送达状态，属于预期表现。
+4. 想试中日、中泰或其他组合，在一台手机的「语言与离线包」中选好两门语言，联网点「保存并准备离线包」。等都显示离线可用后断网，重新扫码。另一台只设置惯用语言即可。
 
-## 消息和翻译
+## 只有一台手机装了 NearTalk
 
-- 先发原文，翻译完成后更新同一条消息。「已送达」确认对端应用收到了原文。退出后消息清空。接收方优先看到译文，下方保留原文。
-- 扫码时只交换惯用语言和是否具备该语言组合的双向翻译能力。目的地、语言包清单、账号和安装包均不通过此协议传送。
-- 两边都备齐语言时，出码方负责翻译，另一方可以在单条翻译失败时接手。双方都缺包时只传原文。同一种语言直接聊天。语言包需存放在同一台手机上，两个手机各有一半无法合并使用。
-- 支持 60 个语言选项，对应 59 个语言代码。简繁中文共用中文模型，输出可能是简体。文字由 [Google Translate](https://cloud.google.com/translate) 通过 [ML Kit 端侧翻译](https://developers.google.com/ml-kit/language/translation) 提供。非英语之间的翻译可能经英语中转，请核对原文。[翻译免责声明](https://cloud.google.com/translate/attribution#disclaimer)
-- 原文最多 600 个 UTF-8 字节。单条翻译失败或超出 1800 字节时仍可查看原文。会话在内存中显示最近 150 条消息。
+- **同机互译**　首页进入后，选择左右两门语言。轮流输入，每个人点自己的语言按钮。自由输入需要相应离线包，离开页面会清空对话。聊天期间无需网络、相机或蓝牙。
+- **旅行短句**　同机互译里点「旅行短句」，或打开[访客首页](https://fisheeepolo.github.io/NearTalk/)。用两个选择器切换出示语言，点句子放大。安卓还可旋转译文给对面的人看。短句不会发送，也不会自动改写聊天内容。
+- **出示下载码**　选择「邀请访客」→「出示下载码」，让对方用相机或扫码工具打开安装页。可反复分享，下载需要网络。
+- **免安装网页聊天**　选择「邀请访客」→「免安装网页聊天」。访客用相机或可信工具扫码，选惯用语言，点「蓝牙连接」，确认附近设备。首次加载静态网页需要网络，消息走蓝牙，翻译在出码手机完成。网页不要求登录 Google。只有打开网页的浏览器支持 Web Bluetooth 才能连接。部分内置浏览器需要改用外部浏览器，详见[扫码说明与兼容性](docs/GUEST-COMPATIBILITY.md)。
 
-## 下载和连接问题
+请区分下载码与临时邀请。**临时邀请含会话密钥，仅向眼前的对方展示**。别把它发到社交平台、搜索框或在线解码网站。直接访问公开首页不会自动进入某个人的聊天。
 
-- **缺少离线包**　确认至少一台手机上同时具备双方所用语言。联网下载时建议保留足够空间，单个语言包约 30 MB。下载完成后重新扫码协商翻译能力。
-- **下载失败或一直等待**　确认网络可以访问 ML Kit 模型下载服务。默认使用不计费的 Wi-Fi，可以在保存时允许本次使用流量。失败后回到语言设置，重新点「保存并准备离线包」。缺包不影响蓝牙原文聊天。
-- **无法广播**　交换角色，让支持 BLE 广播的一台出码。双方都无法广播时无法使用此模式。
-- **找不到设备**　两台手机靠近并保持亮屏，重新生成连接码。手机系统相机无法代替应用内扫码。不要重复快速开关扫描，系统可能限流。
-- **权限问题**　Android 12 及以上检查「附近设备」。Android 8–11 的蓝牙扫描可能需要定位权限及系统定位开关。应用不会读取 GPS 坐标。
-- **连接断开**　退出后旧码无法恢复会话。未确认的消息可能没有送达。请重新出码。
-- 反馈时请附机型、系统版本、哪台出码、错误标识和耗时。请勿公开连接码、聊天内容、设备地址等隐私信息。
+## 离线翻译范围
 
-## 隐私和边界
+- **OPUS-MT** 使用 Helsinki-NLP 的简体中文 ⇄ 英语模型，手机端每步保留最多 4 个候选。完整版内置模型，普通版可以在设置中自行下载。可停用、删除或恢复。两种构建方式见 [OPUS 说明](docs/OPUS.md)和[归属与许可](android/app/src/main/assets/OPUS-NOTICES.txt)。
+- **标准翻译** 由 [Google Translate](https://cloud.google.com/translate) 通过 [ML Kit](https://developers.google.com/ml-kit/language/translation) 提供。60 个语言选项对应 59 个代码，英语内置，简繁中文共用模型，输出可能为简体。非英语组合经英语中转，可能出现语义偏差。[翻译免责声明](https://cloud.google.com/translate/attribution#disclaimer)
+- **固定短句** 提供 69 个语言选项，每个 12 句。额外 9 种为高棉语、老挝语、缅甸语、尼泊尔语、僧伽罗语、蒙古语、乌兹别克语、哈萨克语和塞尔维亚语，仅供当面出示。选择对应目的地时可以直接查阅。短句经过 AI 交叉复核，尚未由各语种母语者验收。地区推荐基于 [Unicode CLDR 48](https://github.com/unicode-org/cldr-json/tree/48.0.0)，见[许可](shared/UNICODE-LICENSE.txt)。
+- 核对原文，尤其留意金额、时间、否定和预订。安卓和访客页会提示部分未能对应的时间与编号，可能误报或漏报。应用不会自动替你改写意图。语音录入仍在实验阶段，本版没有麦克风功能。
 
-配对、收发和翻译不依赖互联网。应用申请联网权限用于下载离线包，第三方 SDK 也可能发送诊断和使用统计。NearTalk 不把消息提交给云端翻译服务，详见 [ML Kit 数据说明](https://developers.google.com/ml-kit/android-data-disclosure)。本机保存语言偏好和下载选择。
+## 连接与隐私
 
-二维码含临时会话密钥，**仅让眼前的对方扫码，不要截图、转发或直播二维码**。持有二维码不能证明真实身份。协议尚未经过独立安全审计，请使用非敏感内容测试。应用不会主动把聊天写入数据库，无法控制对方截屏、系统任务缩略图或第三方输入法。
+原文最多 600 个 UTF-8 字节，译文最多 1,800 字节。先传原文，后补译文。「已送达」只表示对端收到原文。翻译失败保留原文。内存中显示最近 150 条消息。应用没有聊天记录数据库，本机保存语言与离线包偏好。对方截屏、系统任务预览、输入法和扫码工具仍可能接触内容。协议尚未经过独立安全审计，请用非敏感内容测试。
 
-## 从源码运行
+扫码后按双向翻译能力选出一台手机。中英 OPUS 优先，同等能力由出码方负责。两台均有能力时单条失败可回退。双方各有一个语言包无法拼成一套。两边都缺包时只传原文。0.2.0 与 0.3.0 混用时让 0.2.0 出码、0.3.0 扫码，仅支持旧版能力。
 
-- **Android**　用 Android Studio 打开 [android](android)。使用 JDK 17、Android SDK 36 和 Gradle Wrapper。运行 `./gradlew :app:assembleDebug :app:testDebugUnitTest`，Windows 用 `gradlew.bat`。在 Windows 非英文路径下，若测试进程找不到类，可指定独立英文路径，例如 `gradlew.bat -PntBuildDir=C:\NearTalkBuild\test :app:testDebugUnitTest`。调试版使用独立的应用 ID，离线包与测试发布版不共享。
-- **iOS 16+**　提供 [SwiftUI 和 Core Bluetooth 源码](ios/NearTalk)。在装有 Xcode 和 CocoaPods 的 Mac 上执行 `cd ios && pod install --repo-update`。打开生成的 `NearTalk.xcworkspace`，设置签名团队和可用的 Bundle ID，使用 iPhone 真机。Java/Swift 通信协议已互测，完整 iOS 应用尚未在 Xcode 编译和真机验证。本次没有可安装的 IPA。
-- **协议互测**　在安装了 JDK 17、Swift 和 Python 3 的 Mac 上运行 `python3 checks/interop.py`。通过两个独立进程交叉收发 20 字节分片。见[互测记录](docs/TESTS.md)。
+安卓联网权限用于准备模型，第三方 SDK 可能发送统计和诊断数据，详见 [ML Kit 数据说明](https://developers.google.com/ml-kit/android-data-disclosure)。网页由 GitHub Pages 静态托管，请求网页会带来访问记录。聊天内容不交给翻译服务器。
 
-## English
+如果连接失败，请靠近并保持亮屏，允许「附近设备」，Android 8–11 也可能需要定位权限和系统定位开关。无法广播时交换角色。下载模型失败时检查存储和下载服务可达性。掉线后重新出码。反馈问题时请附机型、系统、扫码角色、错误标识和耗时，避免提供聊天内容、设备地址和邀请截图。
 
-Install the same Android v0.2.0 APK on both phones. Set each preferred language. Only **one phone** needs both language models. Choose **Save & prepare packs** there, then **Continue without downloading** on the other device. Once the packs are ready, disconnect both phones from the internet, leave Bluetooth on, and choose **Show my code** on one phone and **Scan a code** on the other. Each phone can send and receive texts in its own language. Test both directions and switch QR roles. Translations are powered by [Google Translate](https://cloud.google.com/translate) on device. Check the original text for errors. The iOS client is provided as source and awaits Xcode and device testing.
+## 运行源码
+
+- Android 主体用 Java 编写。使用 JDK 17、SDK 36 和 [Gradle Wrapper](android)。在 android 目录运行 `./gradlew :app:assembleDebug :app:testDebugUnitTest`，Windows 使用 `gradlew.bat`。中文路径下遇到测试进程找不到类时加 `-PntBuildDir=C:\NearTalkBuild\test`。调试包的模型目录独立。带权重版本按 [OPUS 说明](docs/OPUS.md)构建。
+- 访客网页在 [web](web) 内。生产使用 HTTPS。JDK 17 与 Node 24 可运行 `node checks/guest.mjs`。用 `python checks/phrases.py` 核对短句表，更新网页数据时加 `--write`。
+- iOS 提供 [SwiftUI 和 Core Bluetooth 源码](ios/NearTalk)。在有 Xcode 与 CocoaPods 的 Mac 上执行 `cd ios && pod install --repo-update`，打开生成的工作区并设置签名团队和 Bundle ID。Java/Swift 协议已互测，完整 iOS 应用仍待 Xcode 和真机验证。此次只发布安卓安装包。
+
+## English quick start
+
+Install the OPUS APK on one Android phone and the standard APK on the other. Choose Simplified Chinese on the first and English on the second. Wait for OPUS-MT to be ready, then disconnect both phones from the internet, keep Bluetooth on and select **Show my code** and **Scan a code**. Only one phone needs the models. Other language pairs use standard packs prepared on the same device. Use **One phone** to share a screen, or **Invite guest** for the download page and a temporary Web Bluetooth invitation. The guest page needs internet for its first load. Check the original before relying on translations.

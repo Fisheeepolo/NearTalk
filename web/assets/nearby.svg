@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 196" fill="none">
+  <defs>
+    <path id="spark" d="M0-9Q1-1 9 0Q1 1 0 9Q-1 1-9 0Q-1-1 0-9"/>
+    <g id="phone">
+      <rect x="-39" y="-66" width="78" height="140" rx="17" fill="#052f2a"/>
+      <rect x="-39" y="-71" width="78" height="140" rx="17" fill="#e9fff3"/>
+      <rect x="-34" y="-66" width="68" height="130" rx="13" fill="currentColor"/>
+      <path d="M-10-60H10" stroke="#0d554a" stroke-width="4" stroke-linecap="round"/>
+      <path d="M-12 58H12" stroke="#0d554a" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+    <g id="lines" stroke="#0d554a" stroke-width="4" stroke-linecap="round"><path d="M-20 0H20"/><path d="M-20 9H6"/></g>
+  </defs>
+  <g stroke="#267568" stroke-width="1.2">
+    <circle cx="190" cy="98" r="70"/>
+    <circle cx="190" cy="98" r="96"/>
+    <circle cx="190" cy="98" r="122"/>
+    <circle cx="190" cy="98" r="148"/>
+    <circle cx="190" cy="98" r="174"/>
+  </g>
+  <g fill="#c0f79b"><use href="#spark" x="40" y="62"/><use href="#spark" transform="translate(318 149) scale(.75)"/><circle cx="152" cy="19" r="2.5"/><circle cx="66" cy="165" r="2.5"/></g>
+  <g fill="#91ddbf"><use href="#spark" transform="translate(231 35) scale(.7)"/><use href="#spark" transform="translate(154 149) scale(.5)"/><circle cx="344" cy="65" r="2.5"/><circle cx="210" cy="172" r="2"/></g>
+  <g transform="translate(101 96) rotate(-10)">
+    <use href="#phone" color="#b2efcc"/>
+    <use href="#lines" transform="translate(0 28)" opacity=".45"/>
+    <path fill="#073e38" d="M-24-21Q-24-33-12-33H32Q44-33 44-21V-2Q44 10 32 10H-4L-16 20V9Q-24 8-24-2Z"/>
+    <path d="M-7-20V-4M-7-12H5M5-20V-4M14-14V-4M24-20V-11" stroke="#d6ffad" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="14" cy="-20" r="2.2" fill="#d6ffad"/><circle cx="24" cy="-4" r="2.2" fill="#d6ffad"/>
+  </g>
+  <g transform="translate(279 98) rotate(10)">
+    <use href="#phone" color="#89d6bf"/>
+    <use href="#lines" transform="translate(0 -35)" opacity=".6"/>
+    <path fill="#fffdf5" d="M-45-3Q-45-15-33-15H12Q24-15 24-3V16Q24 25 16 26V38L4 28H-33Q-45 28-45 16Z"/>
+    <g fill="#07574e"><circle cx="-24" cy="6" r="3.7"/><circle cx="-10.5" cy="6" r="3.7"/><circle cx="3" cy="6" r="3.7"/></g>
+  </g>
+  <circle cx="190" cy="98" r="25" fill="#a3e887" stroke="#07574e" stroke-width="4"/>
+  <path d="M182 90L197 105 189 112V84L197 91 182 106" stroke="#073e38" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

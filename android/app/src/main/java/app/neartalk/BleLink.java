@@ -18,8 +18,9 @@ final class BleLink implements Conversation.Events {
         void invite(String code);
         void ready(String language,long elapsed,boolean host);
         boolean canTranslate(String source,String target);
+        boolean canUseOpus(String source,String target);
         void incoming(int id,String message);
-        void translation(int id,String value);
+        void translation(int id,String value,boolean opus);
         void backup(int id);
         void receipt(int id);
         void ended(Problem error,int status);
@@ -326,15 +327,21 @@ final class BleLink implements Conversation.Events {
         if(!closed){ linked=true; ui.ready(language,now()-started,host); }
     }
     Conversation.Node node(){return chat.node();}
+    boolean prefersOpus(){return chat.prefersOpus();}
+    boolean localOpus(){return chat.localOpus();}
+    boolean legacy(){return chat.legacy();}
+    @Override public boolean canUseOpus(String from,String to){return ui.canUseOpus(from,to);}
+    @Override public void opusTranslated(int id,String value){if(!closed)ui.translation(id,value,true);}
     boolean hasBackup(){return chat.hasBackup();}
     @Override public boolean canTranslate(String source,String target){return ui.canTranslate(source,target);}
     @Override public void received(int id,String message){ if(!closed) ui.incoming(id,message); }
-    @Override public void translated(int id,String value){if(!closed)ui.translation(id,value);}
+    @Override public void translated(int id,String value){if(!closed)ui.translation(id,value,false);}
     @Override public void backupRequested(int id){if(!closed)ui.backup(id);}
-    boolean attach(int id,String value) {
+    boolean attach(int id,String value) {return attach(id,value,false);}
+    boolean attach(int id,String value,boolean opus) {
         if(closed || closing || chat==null)return false;
         boolean saturated=queue.size()>480;
-        try {return chat.attach(id,saturated?null:value) && !closed && !saturated;}
+        try {return chat.attach(id,saturated?null:value,opus) && !closed && !saturated;}
         catch(Exception ex){fail(Problem.GATT,0);return false;}
     }
     boolean askBackup(int id) {

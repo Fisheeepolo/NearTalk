@@ -14,11 +14,11 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** NT2 is independent of Android. See PROTOCOL.md and the matching Swift implementation. */
+/** NT3 is independent of Android. See PROTOCOL.md and the matching Swift implementation. */
 final class Wire {
     static final UUID PIPE = UUID.fromString("c559c978-1a29-438d-a829-30b6304b7801");
     static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
-    static final int HELLO=1, WELCOME=2, READY=3, CONFIRM=4, TEXT=5, RECEIPT=6, BYE=7, TRANSLATION=8, BACKUP=9;
+    static final int HELLO=1, WELCOME=2, READY=3, CONFIRM=4, TEXT=5, RECEIPT=6, BYE=7, TRANSLATION=8, BACKUP=9, OPUS_TRANSLATION=10;
     static final int MAX_TEXT=600, MAX_TRANSLATION=1800, MAX_RECORD=33+MAX_TRANSLATION, CHUNK=20;
     static final String[] LANGS={
             "zh-Hans","zh-Hant","en","ja","ko","fr",
@@ -57,27 +57,42 @@ final class Wire {
         int i=Arrays.asList(LANGS).indexOf(tag);
         return i<0?"Hello!":EXAMPLES[i];
     }
+    /** Fixed wire whitespace rule shared by Android, Swift and Web Bluetooth. */
+    static boolean blank(String text) {
+        if(text==null)return true;
+        for(int i=0;i<text.length();i++){
+            char c=text.charAt(i);
+            if(c<=0x20 || c==0x85 || c==0xa0 || c==0x1680 || (c>=0x2000 && c<=0x200b) ||
+                    c==0x2028 || c==0x2029 || c==0x202f || c==0x205f || c==0x3000 || c==0xfeff)continue;
+            return false;
+        }
+        return true;
+    }
     static String model(String tag) {return tag.startsWith("zh-")?"zh":tag;}
 
     static final class Invitation {
         final UUID service;
         private final byte[] key;
-        private Invitation(UUID service, byte[] key) { this.service=service; this.key=key; }
+        final boolean legacy;
+        private Invitation(UUID service, byte[] key, boolean legacy) {
+            this.service=service; this.key=key; this.legacy=legacy;
+        }
+        String protocol() { return legacy?"NT2":"NT3"; }
         static Invitation create() {
             byte[] key = new byte[32];
             new SecureRandom().nextBytes(key);
-            return new Invitation(UUID.randomUUID(), key);
+            return new Invitation(UUID.randomUUID(), key, false);
         }
         String encode() {
-            return "NT2:"+service+":"+Base64.getUrlEncoder().withoutPadding().encodeToString(key);
+            return protocol()+":"+service+":"+Base64.getUrlEncoder().withoutPadding().encodeToString(key);
         }
         static Invitation parse(String code) {
-            if (code==null || code.length()!=84 || !code.startsWith("NT2:") || code.charAt(40)!=':')
+            if (code==null || code.length()!=84 || (!code.startsWith("NT2:") && !code.startsWith("NT3:")) || code.charAt(40)!=':')
                 return null;
             try {
                 UUID u=UUID.fromString(code.substring(4,40));
                 byte[] k=Base64.getUrlDecoder().decode(code.substring(41));
-                Invitation inv=new Invitation(u,k);
+                Invitation inv=new Invitation(u,k,code.startsWith("NT2:"));
                 if (u.version()!=4 || u.variant()!=2 || k.length!=32 || !code.equals(inv.encode())) return null;
                 return inv;
             } catch (IllegalArgumentException ignored) { return null; }
@@ -106,7 +121,7 @@ final class Wire {
     private int needed=-1;
     Wire(Invitation invitation, boolean host) {
         this.invitation=invitation;
-        String base="NT2|"+invitation.service+"|";
+        String base=invitation.protocol()+"|"+invitation.service+"|";
         tx=base+(host?"H|":"C|");
         rx=base+(host?"C|":"H|");
     }

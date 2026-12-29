@@ -125,7 +125,8 @@ struct LanguageSettings: View {
             }
             NavigationLink(tr("翻译说明","About translation")) {
                 List {
-                    Text(tr("机器翻译由 Google Translate 提供。非英语语言之间可能经英语中转。请核对原文。Google 不对译文的准确性、可靠性、适销性、特定用途适用性或不侵权作任何明示或默示保证。","Translation is powered by Google Translate. Non-English pairs may use English as an intermediate. Check the original. Google makes no express or implied warranties of accuracy, reliability, merchantability, suitability, or non-infringement for translated text."))
+                    Text(tr("本机使用 Google Translate。对方的安卓设备可提供 OPUS-MT 中英翻译。非英语语言之间可能经英语中转。请核对原文。Google 不对译文的准确性、可靠性、适销性、特定用途适用性或不侵权作任何明示或默示保证。","This device uses Google Translate. Android peers can provide English–Chinese translations with OPUS-MT. Non-English pairs may use English as an intermediate. Check the original. Google makes no express or implied warranties of accuracy, reliability, merchantability, suitability, or non-infringement for translated text."))
+                    Link("OPUS-MT · Helsinki-NLP", destination: URL(string: "https://github.com/Helsinki-NLP/OPUS-MT")!)
                     Link("Google Translate", destination: URL(string: "https://cloud.google.com/translate")!)
                     Link(tr("免责声明","Disclaimer"), destination: URL(string: "https://cloud.google.com/translate/attribution#disclaimer")!)
                     Link(tr("ML Kit 使用条款","ML Kit terms"), destination: URL(string: "https://developers.google.com/ml-kit/terms")!)

@@ -10,7 +10,8 @@ public class ConversationTest {
         final ArrayList<String> messages = new ArrayList<>();
         final ArrayList<Integer> acks = new ArrayList<>();
         String language;
-        boolean ended, capable;
+        boolean ended, capable, opusCapable;
+        final Set<Integer> opusIds=new HashSet<>();
         int backupID;
         final Map<Integer,String> patches=new HashMap<>();
         @Override public void transmit(List<byte[]> parts) {
@@ -19,6 +20,8 @@ public class ConversationTest {
         }
         @Override public void connected(String peer){ language=peer; }
         @Override public boolean canTranslate(String from,String to){return capable;}
+        @Override public boolean canUseOpus(String from,String to){return opusCapable;}
+        @Override public void opusTranslated(int id,String value){opusIds.add(id);translated(id,value);}
         @Override public void translated(int id,String value){patches.put(id,value);}
         @Override public void backupRequested(int id){backupID=id;}
         @Override public void received(int id,String msg){ messages.add(msg); }
@@ -73,6 +76,45 @@ public class ConversationTest {
         assertThrows(Exception.class,()->p.c.sendText(max+"!",0));
         assertThrows(Exception.class,()->p.c.sendText("   ",0));
         assertFalse(p.c.expired(Long.MAX_VALUE));
+    }
+    @Test public void whitespaceAndUtf8Limits() throws Exception {
+        Pair p=new Pair();p.pair();
+        for(int ch=0;ch<=0xffff;ch++){
+            if(ch>32 && ch!=0x85 && ch!=0xa0 && ch!=0x1680 && (ch<0x2000 || ch>0x200b)
+                    && ch!=0x2028 && ch!=0x2029 && ch!=0x202f && ch!=0x205f && ch!=0x3000 && ch!=0xfeff)continue;
+            String only=Character.toString((char)ch);
+            assertThrows(Exception.class,()->p.c.sendText(only,0));
+        }
+        assertEquals(1,p.c.sendText("\u3000Hi\u3000",0));
+        p.flush();
+        assertEquals("\u3000Hi\u3000",p.left.messages.get(0));
+        for(String s:List.of("x".repeat(600),"中".repeat(200),"🌍".repeat(150))){
+            assertThrows(Exception.class,()->p.c.sendText(s+"!",0));
+            p.c.sendText(s,0);p.flush();
+        }
+        assertEquals(4,p.right.acks.size());
+    }
+    @Test public void tolerateOldWhitespaceSender() throws Exception {
+        for(boolean legacy:List.of(false,true)){
+            String raw=Wire.Invitation.create().encode();
+            if(legacy)raw="NT2:"+raw.substring(4);
+            Radio receiver=new Radio();
+            Conversation host=new Conversation(Wire.Invitation.parse(raw),true,"en",receiver);
+            Wire client=new Wire(Wire.Invitation.parse(raw),false);
+            for(byte[] part:client.seal(Wire.HELLO,Wire.bytes("fr")))host.consume(part);
+            for(byte[] part:client.seal(Wire.READY,new byte[]{1}))host.consume(part);
+            for(byte[] part:client.seal(Wire.TEXT,Wire.numbered(1,"\u3000")))host.consume(part);
+            for(byte[] part:client.seal(Wire.TRANSLATION,Wire.numbered(1,"\u00a0")))host.consume(part);
+            for(byte[] part:client.seal(Wire.TEXT,Wire.numbered(2,"OK")))host.consume(part);
+            assertEquals(List.of("…","OK"),receiver.messages);
+            assertTrue(receiver.patches.containsKey(1));assertNull(receiver.patches.get(1));
+            int receipts=0;
+            for(byte[] part:receiver.out){
+                byte[] frame=client.accept(part);
+                if(frame!=null && frame[0]==Wire.RECEIPT)receipts++;
+            }
+            assertTrue(host.isReady());assertEquals(2,receipts);
+        }
     }
     @Test public void invalidInvitations() {
         String qr=Wire.Invitation.create().encode();

@@ -1,56 +1,145 @@
-# NearTalk NT2
+# NearTalk 临时聊天协议 · NT3 与 NT2
 
-## Discovery
+0.3.0 默认使用 NT3。两台设备通过低功耗蓝牙（BLE）传递原文、回执和按需补发的译文。**出码方 H** 提供 GATT 服务，**扫码方 C** 连接该服务。任一方都能发消息，谁负责翻译由双方的离线能力决定。网页访客只能担任 C。同机互译和固定旅行短句只在当前设备上显示，不参与握手。
 
-The host creates a fresh random UUIDv4 and a random 32-byte AES key on each attempt. The only advertised application field is this 128-bit service UUID. The in-app QR payload is the 84-character ASCII string `NT2:<uuid>:<key>`. UUIDs are lowercase with hyphens. The key uses base64url without padding. No MAC address, phone name or account identifier is required.
+## 版本和二维码
 
-The scanner can start a short foreground BLE scan while the camera initializes. It selects a matching UUID only after reading the code. Both clients drop discovery state when the session ends. The host stops advertising on the first subscription and expires an unused invitation after 90 seconds.
+| 组合 | 谁出码 | 谁扫码 | 会话 |
+| --- | --- | --- | --- |
+| 两端 0.3.0 原生应用 | 任一支持广播的设备 | 另一台设备 | NT3 |
+| 0.2.0 与 0.3.0 | **0.2.0** | **0.3.0** | NT2，标准翻译或仅原文 |
+| 安卓应用与网页访客 | 0.3.0 安卓应用选择“邀请访客” | 访客用相机或扫码工具打开链接 | NT3，网页仅收发 |
+| 0.1.0 的 NT1 码 | 不兼容 | 双方升级后重新出码 | 无 |
 
-## GATT
+0.2.0 的扫码器不能读取 NT3。新版根据二维码确定版本，连接过程中不再协商降级。同一版本的广播、分片和加密规则在三个实现中一致。
 
-The primary service has the advertised UUID. The characteristic UUID is `c559c978-1a29-438d-a829-30b6304b7801`. It offers write with response from scanner to host and notifications from host to scanner. The scanner subscribes using the standard client configuration descriptor. On iOS, Core Bluetooth manages that descriptor. No OS bonding step is requested. Writes are serialized. Android notifications wait for the previous callback, and iOS notifications respect queue backpressure.
+- **应用内连接码**为 84 个 ASCII 字符，格式为 `NT3:<uuid>:<key>` 或旧版 `NT2:<uuid>:<key>`。每次出码生成新的随机 UUIDv4 和独立的 32 字节随机密钥。UUID 使用带连字符的小写规范格式，版本字段为 4，变体的最高两位为 `10`。密钥用无填充的 Base64URL 表示，共 43 字符，末尾两个填充位须为零。实现校验规范编码，不接受尾随空白。
+- **临时访客码**将连接码放在 `https://fisheeepolo.github.io/NearTalk/#` 后面。安卓扫码器接受原始连接码及该固定前缀下的原始连接码。Swift 扫码器只接受原始码。网页从片段读取 NT2 或 NT3，先限制片段长度不超过 256 个字符，再进行一次 URL 解码和格式校验。网页只在顶层页面处理邀请，用户要主动点连接并选择蓝牙设备。
+- **下载码**指向[安卓下载页面](https://fisheeepolo.github.io/NearTalk/#download)，可重复分享。它不含会话密钥，也不发起蓝牙连接。
 
-## Records
+网页首次加载需要访问静态 HTTPS 资源。后续聊天走 BLE，浏览器须支持 Web Bluetooth 和 Web Crypto。能识别链接的扫码工具未必能在其内置浏览器中完成蓝牙操作。详见[访客兼容说明](docs/GUEST-COMPATIBILITY.md)。
 
-Every record uses AES-256-GCM with a fresh 12-byte nonce and 16-byte authentication tag. Additional authenticated data is UTF-8 `NT2|<uuid>|<direction>|<counter>`, where direction is `C` for scanner or `H` for host. Each direction has an independent decimal counter starting at zero. Each side requires in-order records and ends the session if verification fails.
+## 发现与 GATT
 
-The wire format is a two-byte unsigned big-endian length followed by the nonce, ciphertext and tag. The length excludes its own two bytes and is 29–1833. Split each frame into successive ATT values of up to 20 bytes. Do not combine frames. The decrypted message consists of one opcode byte and its payload.
+H 广播的应用字段只有本次会话的 128 位服务 UUID，不要求 MAC 地址、手机名称或账号。原生 C 可以在相机启动时先扫描广播，最多缓存 64 项，仅在读到有效码后连接匹配的服务。缓存命中须新于 8 秒。网页按服务 UUID 调用设备选择器。H 在首个有效通知订阅后停止广播，接下来只处理选定订阅者的通信。
 
-| Code | Direction | Payload |
+| 项目 | 约定 |
+| --- | --- |
+| 主服务 | 本次邀请中的 UUID |
+| 特征 | `c559c978-1a29-438d-a829-30b6304b7801`，支持 Write 和 Notify |
+| 订阅 | C 开启通知。Android 写入 CCCD `00002902-0000-1000-8000-00805f9b34fb`，值为 `01 00`。Core Bluetooth 与网页 API 代管此步骤 |
+| C → H | 带响应的特征写入，偏移量 0，按顺序逐片完成 |
+| H → C | 特征通知。Android 等待上一次通知回调，Swift 在系统发送队列满时暂停，收到可继续回调后恢复 |
+
+应用不主动要求系统建立长期蓝牙绑定。系统设备选择、权限确认、GATT 写入响应和下文的消息回执分别属于不同步骤。
+
+## 记录、长度与分片
+
+一条记录的明文为 **1 字节操作码 + 载荷**。每条记录使用 AES-256-GCM，独立生成 12 字节 nonce，认证标签长 16 字节。附加认证数据为 UTF-8 编码的 `<version>|<uuid>|<direction>|<counter>`，其中 `version` 为 `NT3` 或 `NT2`，方向取发送者的角色 `C` 或 `H`。计数器按方向独立从十进制 `0` 开始，无前导零，每条记录递增一次，包含握手和回执。计数器由双方维护，不另占帧内字节。
+
+| 帧内偏移量（从 0 起） | 长度（字节） | 内容 |
 | --- | --- | --- |
-| 1 HELLO | Scanner → host | Scanner language tag in UTF-8 |
-| 2 WELCOME | Host → scanner | Host language tag in UTF-8 |
-| 3 READY | Scanner → host | One byte, scanner capability (0 or 1) |
-| 4 CONFIRM | Host → scanner | One byte, host capability (0 or 1) |
-| 5 TEXT | Either | Four-byte big-endian message ID plus 1–600 UTF-8 bytes |
-| 6 RECEIPT | Either | Four-byte message ID from the received text |
-| 7 BYE | Either | Empty |
-| 8 TRANSLATION | Text sender → text receiver | Original message ID (4 bytes) plus 0–1800 UTF-8 bytes |
-| 9 BACKUP | Host → scanner | ID (4 bytes) of a text originally sent by the scanner |
+| 0 | 2 | 无符号大端长度 L，不含这两个字节，范围 29–1833 |
+| 2 | 12 | nonce |
+| 14 | L − 28 | 密文，包含加密后的操作码 |
+| L − 14 | 16 | GCM 认证标签 |
 
-Language tags are checked against the same list in [Java](android/app/src/main/java/app/neartalk/Wire.java) and [Swift](ios/NearTalk/Wire.swift). Each sender numbers texts independently from one and allows four unacknowledged messages. A receipt confirms acceptance by the peer app. It does not imply the user read the message.
+整帧为 L + 2 字节，最大 1835 字节。按顺序拆成每片 1–20 字节的 ATT 值，首片从长度字段开始，不能把两帧拼在同一片中。接收方凑齐长度后才能解密，每个方向按记录顺序验证。非法分片、越界长度、帧尾多余数据、认证失败或不符合当前状态的记录会导致拒绝或断连。
 
-## Limits
+## 操作码与握手
 
-The QR is a bearer secret. Anyone who obtains it may have access to the conversation. There is no forward secrecy or proof of physical distance. A nearby subscriber can interrupt a connection attempt. Use fresh codes after failures. There is no automatic replay, server backup or session resumption.
+下表长度均为**解密后的载荷长度**，不含操作码。ID 为 4 字节大端正整数。为兼容 Java 和网页的有符号读取，应限制在 1 到 2³¹ − 1，不能回绕复用。表中凡有文字均用 UTF-8，末尾不加终止符。
 
-## Translation election
+| 码 | 名称 | 发送方向 | 载荷 |
+| --- | --- | --- | --- |
+| 1 | HELLO | C → H | C 的聊天语言标签 |
+| 2 | WELCOME | H → C | H 的聊天语言标签 |
+| 3 | READY | C → H | 1 字节，C 的翻译能力等级 |
+| 4 | CONFIRM | H → C | 1 字节，H 的翻译能力等级 |
+| 5 | TEXT | 任一方 → 对方 | ID + 1–600 字节原文 |
+| 6 | RECEIPT | 原文接收方 → 原文发送方 | 原文 ID |
+| 7 | BYE | 任一方 → 对方 | 空载荷 |
+| 8 | TRANSLATION | 原文发送方 → 原文接收方 | 原文 ID + 0–1800 字节标准译文，零字节表示失败 |
+| 9 | BACKUP | 主翻译方 → 备用方 | 备用方原先发出的原文 ID |
+| 10 | OPUS_TRANSLATION | 原文发送方 → 原文接收方 | 原文 ID + 1–1800 字节 OPUS 译文，仅 NT3 且发送方等级为 2 |
 
-Both phones first learn the other person's language. A capability byte of 1 means that the phone can translate this pair offline in **both** directions. The language list, destinations and installed model names stay private. English is built in. Both Chinese variants map to the same model. Identical model codes mandate a 0 flag. The election is fixed for the life of a connection. A newly downloaded pack becomes eligible on the next connection.
+C 订阅完成后发 HELLO，H 回 WELCOME。双方知道语言对后，C 发 READY，H 回 CONFIRM。H 将 CONFIRM 排入发送队列后进入聊天，C 验证 CONFIRM 后进入聊天。握手前后均按状态校验操作码，不允许跳步。语言标签必须和 [Java](android/app/src/main/java/app/neartalk/Wire.java)、[Swift](ios/NearTalk/Wire.swift)、[网页](web/ble.js)的 60 个应用标签之一完全匹配。仅供出示的短句语言不能自行扩展该名单。双方只交换各自当前的聊天语言及该语言对的等级，不发送目的地、其他常用语言或已装模型清单。
 
-| Scanner | Host | Device translating |
+## 双向翻译由谁完成
+
+等级占一个完整的无符号字节，各取值互斥。READY 与 CONFIRM 各自报告发送方的等级，双方用同一规则计算结果。
+
+| 等级 | 条件 | 可报告的实现 |
 | --- | --- | --- |
-| 0 | 0 | Neither, exchange originals |
-| 0 | 1 | Host |
-| 1 | 0 | Scanner |
-| 1 | 1 | Host, with scanner as backup |
+| 0 | 没有可用的双向翻译能力，或双方映射到同一模型代码 | 所有端。网页固定发 0 |
+| 1 | 两种不同的标准模型代码都已可用 | Android、Swift，NT2 和 NT3 均可 |
+| 2 | 已启用且就绪的 OPUS-MT，语言对严格为 `en` 和 `zh-Hans` | 仅 NT3 Android。无需同时具备标准包 |
 
-## Asynchronous translations
+标准翻译内置英语，`zh-Hans` 和 `zh-Hant` 都映射至 `zh`。若模型代码相同，双方必须报告 0，只发原文，不做简繁转换。NT2 不允许 2，其他语言对也不允许 2。Swift 和网页可识别对端的 2，但不会自行报告 2。
 
-1. Send TEXT immediately. The receiver returns RECEIPT without waiting for any translation. The two directions have separate ID namespaces.
-2. When the elected phone sends a text, it translates from its preferred language into the peer's and attaches TRANSLATION to the original ID. When the elected phone receives a text, it translates locally for display. The peer never has to fetch a model.
-3. The recipient keeps the original and displays the translation in the same bubble. IDs allow results to arrive out of order. A zero-length result means translation failed. It never discards the original. The client also treats results over the byte limit and local translation tasks that exceed 25 seconds as failures.
-4. When both devices are capable and the host fails to translate its own outgoing text, the scanner can use its local models on receiving an empty result. If the host fails to translate an incoming text, it sends a BACKUP request for the scanner's original ID. The scanner then sends a single TRANSLATION for that ID. Backup failures end in original-only display. There is no retry loop.
-5. Each side tracks bounded windows of 150 recent IDs. Unknown, duplicate or unexpected translation results within the window fail validation. Old results outside the window are ignored. Closing the chat invalidates its pending tasks. No application-level receipt is sent for a translation.
+**等级较高者负责双向翻译。** 同级且非零时 H 优先，两端均非零时另一端可作备用。双方都是 0 时仍可聊天。等级和分工在本次会话中固定，新下载的离线包不会触发重新选举。
 
-The advertisement and GATT pipe are unchanged. NT2 uses a distinct invitation prefix and authenticated version string. An NT1 phone must upgrade before pairing.
+| C 的等级 ＼ H 的等级 | H = 0 | H = 1 | H = 2 |
+| --- | --- | --- | --- |
+| C = 0 | 仅原文 | H | H |
+| C = 1 | C | H，C 备用 | H，C 备用 |
+| C = 2 | C | C，H 备用 | H，C 备用 |
+
+NT2 只取上表中等级 0 和 1 的四种组合。只有 OPUS 包而没有对应标准包的新版设备在 NT2 中报告 0。NT2 双方都可翻译时，BACKUP 只会由 H 发给 C。NT3 中 C 为 2、H 为 1 时，C 担任主翻译方，BACKUP 也可以由 C 发给 H。
+
+## 原文、回执与异步译文
+
+1. **先发原文。** 两个方向各自从 ID 1 连续编号。接收方要求 TEXT 恰为下一个 ID，收到合法原文后即排入 RECEIPT，不等翻译。每方最多同时有四条未确认原文。回执必须对应本方尚未确认的 ID，可用于测量原文送达的往返时间，只表示对方应用已接收原文，无法说明对方已读或译文已完成。译文和 BACKUP 均无单独的应用回执。
+2. **主翻译方发送原文。** 它本地翻译自己发出的内容，按原 ID 另发 8 或 10。对方将译文放入接收气泡并保留原文。不同 ID 的译文可以按完成顺序返回，帧仍须按各自的加密计数器有序传输。
+3. **主翻译方收到原文。** 它在本地翻译给自己看，正常情况下只向原发送方回 6，原发送方看到自己的原文和送达状态。网页访客因此不需要下载模型，也不会收到自己刚发出消息的译文。
+4. **本机引擎回退。** Android 等级 2 会先尝试 OPUS。若未得到可用结果且本地任务仍有效，再尝试就绪的标准翻译。实际用了标准引擎就发 8，只有 OPUS 非空成功结果才发 10。空白、超长或超时结果按失败处理，需要回传时发仅含 ID 的 8。即使声明等级 2，也不能用空载文字的 10 表示失败。
+5. **主翻译方无法翻译自己的发件。** 收件方收到失败的 8 后，若双方都有能力，就在本机补译一次给自己看，不再向对方发送译文。无备用能力时保留原文。
+6. **主翻译方无法翻译收件。** 若有备用方，主翻译方用 9 请求原发送方补译。备用方查找自己发过的对应原文，尝试一次并回 8 或 10。原文已移出界面或补译失败时回仅含 ID 的 8。收到补译失败的一端保留原文，不循环请求。
+
+收件等待、发件待译和备用资格分别按 ID 跟踪，每个窗口最多 150 项。8 和 10 引用收到的原文，9 引用自己发出的原文，均须是已经分配的正 ID。通过基本校验后，若对应方向的下一个 ID 减去引用 ID 大于 150，则忽略这条旧补充记录。窗口内缺少对应等待项、重复回传或越权请求会被拒绝。界面合并两方向只展示最近 150 条。界面淘汰一行不代表可以破坏协议顺序。
+
+## 文字、空白与从右向左排版
+
+长度按 UTF-8 字节计算，不能用字符数代替。超过 600 字节的原文须拆开后再由用户发送，不静默截断。接收端对需要解码的内容使用严格 UTF-8。三端判断“整段只有空白”时使用同一组码点，区间包含两端。
+
+```text
+U+0000–U+0020  U+0085  U+00A0  U+1680  U+2000–U+200B
+U+2028  U+2029  U+202F  U+205F  U+3000  U+FEFF
+```
+
+输入框去除首尾空白的范围可能因平台不同而有差异。新发送端拒绝纯空白原文。若收到旧端发来的非零字节、全为空白的合法 TEXT，仍确认 ID 并显示 `…`，保证下一条可继续。零字节原文始终非法。全空白译文按翻译失败处理。
+
+阿拉伯语、希伯来语等从右向左（RTL）显示的文字仍按 Unicode 逻辑顺序编码。帧内不带排版方向位，不按视觉顺序倒排字节。Android 对原文和译文分别按首个强方向字符排版，SwiftUI 使用原样文字视图，网页对输入框和每段原文、译文使用 `dir="auto"`，阿拉伯语界面另启用整页 RTL。气泡位置、来源标识与提示信息均由各端本地绘制。
+
+## 超时、队列与断开
+
+时间是各端实现中的等待阈值，受回调与定时器调度影响。连接超时会清理会话，单条翻译超时只影响该条译文。
+
+| 阶段 | 当前实现 |
+| --- | --- |
+| H 建立服务并开启广播 | 原生端约 12 秒。广播成功后另给 90 秒等待首个订阅，未使用的码随之失效 |
+| C 发现与连接 | 原生扫码阶段约 90 秒。有效扫码后，C 有 15 秒完成查找、连接、订阅和握手。H 从收到订阅起另计 15 秒 |
+| 网页访客 | 网页读码后约 90 秒清理尚未进入握手的邀请。设备选择器另有 90 秒上限，选中后有 15 秒完成连接及握手。这些计时不会延长 H 的邀请寿命 |
+| 蓝牙发送 | Android 等待单片写入或通知回调超过 6 秒，Swift 写入或待发队列超过 6 秒无进展，网页单片写入或未拼完的帧超过 6 秒无进展，均可断开 |
+| 消息送达 | 任一原文超过 16 秒未获有效 RECEIPT，连接关闭。计时从提交原文开始 |
+| 本地翻译 | 原生端每次任务共 25 秒。Android OPUS 的 19 秒预算含排队时间，标准回退共用剩余时间。原生任务可能稍后完成，过期回调不再采用 |
+| 等待远端译文 | Android 按收件时间给远端译文或备用补译共 60 秒，普通远端等待 12 秒时更新提示。Swift 对仍在等译文且无本地任务的收件在 60 秒后标记失败。网页无备用能力，立即显示原文，等译文超过 35 秒时提示失败 |
+| 主动结束 | 已就绪时尝试发送 BYE，限制关闭等待约 1.2 秒。队列排空后 Android 和网页约等 150 毫秒，Swift 约等 250 毫秒，再释放连接。突然断开时不保证送达 BYE |
+
+三端的 BLE 发送队列上限均为 640 片，超限会关闭连接。原生端准备附加译文时，若队列已超过 480 片，会改送失败的 8，避免再排入大段译文。网页还限制同时待解密的记录不超过 160 条。
+
+收到 BYE、蓝牙断开、协议校验失败或本端结束时，清理当前会话和待处理状态。关闭网页或离开页面可能中断连接，不保证后台运行。通讯协议不自动重发原文、恢复旧会话或做服务器备份。失败后请当面重新出码。
+
+## 邀请的保密范围
+
+连接码本身就是临时凭证。持有完整邀请的人可能加入或读取会话。首次订阅先于应用层验证，附近其他设备也可能打断连接尝试。协议没有前向保密，不证明对方的实名身份或物理距离。
+
+访客邀请位于 URL 片段，浏览器请求静态资源时不将片段作为 HTTP 请求目标发出。页面读取后尝试从地址栏和当前历史项移除邀请，只有用户明确确认后才提供复制。扫码工具、浏览器、页面脚本、剪贴板和截图仍可能接触完整邀请。请只使用可信工具，不要转发临时链接或在日志中记录连接码。
+
+## 实现与回归检查
+
+| 平台 | 协议与连接实现 | 回归检查 |
+| --- | --- | --- |
+| Android | [Wire](android/app/src/main/java/app/neartalk/Wire.java)、[Conversation](android/app/src/main/java/app/neartalk/Conversation.java)、[BleLink](android/app/src/main/java/app/neartalk/BleLink.java)、[二维码解析](android/app/src/main/java/app/neartalk/GuestLink.java)、[界面与翻译](android/app/src/main/java/app/neartalk/MainActivity.java) | [会话测试](android/app/src/test/java/app/neartalk/ConversationTest.java)、[OPUS 测试](android/app/src/test/java/app/neartalk/OpusTest.java) |
+| Swift | [Wire](ios/NearTalk/Wire.swift)、[LinkModel](ios/NearTalk/LinkModel.swift) | [跨语言互通](checks/interop.py)、[Swift 回归](checks/ios-qa/Regression.swift) |
+| 网页 | [蓝牙与协议](web/ble.js)、[访客页面](web/app.js) | [协议检查](checks/guest.mjs)、[浏览器检查](checks/guest/chromium.mjs) |

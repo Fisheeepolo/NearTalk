@@ -1,0 +1,6 @@
+en.dict 1292360 d7770da87158abad44d4eaedfc124568f47a66f92c892a25eed4100d89b086aa -
+en-encoder.onnx 52899742 d3b7912bf6a9bd27e4c074c2df91d4ff3d5b4bc5f7f6c8d7cc9c805c98fbafee https://huggingface.co/Xenova/opus-mt-en-zh/resolve/046f55aec303cdee3e0318604406d4df20f1e8ea/onnx/encoder_model_quantized.onnx
+en-decoder.onnx 60212804 023be4f841f4c47cd65fffcbaa81c0d99d7f7e0138f7ba0e03fa220a4e688aff https://huggingface.co/Xenova/opus-mt-en-zh/resolve/046f55aec303cdee3e0318604406d4df20f1e8ea/onnx/decoder_model_merged_quantized.onnx
+zh.dict 1290725 36f4bcdf337d4612e499aab53eef8c3d1cf9b41ae275b142d408b1785270a80a -
+zh-encoder.onnx 52899742 84d5e171b626bc8b6b220d022ac58696e9528c25deeacca62b5cbf4364547a99 https://huggingface.co/Xenova/opus-mt-zh-en/resolve/39d480d52a9ea3065a1f117adfe4dbc55de10e6f/onnx/encoder_model_quantized.onnx
+zh-decoder.onnx 60212804 c6b7f04ff1ba0fbd1bf6852599b4c0cad6fe512d57cd887f44ef36cf705424cb https://huggingface.co/Xenova/opus-mt-zh-en/resolve/39d480d52a9ea3065a1f117adfe4dbc55de10e6f/onnx/decoder_model_merged_quantized.onnx

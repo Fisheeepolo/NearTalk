@@ -15,6 +15,7 @@ struct LineItem: Identifiable {
     let mine: Bool
     let sequence: UInt32
     let created: TimeInterval
+    var fromOpus = false
     var roundTrip: Int?
     var translationState: TranslationState = .original
 }
@@ -102,6 +103,14 @@ final class LinkModel: NSObject, ObservableObject {
             fail(tr("未收到送达确认。会话已关闭，请重新出码。", "No receipt. Chat cleared. Please use a new code."))
         } else if (writing || !queue.isEmpty) && now - lastActivity > 6 {
             fail(tr("蓝牙传输已中断，请重新出码。", "Transfer interrupted. Please use a fresh code."))
+        } else if screen == .chat {
+            // Allow 25 seconds for each of the primary and backup jobs, plus BLE transit.
+            // An older peer may have discarded a row before sending its translation.
+            let cutoff = now - 60
+            for index in lines.indices where !lines[index].mine && lines[index].created < cutoff &&
+                lines[index].translationState == .working && jobs[lines[index].id] == nil {
+                lines[index].translationState = .failed
+            }
         }
     }
     private func reset() {
@@ -174,7 +183,7 @@ final class LinkModel: NSObject, ObservableObject {
     func scanned(_ value: String) {
         guard screen == .scan, !isHost else { return }
         if value.hasPrefix("NT1:") {
-            fail(tr("请两台手机都升级到 0.2.0。","Update both phones to 0.2.0."))
+            fail(tr("请两台手机都升级到 0.3.0。","Update both phones to 0.3.0."))
             return
         }
         guard let invite = Invitation(code: value) else { badCode = true; return }
@@ -198,7 +207,7 @@ final class LinkModel: NSObject, ObservableObject {
     }
 
     func send(_ value: String, clearDraft: Bool) {
-        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = Conversation.trimmed(value)
         guard !text.isEmpty, text.utf8.count <= Conversation.maxBytes,
               screen == .chat, let channel, channel.canSend else { return }
         do {
@@ -218,7 +227,9 @@ final class LinkModel: NSObject, ObservableObject {
         lines.append(row)
         if lines.count > Conversation.history {
             let first = lines.removeFirst()
-            jobs.removeValue(forKey: first.id)
+            // The UI keeps 150 rows across both directions. Each wire direction has its
+            // own window, so an outgoing job can still owe the peer a translation.
+            if !first.mine { jobs.removeValue(forKey: first.id) }
         }
         if channel.node == .local { translate(row, fallback: false) }
     }
@@ -226,23 +237,23 @@ final class LinkModel: NSObject, ObservableObject {
         guard let index = lines.firstIndex(where: { $0.id == item.id }) else { return }
         lines[index].translationState = .working
         let key = item.id, task = UUID(), session = generation
+        let mine = item.mine, sequence = item.sequence
         jobs[key] = task
         let finish: (String?) -> Void = { [weak self] value in
             guard let self, self.generation == session, self.screen == .chat,
                   let channel = self.channel, self.jobs[key] == task else { return }
             self.jobs.removeValue(forKey: key)
-            guard let index = self.lines.firstIndex(where: { $0.id == key }) else { return }
-            let row = self.lines[index]
             do {
-                var result = value
-                if row.mine {
+                var result = Conversation.usableTranslation(value)
+                if mine {
                     if self.queue.count > 480 { result = nil }
-                    if try !channel.attach(row.sequence, translation: result) { result = nil }
+                    if try !channel.attach(sequence, translation: result) { result = nil }
                     try self.flush()
-                } else if result == nil, !fallback, channel.hasBackup, try channel.askBackup(row.sequence) {
+                } else if result == nil, !fallback, channel.hasBackup, try channel.askBackup(sequence) {
                     try self.flush()
                     return
                 }
+                guard let index = self.lines.firstIndex(where: { $0.id == key }) else { return }
                 self.lines[index].translationState = result.map(TranslationState.done) ?? .failed
             } catch { self.badLink() }
         }
@@ -268,15 +279,17 @@ final class LinkModel: NSObject, ObservableObject {
                         ? tr("相同语言 · 直接聊天","Same language")
                         : tr("缺少离线包 · 仅传原文","Missing packs · Originals only")
                 }
+                if channel.peerOpus { role += " · OPUS-MT" }
                 standby = channel.hasBackup
                 screen = .chat
             case .text(let id, let text):
                 append(LineItem(text: text, mine: false, sequence: id, created: now))
-            case .translation(let id, let value):
+            case .translation(let id, let value, let opus):
                 if let index = lines.firstIndex(where: { !$0.mine && $0.sequence == id }) {
                     if value == nil, channel.hasBackup, channel.node == .peer {
                         translate(lines[index], fallback: true)
                     } else {
+                        lines[index].fromOpus = opus
                         lines[index].translationState = value.map(TranslationState.done) ?? .failed
                     }
                 }
