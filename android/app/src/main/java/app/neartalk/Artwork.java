@@ -7,7 +7,7 @@ import android.view.View;
 /** Density-independent artwork for the two roles, with no downloaded assets. */
 @android.annotation.SuppressLint("ViewConstructor") // Created in Java with explicit artwork and tint.
 final class Artwork extends View {
-    static final int HERO=0, QR=1, SCAN=2, BACK=3, LOCK=4, NEXT=5, LANGUAGE=6, CHECK=7, ALERT=8, GUIDE=9, SEND=10, CLOSE=11, MIC=12, SOUND=13, WAVE=14;
+    static final int HERO=0, QR=1, SCAN=2, BACK=3, LOCK=4, NEXT=5, LANGUAGE=6, CHECK=7, ALERT=8, GUIDE=9, SEND=10, CLOSE=11, MIC=12, WAVE=13;
     private final int kind,ink;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
@@ -74,11 +74,6 @@ final class Artwork extends View {
             case MIC:
                 c.drawRoundRect(8.5f,2,15.5f,15,3.5f,3.5f,p);
                 c.drawArc(5,4,19,18,0,180,false,p);c.drawLine(12,18,12,22,p);c.drawLine(9,22,15,22,p);break;
-            case SOUND:
-                path.moveTo(3,9);path.lineTo(7,9);path.lineTo(12,5);path.lineTo(12,19);path.lineTo(7,15);
-                path.lineTo(3,15);path.close();c.drawPath(path,p);
-                c.drawArc(8,7,18,17,-47,94,false,p);
-                c.drawArc(3.5f,3,21.5f,21,-43,86,false,p);break;
             case WAVE:
                 for(int i=0;i<5;i++){float dy=i==2?9:i%2==0?3:6;c.drawLine(4+4*i,12-dy,4+4*i,12+dy,p);}break;
             case CLOSE: c.drawLine(6,6,18,18,p);c.drawLine(6,18,18,6,p);break;

@@ -1,17 +1,15 @@
 package app.neartalk;
 
 import android.app.AlertDialog;
-import android.content.*;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.net.ConnectivityManager;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 import static android.view.ViewGroup.LayoutParams.*;
 
 /** The speech pack and translation packs are independent. Nothing downloads on a mic press. */
@@ -21,7 +19,6 @@ final class VoiceSettings {
     private final SharedPreferences prefs;
     private final ModelPack pack;
     private final VoiceCapture capture;
-    private final VoiceReader reader;
     private final Runnable observer=this::update;
     private AlertDialog panel,child;
     private TextView card,summary;
@@ -29,18 +26,16 @@ final class VoiceSettings {
     private ProgressBar progress;
     private static final int GREEN=0xff076257,INK=0xff102e2a,SUB=0xff516862;
 
-    VoiceSettings(Context context,boolean chinese,ModelPack pack,VoiceCapture capture,VoiceReader reader){
-        this.context=context;zh=chinese;this.pack=pack;this.capture=capture;this.reader=reader;
+    VoiceSettings(Context context,boolean chinese,ModelPack pack,VoiceCapture capture){
+        this.context=context;zh=chinese;this.pack=pack;this.capture=capture;
         prefs=context.getSharedPreferences("speech-settings",Context.MODE_PRIVATE);
         pack.watch(observer);
     }
     private String t(String cn,String en){return zh?cn:en;}
     private int dp(float v){return Math.round(context.getResources().getDisplayMetrics().density*v);}
-    boolean auto(){return prefs.getBoolean("auto",false);}
     boolean preferPack(){return prefs.getBoolean("local",true);}
     boolean cantonese(){return prefs.getBoolean("cantonese",false);}
-    String playbackTag(String tag){return cantonese() && tag.startsWith("zh-")?"yue":tag;}
-    String name(){return t("语音与朗读","Voice & playback");}
+    String name(){return t("语音输入","Voice input");}
 
     private TextView label(String text,int size,int color,boolean bold){
         TextView row=new TextView(context);
@@ -49,10 +44,10 @@ final class VoiceSettings {
         row.setPadding(0,dp(5),0,dp(5));
         return row;
     }
-    View card(Supplier<String> language){
+    View card(){
         card=label("",14,GREEN,true);
         card.setMinHeight(dp(50));card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setOnClickListener(v->show(new String[]{language.get()}));
+        card.setOnClickListener(v->show());
         update();
         return card;
     }
@@ -89,13 +84,13 @@ final class VoiceSettings {
         });
         remove.setVisibility(!pack.busy() && pack.hasFiles()?View.VISIBLE:View.GONE);
     }
-    private void toggle(LinearLayout group,String text,String key,boolean checked,Consumer<Boolean> changed){
+    private void toggle(LinearLayout group,String text,String key,boolean checked){
         CheckBox check=new CheckBox(context);
         check.setText(text);check.setTextSize(15);check.setTextColor(INK);
         check.setMinHeight(dp(46));check.setChecked(checked);
         check.setOnCheckedChangeListener((v,on)->{
             prefs.edit().putBoolean(key,on).apply();
-            changed.accept(on);
+            capture.recheck();
         });
         group.addView(check,MATCH_PARENT,WRAP_CONTENT);
     }
@@ -109,16 +104,16 @@ final class VoiceSettings {
     private void split(LinearLayout row,View v){row.addView(v,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1f));}
 
     boolean visible(){return panel!=null;}
-    void show(String[] languages){
+    void show(){
         if(visible())return;
-        capture.cancel();reader.stop();
+        capture.cancel();
         ScrollView scroll=new ScrollView(context);
         LinearLayout group=new LinearLayout(context);
         group.setOrientation(LinearLayout.VERTICAL);
         group.setPadding(dp(21),dp(10),dp(21),dp(5));
         scroll.addView(group,MATCH_PARENT,WRAP_CONTENT);
-        group.addView(label(t("按住说话，松开校对，上滑取消。每次最多 15 秒。确认后只处理文字，原声不发送、不保存。",
-                "Hold to speak for up to 15 seconds. Slide up to cancel. Review first. Audio is not saved or sent."),14,SUB,false));
+        group.addView(label(t("按住说话，松开校对，上滑取消。每次最多 15 秒。确认后只显示文字，不发送或保存原声。",
+                "Hold to speak for up to 15 seconds. Release to review or slide up to cancel. Only text is shown. Audio is never saved or sent."),14,SUB,false));
         group.addView(label(t("离线听写","Offline dictation"),16,INK,true));
         group.addView(label(VoiceCapture.hasSystem(context)?
                 t("系统也提供离线听写，可用语言取决于设备。","Device dictation is also available. Installed languages vary."):
@@ -132,38 +127,16 @@ final class VoiceSettings {
         manage=button("",this::manage);
         remove=button(t("移除文件","Remove files"),this::remove);
         split(packActions,manage);split(packActions,remove);group.addView(packActions);
-        toggle(group,t("可用时优先用语音包","Prefer speech pack when ready"),"local",preferPack(),v->capture.recheck());
-        toggle(group,t("中文用粤语听写和朗读","Use Cantonese for Chinese speech"),"cantonese",cantonese(),v->{capture.recheck();reader.stop();});
-        group.addView(label(t("译文朗读","Translation playback"),16,INK,true));
-        toggle(group,t("自动朗读译文","Read translations aloud"),"auto",auto(),on->{if(!on)reader.stop();});
-        group.addView(label(t("文字交给系统已安装的离线声音朗读。双机只自动读收到的译文。核对提醒出现时请手动点播。",
-                "Uses installed offline system voices. In a chat only incoming translations play automatically. Tap to play flagged translations."),13,SUB,false));
-        LinearLayout samples=new LinearLayout(context);
-        for(String lang:languages){
-            String caption=t("试听 ","Play ")+Wire.display(lang);
-            split(samples,button(caption,()->reader.speak(playbackTag(lang),Wire.example(lang),false)));
-        }
-        group.addView(samples);
-        group.addView(button(t("系统朗读设置","System voice settings"),this::openVoices),MATCH_PARENT,WRAP_CONTENT);
+        toggle(group,t("可用时优先用语音包","Prefer speech pack when ready"),"local",preferPack());
+        toggle(group,t("中文用粤语听写","Use Cantonese for Chinese dictation"),"cantonese",cantonese());
         group.addView(button(t("语音模型来源与许可","Model credits & licenses"),this::credits),MATCH_PARENT,WRAP_CONTENT);
         update();
         panel=new AlertDialog.Builder(context).setTitle(name()).setView(scroll)
                 .setPositiveButton(t("完成","Done"),null).create();
         panel.setOnDismissListener(d->{
-            reader.stop();
             panel=null;summary=null;progress=null;remove=null;manage=null;
         });
         panel.show();
-    }
-    private void openVoices(){
-        reader.stop();
-        try{context.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}
-        catch(ActivityNotFoundException | SecurityException unsupported){
-            try{context.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
-            catch(ActivityNotFoundException | SecurityException ignored){
-                Toast.makeText(context,t("请在系统设置中查找「文字转语音」。","Search settings for Text-to-speech."),Toast.LENGTH_LONG).show();
-            }
-        }
     }
     private void manage(){
         capture.cancel();capture.trim();capture.recheck();
@@ -180,7 +153,7 @@ final class VoiceSettings {
     }
     private void remove(){
         child=new AlertDialog.Builder(context).setTitle(t("移除离线语音包？","Remove speech pack?"))
-                .setMessage(t("不会移除翻译包或系统声音。","Translation packs and system voices will stay."))
+                .setMessage(t("已安装的翻译包会保留。","Your translation packs will stay installed."))
                 .setPositiveButton(t("移除","Remove"),(d,w)->{capture.cancel();capture.trim();pack.erase();})
                 .setNegativeButton(t("取消","Cancel"),null).show();
     }

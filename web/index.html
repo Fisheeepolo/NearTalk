@@ -2,17 +2,17 @@
 <html lang="en" translate="no">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f6f8f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c201e" media="(prefers-color-scheme: dark)">
   <title>NearTalk · Guest chat</title>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=041"></script>
   <script type="module" src="./assets/phrase-ui.js"></script>
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=041">
 </head>
 <body>
   <svg id="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
@@ -32,6 +32,10 @@
     </symbol>
     <symbol id="swap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 21V3m-8 8 8-8 8 8"/></symbol>
+    <symbol id="microphone" viewBox="0 0 24 24">
+      <rect x="8.5" y="2" width="7" height="13" rx="3.5"/>
+      <path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/>
+    </symbol>
   </svg>
   <!-- The badge is local and loaded while the page is online. -->
   <img hidden id="badge" src="./assets/powered_by_google_translate.png" alt="Powered by Google Translate" width="176" height="16">
@@ -77,16 +81,16 @@
         <div id="alternatives">
           <p id="one-phone" class="tip" hidden></p>
           <p id="standard-note" class="tip" hidden></p>
-          <a class="action primary" id="install" href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.0/NearTalk-0.4.0.apk" rel="noreferrer noopener">
+          <a class="action primary" id="install" href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.1/NearTalk-0.4.1.apk" rel="noreferrer noopener">
             <svg aria-hidden="true"><use href="#download"/></svg>
             <span>Download standard APK</span>
           </a>
           <p id="full-note" class="tip" hidden></p>
-          <a class="action secondary" id="full" href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.0/NearTalk-0.4.0-Voice.apk" rel="noreferrer noopener">
+          <a class="action secondary" id="full" href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.1/NearTalk-0.4.1-Voice.apk" rel="noreferrer noopener">
             <svg aria-hidden="true"><use href="#download"/></svg>
             <span>Download full voice APK</span>
           </a>
-          <a id="release" class="link" target="_blank" href="https://github.com/Fisheeepolo/NearTalk/releases/tag/v0.4.0" rel="noreferrer noopener">GitHub · v0.4.0</a>
+          <a id="release" class="link" target="_blank" href="https://github.com/Fisheeepolo/NearTalk/releases/tag/v0.4.1" rel="noreferrer noopener">GitHub · v0.4.1</a>
           <button id="travel-open" aria-haspopup="dialog" aria-controls="travel" type="button" hidden>
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
@@ -124,12 +128,31 @@
       <div id="messages"></div>
     </section>
     <div class="composer">
+      <section id="dictation" hidden>
+        <div id="voice-feedback" hidden>
+          <span id="voice-status" role="status"></span>
+          <span id="voice-time" aria-hidden="true" dir="ltr" hidden></span>
+          <button type="button" id="voice-cancel" hidden></button>
+        </div>
+        <progress id="pack-progress" max="100" value="0" hidden></progress>
+        <button id="voice-button" type="button" aria-pressed="false">
+          <svg aria-hidden="true"><use href="#microphone"/></svg>
+          <span></span>
+        </button>
+      </section>
       <p id="compose-status" role="status" hidden></p>
       <form id="compose" autocomplete="off">
         <textarea id="message" rows="1" dir="auto" required spellcheck="false" autocomplete="off" autocorrect="off"></textarea>
         <button id="send" type="submit" disabled><svg aria-hidden="true"><use href="#arrow"/></svg></button>
       </form>
     </div>
+    <dialog id="voice-pack" aria-labelledby="voice-title" aria-describedby="voice-intro">
+      <h2 id="voice-title"></h2>
+      <p id="voice-intro"></p>
+      <p class="model-name" lang="en" dir="ltr">Whisper Tiny · OpenAI · whisper.cpp</p>
+      <button class="action primary" type="button" id="voice-get"></button>
+      <button class="action secondary" type="button" id="voice-later"></button>
+    </dialog>
     <dialog id="about" aria-labelledby="about-title">
       <h2 id="about-title"></h2>
       <p id="about-note"></p>

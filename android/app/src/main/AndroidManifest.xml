@@ -8,7 +8,6 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
-        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
     <!-- Preload language models before a trip. Messages still use BLE. -->
     <uses-permission android:name="android.permission.INTERNET" />

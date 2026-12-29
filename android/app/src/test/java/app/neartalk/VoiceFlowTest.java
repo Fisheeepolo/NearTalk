@@ -26,15 +26,6 @@ public class VoiceFlowTest {
             }else assertNull(local);
         }
     }
-    @Test public void noEchoOrAutoReadOnWarnings(){
-        assertFalse(VoiceFlow.canAutoRead(false,true,false));
-        assertTrue(VoiceFlow.canAutoRead(false,false,false));
-        for(boolean fromLeft:new boolean[]{false,true}){
-            assertTrue(VoiceFlow.canAutoRead(true,fromLeft,false));
-            assertFalse(VoiceFlow.canAutoRead(true,fromLeft,true));
-            assertFalse(VoiceFlow.canAutoRead(false,fromLeft,true));
-        }
-    }
     @Test public void earlyResultsWaitUntilRelease(){
         VoiceFlow.Turn t=new VoiceFlow.Turn();
         t.result("First");t.result("Duplicate");

@@ -1,4 +1,4 @@
-# NearTalk 0.4.0 · Android 中英离线包
+# NearTalk 0.4.1 · Android 中英离线包
 
 下文说明中英翻译资源。要复现发布的 Voice 版，还需同时准备[独立的语音资源](VOICE.md#构建)。
 
@@ -36,7 +36,7 @@
 Windows PowerShell
 
 ```powershell
-$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.0'
+$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.1'
 python checks/prepare_opus.py --out "$assets"
 if ($LASTEXITCODE -ne 0) { throw 'OPUS 资源准备失败' }
 .\android\gradlew.bat -p android "-PntOpusAssets=$assets" :app:assembleDebug
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'OPUS 资源准备失败' }
 macOS / Linux
 
 ```sh
-assets="$HOME/NearTalkBuild/opus-assets-0.4.0"
+assets="$HOME/NearTalkBuild/opus-assets-0.4.1"
 python3 checks/prepare_opus.py --out "$assets" &&
   ./android/gradlew -p android "-PntOpusAssets=$assets" :app:assembleDebug
 ```
@@ -68,7 +68,7 @@ python3 checks/prepare_opus.py --out "$assets" &&
 已有本地权重时，可用下面的命令替换下载步骤。`--cache` 指向只读缓存根目录，须与输出目录分开。缺失或校验失败时脚本会报错退出，不会联网补齐。
 
 ```powershell
-$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.0'
+$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.1'
 $cache = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\offline-quality'
 python checks/prepare_opus.py --out "$assets" --cache "$cache"
 if ($LASTEXITCODE -ne 0) { throw '请检查离线缓存' }

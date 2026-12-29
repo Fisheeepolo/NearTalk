@@ -2,7 +2,7 @@ package app.neartalk;
 
 import java.util.Locale;
 
-/** Regional defaults for Android recognition and playback. Wire tags stay unchanged. */
+/** Regional defaults for Android speech recognition. Wire tags stay unchanged. */
 final class SpeechLocale {
     private SpeechLocale() {}
 

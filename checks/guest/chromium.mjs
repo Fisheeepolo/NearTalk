@@ -7,11 +7,12 @@
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { languages } from '../../web/assets/locales.js'
 import { checkPhrases } from './phrases.mjs'
+import { checkVoice } from './voice.mjs'
 
 // Chromium supplies the chooser, device, service, characteristic, subscription,
 // writes and WebCrypto. The only shim delivers Java's notification values.
@@ -32,23 +33,44 @@ function installNotifications() {
 
 export async function runBrowser(root, output, execute) {
     const sources = new Map()
-    const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', png:'image/png' }
+    const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', png:'image/png',
+        wasm:'application/wasm', bin:'application/octet-stream' }
     for (const file of ['index.html','style.css','app.js','ble.js','assets/locales.js','assets/phrases.js','assets/phrase-ui.js',
+            'dictation.js','voice/worker.js','voice/runtime.js','voice/whisper-v1.wasm','voice/ggml-tiny-q5_1.bin',
             'assets/nearby.svg','assets/mark.svg','assets/powered_by_google_translate.png']) {
         const route = '/NearTalk/' + (file === 'index.html' ? '' : file)
         sources.set(route, [types[file.split('.').pop()], readFileSync(join(root, 'web', file))])
     }
-    let leaked = false
+    let leaked = false, allowPack = false, corrupt = true
+    const packRequests = []
     const http = createServer((req, res) => {
-        if (/[?#]|NT[23]:/.test(req.url) || req.headers.referer) leaked = true
-        const source = sources.get(req.url)
+        const path = req.url.replace(/\?v=041$/, '')
+        const publicWorker = path === '/NearTalk/voice/runtime.js' &&
+            req.headers.referer === 'http://' + req.headers.host + '/NearTalk/voice/worker.js'
+        if (/[?#]|NT[23]:/.test(path) || req.method !== 'GET' || (req.headers.referer && !publicWorker)) leaked = true
+        const source = sources.get(path)
         if (!source) { res.writeHead(404); res.end(); return }
+        if (/\.(wasm|bin)$/.test(path)) {
+            packRequests.push(path)
+            if (!allowPack || req.headers.cookie || req.headers.referer) {
+                leaked = true
+                res.writeHead(403); res.end(); return
+            }
+            if (corrupt) {
+                corrupt = false
+                res.writeHead(200, { 'Content-Type':source[0] })
+                res.end(Buffer.alloc(source[1].length))
+                return
+            }
+        }
         res.writeHead(200, { 'Content-Type': source[0] })
         res.end(source[1])
     })
     await new Promise(r => http.listen(0, '127.0.0.1', r))
     const browser = spawn(process.env.NT_CHROMIUM, [
         '--headless', '--remote-debugging-pipe', '--no-first-run', '--disable-background-networking',
+        '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
+        ...(process.env.NT_GUEST_WAV ? ['--use-file-for-fake-audio-capture=' + process.env.NT_GUEST_WAV] : []),
         '--disable-extensions', '--user-data-dir=' + join(output, 'browser'), 'about:blank'
     ], { windowsHide: true, stdio: ['ignore','ignore','ignore','pipe','pipe'] })
     const exited = new Promise(r => { browser.once('exit', r); browser.once('error', r) })
@@ -90,8 +112,8 @@ export async function runBrowser(root, output, execute) {
         await send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{x, y}] })
         await send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] })
     }
-    async function expect(expression) {
-        for (let i = 0; i < 120; i++) {
+    async function expect(expression, attempts = 180) {
+        for (let i = 0; i < attempts; i++) {
             if (failed) throw failed
             if (await evaluate(expression)) return
             await delay(25)
@@ -206,6 +228,11 @@ export async function runBrowser(root, output, execute) {
         await deliver(await execute('translation 1 opus ' + Buffer.from('Hello').toString('base64')))
         await expect("document.querySelector('#messages .translated')?.textContent === 'Hello'")
         assert(await evaluate("document.querySelector('#messages .source').textContent.includes('OPUS-MT')"))
+        if (process.env.NT_GUEST_PREVIEW) {
+            assert(await evaluate("!location.hash && !location.search && !document.body.innerText.includes('NT3:')"))
+            const image = await send('Page.captureScreenshot', {format:'png'})
+            writeFileSync(process.env.NT_GUEST_PREVIEW, Buffer.from(image.data,'base64'))
+        }
         await deliver(await execute('text ' + Buffer.from('<b>明天见</b>').toString('base64')))
         await deliver(await execute('translation 2 standard ' + Buffer.from('See you tomorrow').toString('base64')))
         await expect("!!document.querySelector('#messages .badge img')")
@@ -214,13 +241,16 @@ export async function runBrowser(root, output, execute) {
         await deliver(await execute('translation 3 standard ' + Buffer.from('Meet at the gate at 7:45.').toString('base64')))
         await expect("document.querySelector('#messages .note')?.textContent.includes('B12')")
         assert(await evaluate("!document.querySelector('#messages .note').textContent.includes('07:45')"))
+        await checkVoice({tap, evaluate, expect, host, send, packRequests,
+            allow: value => {allowPack = value}})
         await tap('#end')
         await expect("document.querySelector('#confirmation').open")
         await tap('#leave')
         await expect("document.querySelector('#room').hidden && !document.querySelector('#messages').childElementCount")
         for (let i = 0; i < 100 && !host.includes('left'); i++) await delay(20)
         assert(selected && subscribed && writes > 5)
-        assert.deepEqual(host.slice(2), ['ack 1', 'ack 2', 'ack 3', 'left'])
+        assert.deepEqual(host.slice(2), ['ack 1', 'ack 2', 'ack 3',
+            ...(process.env.NT_GUEST_WAV ? ['text 2 ' + Buffer.from('A checked draft').toString('base64')] : []), 'left'])
         if (failed) throw failed
         assert(!leaked)
         console.log('PASS offline guest UI in Chromium, chooser, simulated GATT, OPUS/standard, exit, ' + writes + ' acknowledged writes')

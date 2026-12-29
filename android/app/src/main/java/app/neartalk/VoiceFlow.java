@@ -1,6 +1,6 @@
 package app.neartalk;
 
-/** Recording and playback policy independent of Android views and Bluetooth. */
+/** Dictation policy independent of Android views and Bluetooth. */
 final class VoiceFlow {
     static final int RATE=16000, SECONDS=15, MAX_SAMPLES=RATE*SECONDS;
     enum Engine { SYSTEM, LOCAL, NO_PACK, UNSUPPORTED }
@@ -20,11 +20,6 @@ final class VoiceFlow {
         if(local!=null && packReady && (preferPack || !systemReady || "yue".equals(local)))return Engine.LOCAL;
         if(systemReady)return Engine.SYSTEM;
         return local==null?Engine.UNSUPPORTED:Engine.NO_PACK;
-    }
-
-    /** Never echo an outgoing translation, or automatically announce a flagged translation. */
-    static boolean canAutoRead(boolean shared,boolean outgoing,boolean flagged){
-        return !flagged && (shared || !outgoing);
     }
 
     // Some platform services finish before the finger is lifted. A result never sends a message.

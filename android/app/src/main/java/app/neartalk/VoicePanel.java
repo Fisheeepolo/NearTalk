@@ -3,7 +3,6 @@ package app.neartalk;
 import android.Manifest;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
-import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -30,14 +29,13 @@ final class VoicePanel implements VoiceButton.Listener {
     private final Runnable trimTranslation;
     private final ActivityResultLauncher<String> permission;
     private final VoiceCapture capture;
-    private final VoiceReader reader;
     private final VoiceSettings settings;
     private final ModelPack pack;
     private final Handler timer=new Handler(Looper.getMainLooper());
     private final List<VoiceButton> keys=new ArrayList<>();
     private VoiceButton current;
     private boolean foreground,closing,sliding,decoding,handsFree,requesting;
-    private long since,screen,permissionScreen=-1,playback;
+    private long since,screen,permissionScreen=-1;
     private AlertDialog overlay;
     private TextView strip;
     private EditText field;
@@ -48,8 +46,7 @@ final class VoicePanel implements VoiceButton.Listener {
         this.app=app;this.zh=zh;this.trimTranslation=trimTranslation;
         pack=ModelPack.get(app,ModelFiles.Type.VOICE);
         capture=new VoiceCapture(app,pack);
-        reader=new VoiceReader(app,this::readingError);
-        settings=new VoiceSettings(app,zh,pack,capture,reader);
+        settings=new VoiceSettings(app,zh,pack,capture);
         permission=app.registerForActivityResult(new ActivityResultContracts.RequestPermission(),ok->{
             requesting=false;
             if(closing || screen!=permissionScreen)return;
@@ -67,24 +64,15 @@ final class VoicePanel implements VoiceButton.Listener {
         toast=Toast.makeText(app,text,Toast.LENGTH_LONG);
         toast.show();
     }
-    private void readingError(String error){
-        if(!foreground)return;
-        toast(switch(error){
-            case "language"->t("缺少该语言的离线声音，请在「语音与朗读」中打开系统朗读设置。","Offline voice missing. Open Voice & playback → System voice settings.");
-            case "unavailable"->t("系统没有可用的朗读服务，仍可查看文字。","No speech engine available. You can still read the text.");
-            case "busy"->t("正在朗读多条消息，请稍后点播。","Playback busy. Tap a translation later.");
-            default->t("未能朗读，请检查系统声音。","Playback failed. Check system voices.");
-        });
-    }
-    View settingsCard(Supplier<String> language){return settings.card(language);}
-    View options(Supplier<String[]> languages){
+    View settingsCard(){return settings.card();}
+    View options(){
         LinearLayout row=new LinearLayout(app);row.setGravity(Gravity.CENTER);
         row.addView(new Artwork(app,Artwork.WAVE,GREEN),dp(19),dp(19));
         TextView caption=new TextView(app);caption.setText(t("语音","Voice"));caption.setTextSize(13);
         caption.setPadding(dp(4),0,0,0);caption.setTextColor(GREEN);caption.setTypeface(Typeface.DEFAULT_BOLD);
         row.addView(caption,WRAP_CONTENT,WRAP_CONTENT);
         row.setContentDescription(settings.name());
-        row.setOnClickListener(v->{cancel();settings.show(languages.get());});
+        row.setOnClickListener(v->{cancel();settings.show();});
         return row;
     }
     View key(boolean shared,boolean primary,Supplier<String> tag,BooleanSupplier allowed,Predicate<String> confirm){
@@ -149,7 +137,6 @@ final class VoicePanel implements VoiceButton.Listener {
             return;
         }
         if(toast!=null)toast.cancel();
-        reader.silence();
         if(limitedMemory())trimTranslation.run();
         current=key;sliding=false;decoding=false;since=0;handsFree=tap;
         if(field!=null){
@@ -206,10 +193,10 @@ final class VoicePanel implements VoiceButton.Listener {
         if("pack".equals(error) || "language".equals(error)){
             if(pack.busy()){toast(t("正在准备语音包，完成后再试。","Preparing speech pack. Try again when ready."));return;}
             showDialog(new AlertDialog.Builder(app).setTitle(t("这门语言暂时无法离线听写","Offline dictation unavailable"))
-                    .setMessage("pack".equals(error)?t("可以在「语音与朗读」中准备语音包，或继续打字。","Prepare the speech pack or keep typing."):
+                    .setMessage("pack".equals(error)?t("可以在「语音输入」中准备语音包，或继续打字。","Prepare the speech pack in Voice input or keep typing."):
                             t("此机缺少相应的系统离线识别能力。可在系统中安装该语言的离线听写，或继续打字。",
                                     "This device has no offline recognizer for this language. Install it in system settings or keep typing."))
-                    .setPositiveButton(settings.name(),(d,w)->settings.show(languages()))
+                    .setPositiveButton(settings.name(),(d,w)->settings.show())
                     .setNegativeButton(t("继续打字","Keep typing"),null).create());
             return;
         }
@@ -225,11 +212,6 @@ final class VoicePanel implements VoiceButton.Listener {
             case "mic"->t("麦克风不可用，请检查是否被占用或已关闭。","Microphone unavailable. Check access or other apps.");
             default->t("离线听写失败，请检查语音包或打字。","Offline dictation failed. Check your pack or type.");
         });
-    }
-    private String[] languages(){
-        String[] tags=new String[keys.size()];
-        for(int i=0;i<tags.length;i++)tags[i]=keys.get(i).tag();
-        return tags;
     }
     private void showDialog(AlertDialog dialog){
         if(overlay!=null)overlay.dismiss();
@@ -268,28 +250,14 @@ final class VoicePanel implements VoiceButton.Listener {
             dialog.dismiss();
         });
     }
-    long playbackId(){return playback;}
-    private boolean mayRead(){
-        return foreground && !active() && !settings.visible() && overlay==null && app.hasWindowFocus();
-    }
-    void read(String language,String text){
-        if(mayRead())reader.speak(settings.playbackTag(language),text,false);
-    }
-    void translation(long owner,String language,String text,boolean shared,boolean outgoing,boolean flagged){
-        if(owner==playback && settings.auto() && mayRead() && VoiceFlow.canAutoRead(shared,outgoing,flagged))
-            reader.speak(settings.playbackTag(language),text,true);
-    }
-    void stopAudio(){
-        playback++;cancel();reader.stop();
-    }
     void resume(){
         foreground=true;capture.recheck();
     }
     void pause(){
-        foreground=false;stopAudio();capture.trim();
+        foreground=false;cancel();capture.trim();
     }
     void detach(){
-        screen++;onAvailability=null;stopAudio();capture.trim();
+        screen++;onAvailability=null;cancel();capture.trim();
         if(overlay!=null){overlay.dismiss();overlay=null;}
         field=null;strip=null;keys.clear();settings.detach();
     }
@@ -297,6 +265,6 @@ final class VoicePanel implements VoiceButton.Listener {
     void close(){
         closing=true;detach();
         if(toast!=null)toast.cancel();
-        capture.close();reader.close();settings.close();
+        capture.close();settings.close();
     }
 }
