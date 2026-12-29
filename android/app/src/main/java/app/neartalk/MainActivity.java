@@ -43,6 +43,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private LinearLayout thread;
     private ScrollView chatScroll;
     private EditText input;
+    private VoicePanel voice;
     private View send,probe;
     private AlertDialog dialog;
     private long page;
@@ -88,6 +89,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
             @Override public void handleOnBackPressed(){ back(); }
         });
+        voice=new VoicePanel(this,zh,()->{if(opusEngine!=null)opusEngine.trim();});
         loadSettings();
     }
     private String t(String cn,String en){return zh?cn:en;}
@@ -155,6 +157,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         camera=null;
     }
     private void clear(){
+        voice.detach();
         page++; stopCamera();shared=null;
         if(dialog!=null){dialog.dismiss();dialog=null;}
         if(input!=null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
@@ -259,8 +262,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         line(l,t("用相机或常用扫码工具打开网址。首次打开网页和下载安装包需要网络。",
                 "Use the camera or a QR scanner. Opening the site or downloading the app needs internet."),14,SUB,false,12);
         add(l,action(t("免安装网页聊天","Chat in a browser"),Artwork.QR,true,()->start(true,true)),MATCH_PARENT,WRAP_CONTENT,27);
-        line(l,t("访客在支持网页蓝牙的安卓浏览器中选语言并确认连接。聊天走蓝牙，翻译由本机负责。",
-                "Guests choose their language and connect in an Android browser with Web Bluetooth. This phone handles translation."),13,SUB,false,9);
+        line(l,t("访客用支持网页蓝牙的安卓浏览器连接并打字。本机可语音输入，负责双向翻译。",
+                "Guests type in an Android browser with Web Bluetooth. This phone can dictate and translates both ways."),13,SUB,false,9);
         add(l,action(t("出示下载码","Show download code"),Artwork.QR,false,this::downloadCode),MATCH_PARENT,WRAP_CONTENT,25);
         line(l,t("分享安卓安装页。下载码不包含聊天密钥，可重复使用。",
                 "A reusable Android download page. No chat key is included."),13,SUB,false,9);
@@ -284,7 +287,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         catch(Exception e){line(l,t("二维码生成失败，可分享下方网址。","Use the link below."),15,WARN,true,10);}
         TextView address=line(l,GuestLink.DOWNLOAD,13,TEAL,false,14);
         address.setTextIsSelectable(true);
-        line(l,t("一台已备好翻译包时，另一台只需安装普通版。","If one phone has the models, the other only needs the standard APK."),13,SUB,false,10);
+        line(l,t("两台安卓手机都能装同一个语音完整版。翻译包只需一台备齐，听写在各自手机上完成。","Use the same Voice APK on both phones. One can translate for both. Each phone handles its own dictation."),13,SUB,false,10);
         flex(l,new Space(this));
         add(l,action(t("分享下载链接","Share download link"),-1,true,()->{
             Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain");
@@ -300,7 +303,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private final Map<String,TextView> packLabels=new LinkedHashMap<>();
     private String editingLanguage;
     private OfflinePacks packs;
-    private OpusPack opus;
+    private ModelPack opus;
     private OpusEngine opusEngine;
     private ProgressBar opusProgress;
     private TextView opusStatus,opusAction;
@@ -319,7 +322,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 countries.put(fields[0],Arrays.copyOfRange(fields,1,fields.length));
             }
         } catch(java.io.IOException ignored){}
-        opus=OpusPack.get(this);
+        opus=ModelPack.get(this,ModelFiles.Type.OPUS);
         opusEngine=new OpusEngine(this,opus);
         opus.watch(opusListener);
         packs=new OfflinePacks(this);
@@ -387,10 +390,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
     private void manageOpus(){
         if(opus.busy()){
-            if(opus.state()==OpusPack.State.PREPARING)opus.stop();
+            if(opus.state()==ModelPack.State.PREPARING)opus.stop();
             return;
         }
-        boolean installed=opus.ready() || opus.state()==OpusPack.State.DISABLED;
+        boolean installed=opus.ready() || opus.state()==ModelPack.State.DISABLED;
         boolean metered=!opus.bundled() && !packs.onWifi();
         String description=t("支持简体中文与英语。四候选解码会多占一些内存和时间。只需一台启用，对话仍通过蓝牙传输。译文可能出错，请核对金额和原文。",
                 "English and Simplified Chinese. Four-candidate decoding needs more memory and time. Only one phone needs the pack. Messages still use Bluetooth. Check amounts and originals.");
@@ -422,7 +425,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             case DISABLED->t("启用","Turn on");
             default->opus.bundled()?t("恢复","Restore"):t("下载","Download");
         });
-        opusProgress.setVisibility(opus.state()==OpusPack.State.PREPARING?View.VISIBLE:View.GONE);
+        opusProgress.setVisibility(opus.state()==ModelPack.State.PREPARING?View.VISIBLE:View.GONE);
         opusProgress.setProgress(opus.progress());
     }
     private void packStatus(){
@@ -450,7 +453,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             if(opus.ready() && (language.equals("en") || language.equals("zh-Hans"))){
                 String active=t("中英 OPUS-MT 已启用","OPUS-MT · EN–ZH ready");
                 copy=trips.stream().allMatch(tag->Conversation.opusPair(language,tag))?active:active+"\n"+copy;
-            }else if(opus.busy() || opus.state()==OpusPack.State.FAILED) copy="OPUS-MT · "+opusInfo();
+            }else if(opus.busy() || opus.state()==ModelPack.State.FAILED) copy="OPUS-MT · "+opusInfo();
             packSummary.setText(copy);
             packSummary.setTextColor(failed?WARN:TEAL);
         }
@@ -511,8 +514,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         add(panel,label(t("我的惯用语言","My language"),18,INK,true),MATCH_PARENT,WRAP_CONTENT,15);
         add(panel,languageRow(editingLanguage,true),MATCH_PARENT,WRAP_CONTENT,9);
         opusCard(panel);
+        add(panel,voice.settingsCard(()->editingLanguage),MATCH_PARENT,WRAP_CONTENT,5);
         add(panel,label(t("出行时可能用到","Travel languages"),18,INK,true),MATCH_PARENT,WRAP_CONTENT,20);
-        add(panel,label(t("可多选。只需一台手机备齐双方语言，另一台可跳过下载。","Only one phone needs both languages. The other can skip downloading."),13,SUB,false),MATCH_PARENT,WRAP_CONTENT,7);
+        add(panel,label(t("可多选。翻译包只需一台备齐。语音输入由每台手机各自处理。","One phone can translate for both. Each phone handles its own dictation."),13,SUB,false),MATCH_PARENT,WRAP_CONTENT,7);
         for(String tag:editingTrips)add(panel,languageRow(tag,false),MATCH_PARENT,WRAP_CONTENT,9);
         add(panel,action(t("按目的地推荐","Choose a destination"),Artwork.LANGUAGE,false,()->pick(true)),MATCH_PARENT,WRAP_CONTENT,12);
         TextView extra=line(panel,t("＋  直接选择语言","＋  Choose languages"),15,TEAL,true,4);
@@ -805,6 +809,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         LinearLayout h=stack(true);
         View dot=new View(this);dot.setBackground(shape(0xff238451,12,0));add(h,dot,dp(9),dp(9),0);space(h,9);
         flex(h,label(t("已连接","Connected"),21,INK,true));
+        add(h,voice.options(()->new String[]{language}),dp(75),dp(44),0);space(h,4);
         TextView leave=label(t("结束","End"),15,TEAL,true);leave.setGravity(Gravity.CENTER);
         clickable(leave,WHITE,16,LINE,this::back);
         add(h,leave,dp(72),dp(44),0);add(l,h,MATCH_PARENT,WRAP_CONTENT,3);
@@ -827,21 +832,32 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         flex(l,chatScroll);
         foot(thread,t("端到端加密 · 退出后清空","Encrypted · Cleared on exit"),12);
         chatScroll.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,old)->{if(d!=old) bottom();});
-        LinearLayout quick=stack(true);quick.setPadding(dp(14),dp(9),dp(14),dp(9));
-        add(quick,art(Artwork.CHECK,TEAL),dp(17),dp(17),0);space(quick,6);
-        add(quick,label(t("发送测试消息","Send test message"),14,TEAL,true),WRAP_CONTENT,WRAP_CONTENT,0);
-        clickable(quick,WHITE,22,LINE,()->sendMessage(Wire.example(language),false));
-        probe=quick;add(l,probe,WRAP_CONTENT,dp(46),6);
+        LinearLayout actions=stack(true);
+        flex(actions,voice.key(false,true,()->language,()->{
+            if(link!=null && link.canSend())return true;
+            Toast.makeText(this,t("请等待上一条消息送达。","Please wait for delivery."),Toast.LENGTH_SHORT).show();
+            return false;
+        },text->sendMessage(text,false)));
+        space(actions,8);
+        LinearLayout quick=stack(true);quick.setPadding(dp(7),dp(7),dp(7),dp(7));
+        quick.setGravity(Gravity.CENTER);quick.setMinimumHeight(dp(50));
+        add(quick,art(Artwork.CHECK,TEAL),dp(17),dp(17),0);space(quick,5);
+        TextView test=label(t("发送测试消息","Send test message"),13,TEAL,true);
+        test.setGravity(Gravity.CENTER);add(quick,test,WRAP_CONTENT,WRAP_CONTENT,0);
+        clickable(quick,WHITE,17,LINE,()->sendMessage(Wire.example(language),false));
+        probe=quick;flex(actions,probe);add(l,actions,MATCH_PARENT,WRAP_CONTENT,6);
         LinearLayout compose=stack(true);
         input=messageInput(t("输入消息","Message"));
         input.setOnEditorActionListener((v,action,e)->{if(action==EditorInfo.IME_ACTION_SEND){submit();return true;}return false;});
-        flex(compose,input);space(compose,10);
+        voice.bind(input,this::updateControls);
+        flex(compose,voice.wrap(input));space(compose,10);
         FrameLayout sendButton=new FrameLayout(this);
         sendButton.setContentDescription(t("发送","Send"));
         sendButton.addView(art(Artwork.SEND,WHITE),new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.CENTER));
         clickable(sendButton,TEAL,25,0,this::submit);
         send=sendButton;add(compose,send,dp(50),dp(50),0);
-        add(l,compose,MATCH_PARENT,WRAP_CONTENT,11);
+        add(l,compose,MATCH_PARENT,WRAP_CONTENT,9);
+        updateControls();
     }
     private EditText messageInput(String hint){
         EditText input=new EditText(this);
@@ -990,10 +1006,12 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         void create(LinearLayout l){
             LinearLayout title=stack(true);
             add(title,iconButton(Artwork.BACK,t("返回","Back"),MainActivity.this::back),dp(46),dp(46),0);
-            TextView name=label(t("同机互译","Share this phone"),18,INK,true);
+            TextView name=label(t("同机互译","One phone"),18,INK,true);
             name.setGravity(Gravity.CENTER);flex(title,name);
+            add(title,voice.options(()->tags.clone()),dp(75),dp(46),0);
             TextView clear=label(t("清空","Clear"),14,TEAL,true);clear.setGravity(Gravity.CENTER);
             clickable(clear,WHITE,16,LINE,()->{
+                voice.stopAudio();
                 if(count==0 && input.length()==0)return;
                 dialog=new AlertDialog.Builder(MainActivity.this)
                         .setTitle(t("清空本次对话？","Clear this conversation?"))
@@ -1006,7 +1024,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 int side=i;
                 TextView choice=choices[i]=label("",15,FOREST,true);
                 choice.setGravity(Gravity.CENTER);choice.setMinimumHeight(dp(46));choice.setPadding(dp(5),dp(6),dp(5),dp(6));
-                clickable(choice,WHITE,15,LINE,()->pick(false,side));
+                clickable(choice,WHITE,15,LINE,()->{voice.stopAudio();pick(false,side);});
                 flex(languages,choice);
                 if(i==0){space(languages,9);add(languages,label("⇄",19,TEAL,true),WRAP_CONTENT,WRAP_CONTENT,0);space(languages,9);}
             }
@@ -1016,7 +1034,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             status.setGravity(Gravity.CENTER);status.setMinimumHeight(dp(44));flex(tools,status);
             TextView phrases=label(t("旅行短句","Phrases"),14,TEAL,true);
             phrases.setPadding(dp(12),dp(6),dp(12),dp(6));phrases.setGravity(Gravity.CENTER);
-            clickable(phrases,LIGHT,15,0,()->showPhrases(tags[0],tags[1]));
+            clickable(phrases,LIGHT,15,0,()->{voice.stopAudio();showPhrases(tags[0],tags[1]);});
             add(tools,phrases,WRAP_CONTENT,dp(44),0);
             add(l,tools,MATCH_PARENT,WRAP_CONTENT,6);
             status.setPadding(dp(4),dp(7),dp(4),dp(7));
@@ -1026,8 +1044,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             chatScroll.addView(thread,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));flex(l,chatScroll);
             chatScroll.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,old)->{if(d!=old) bottom();});
             examples=stack(false);examples.setPadding(0,dp(13),0,dp(10));
-            line(examples,t("轮流输入，各点自己的语言","Take turns typing"),19,INK,true,0);
-            line(examples,t("Type, then tap your language.","Tap your own language to translate."),14,SUB,false,6);
+            line(examples,t("按住自己的语言说话","Hold your language to speak"),19,INK,true,0);
+            line(examples,t("松开校对，或在下方打字","Release to review, or type below."),14,SUB,false,6);
             line(examples,t("点一句试试","Try an example"),13,TEAL,true,23);
             for(int i=0;i<2;i++){
                 int side=i;
@@ -1039,8 +1057,18 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             add(thread,examples,MATCH_PARENT,WRAP_CONTENT,2);
             input=messageInput(t("输入原文 · Type here","Type here"));
             input.setImeOptions(EditorInfo.IME_ACTION_NONE|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-            add(l,input,MATCH_PARENT,WRAP_CONTENT,6);
-            LinearLayout actions=stack(true);
+            voice.bind(input,null);
+            add(l,voice.wrap(input),MATCH_PARENT,WRAP_CONTENT,6);
+            LinearLayout microphones=stack(true),actions=stack(true);
+            for(int i=0;i<2;i++){
+                int side=i;
+                flex(microphones,voice.key(true,i==0,()->tags[side],()->{
+                    if(!available()){offerPacks();return false;}
+                    return shared==this;
+                },text->submitLocal(side,text,false)));
+                if(i==0)space(microphones,10);
+            }
+            add(l,microphones,MATCH_PARENT,WRAP_CONTENT,10);
             for(int i=0;i<2;i++){
                 int side=i;
                 TextView button=buttons[i]=label("",15,i==0?WHITE:FOREST,true);
@@ -1049,9 +1077,20 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 flex(actions,button);if(i==0)space(actions,10);
             }
             add(l,actions,MATCH_PARENT,WRAP_CONTENT,10);
+            actions.setVisibility(View.GONE);
+            input.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+                public void onTextChanged(CharSequence value,int start,int before,int count){
+                    boolean blank=Wire.blank(value.toString());
+                    actions.setVisibility(blank?View.GONE:View.VISIBLE);
+                    microphones.setVisibility(blank?View.VISIBLE:View.GONE);
+                }
+                public void afterTextChanged(android.text.Editable value){}
+            });
             refresh();
         }
         private void reset(){
+            voice.stopAudio();
             timeouts.removeCallbacksAndMessages(null);
             opusEngine.release();packs.releaseTranslator();
             thread.removeViews(1,thread.getChildCount()-1);
@@ -1064,7 +1103,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         void choose(int side,String tag){
             if(Wire.model(tags[1-side]).equals(Wire.model(tag)))tags[1-side]=tags[side];
             tags[side]=tag;
-            refresh();
+            voice.refresh();refresh();
         }
         void refresh(){
             if(status==null)return;
@@ -1096,11 +1135,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                         languagePage();
                     }).setNegativeButton(t("取消","Cancel"),null).show();
         }
-        private void submitLocal(int side,String text,boolean typed){
-            if(shared!=this)return;
-            if(!available()){offerPacks();return;}
-            if(Wire.blank(text)){input.requestFocus();return;}
-            if(!fitsMessage(text))return;
+        private boolean submitLocal(int side,String text,boolean typed){
+            if(shared!=this || voice.active())return false;
+            if(!available()){offerPacks();return false;}
+            if(Wire.blank(text)){input.requestFocus();return false;}
+            if(!fitsMessage(text))return false;
             String from=tags[side],to=tags[1-side];
             if(typed)input.setText("");
             examples.setVisibility(View.GONE);
@@ -1109,6 +1148,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             if(thread.getChildCount()>Conversation.HISTORY+1)thread.removeViewAt(1);
             bottom();
             translateOnDevice(from,to,text,canUseOpus(from,to),()->shared==this && row.group.getParent()==thread,row::render);
+            return true;
         }
     }
     private boolean fitsMessage(String msg){
@@ -1143,18 +1183,19 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         });else packs.translate(from,to,text,task);
     }
     private void submit(){if(input!=null) sendMessage(input.getText().toString().trim(),true);}
-    private void sendMessage(String msg,boolean clearInput){
-        if(link==null || !link.canSend() || Wire.blank(msg))return;
-        if(!fitsMessage(msg))return;
+    private boolean sendMessage(String msg,boolean clearInput){
+        if(voice.active() || link==null || !link.canSend() || Wire.blank(msg))return false;
+        if(!fitsMessage(msg))return false;
         long at=SystemClock.elapsedRealtime();
         int id=link.post(msg);
-        if(id<0 || thread==null)return;
+        if(id<0 || thread==null)return false;
         if(clearInput) input.setText("");
         times.put(id,at);append(msg,id,true);
         updateControls();
+        return true;
     }
     private void updateControls(){
-        boolean enabled=link!=null && link.canSend();
+        boolean enabled=!voice.active() && link!=null && link.canSend();
         if(send!=null && probe!=null){send.setEnabled(enabled);probe.setEnabled(enabled);
             send.setAlpha(enabled?1f:.4f);probe.setAlpha(enabled?1f:.4f);}
     }
@@ -1168,7 +1209,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private final class ChatLine {
         final int id;
         final boolean mine,samePhone,englishChinese;
-        final String original;
+        final String original,spokenLanguage;
+        final long voiceSession=voice.playbackId();
         final LinearLayout group=stack(false),body=stack(false);
         final TextView primary,second,note;
         boolean finished;
@@ -1178,6 +1220,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         ChatLine(int id,String text,boolean mine,String from,String to){
             this.id=id;this.mine=mine;original=text;
             samePhone=from!=null;
+            spokenLanguage=samePhone?to:(mine?peerLanguage:language);
             englishChinese=samePhone?Conversation.opusPair(from,to):Conversation.opusPair(language,peerLanguage);
             group.setGravity(mine?Gravity.END:Gravity.START);
             body.setGravity(Gravity.START);
@@ -1224,7 +1267,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                     add(body,logo,dp(186),dp(24),7);
                 }
                 String missing=MessageChecks.missingDetails(original,result);
-                if(!missing.isEmpty()){
+                boolean flagged=!missing.isEmpty();
+                if(flagged){
                     TextView hint=label(t("请与原文核对  ","Check against the original  ")+missing,13,mine?0xffffebbd:WARN,true);
                     hint.setMaxWidth(primary.getMaxWidth());
                     add(body,hint,WRAP_CONTENT,WRAP_CONTENT,6);
@@ -1238,13 +1282,31 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                         case NONE->null;
                     };
                     if(hint!=null){
+                        flagged=true;
                         TextView warning=label(hint,12,mine?0xffffebbd:WARN,false);
                         warning.setMaxWidth(primary.getMaxWidth());
                         add(body,warning,WRAP_CONTENT,WRAP_CONTENT,6);
                     }
                 }
+                if(thread!=null && group.getParent()==thread){
+                    attachAudio(result,flagged,true);
+                }
             }
             if(chatScroll!=null && !chatScroll.canScrollVertically(1)) bottom();
+        }
+        private void attachAudio(String value,boolean flagged,boolean translated){
+            int tint=mine?WHITE:TEAL;
+            LinearLayout play=stack(true);
+            play.setGravity(Gravity.CENTER);play.setMinimumHeight(dp(42));
+            play.setPadding(dp(7),0,dp(9),0);
+            add(play,art(Artwork.SOUND,tint),dp(19),dp(19),0);
+            space(play,6);
+            String caption=translated?t("朗读译文","Play translation"):t("朗读原文","Play original");
+            add(play,label(caption,13,tint,true),WRAP_CONTENT,WRAP_CONTENT,0);
+            play.setContentDescription(caption+" · "+Wire.display(spokenLanguage));
+            clickable(play,mine?0x18000000:LIGHT,14,0,()->voice.read(spokenLanguage,value));
+            add(body,play,WRAP_CONTENT,WRAP_CONTENT,7);
+            if(translated)voice.translation(voiceSession,spokenLanguage,value,samePhone,mine,flagged);
         }
     }
     private void append(String message,int id,boolean mine){
@@ -1258,7 +1320,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             thread.removeViewAt(1);
         }
         bottom();
-        if(link.node()==Conversation.Node.LOCAL) translate(row,false);
+        if(matchingLanguages)row.attachAudio(message,false,false);
+        else if(link.node()==Conversation.Node.LOCAL) translate(row,false);
         else if(!mine && link.node()==Conversation.Node.PEER) {
             long current=page;
             timeouts.postDelayed(()->{
@@ -1303,10 +1366,15 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
     @Override public void receipt(int id){
         TextView state=receipts.remove(id);Long time=times.remove(id);
-        if(state!=null && time!=null) state.setText(t("已送达  ·  往返 ","Delivered  ·  RTT ")+(SystemClock.elapsedRealtime()-time)+" ms");
+        if(state!=null && time!=null){
+            String summary=t("已送达  ·  往返 ","Delivered  ·  RTT ")+(SystemClock.elapsedRealtime()-time)+" ms";
+            state.setText(summary);
+        }
         updateControls();bottom();
     }
     private void back(){
+        if(voice.active()){voice.cancel();return;}
+        voice.stopAudio();
         if(chatting && link!=null){
             dialog=new AlertDialog.Builder(this).setTitle(t("结束这次聊天？","End this chat?"))
                 .setMessage(t("断开连接并清空本机聊天内容。","Disconnect and clear messages on this phone."))
@@ -1370,17 +1438,32 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
         add(l,action(t("返回首页","Back to home"),-1,false,this::home),MATCH_PARENT,WRAP_CONTENT,12);
     }
+    @Override protected void onResume(){
+        super.onResume();voice.resume();
+    }
+    @Override protected void onPause(){
+        voice.pause();
+        super.onPause();
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused && voice!=null && voice.active())voice.cancel();
+    }
     @Override protected void onStop(){
         super.onStop();
         if(!isChangingConfigurations() && link!=null && !chatting && !asking) home();
     }
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
-        if(opusEngine!=null && level>=TRIM_MEMORY_RUNNING_LOW)opusEngine.trim();
+        if(level>=TRIM_MEMORY_RUNNING_LOW){
+            if(opusEngine!=null)opusEngine.trim();
+            if(voice!=null)voice.trim();
+        }
     }
     @Override protected void onDestroy(){
         main.removeCallbacksAndMessages(null);
         timeouts.removeCallbacksAndMessages(null);
+        if(voice!=null)voice.close();
         if(opus!=null)opus.unwatch(opusListener);
         if(opusEngine!=null)opusEngine.close();
         if(packs!=null)packs.close();

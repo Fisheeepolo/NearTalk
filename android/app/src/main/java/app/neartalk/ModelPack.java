@@ -14,35 +14,40 @@ import java.util.concurrent.Executors;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Application-scoped pack preparation. This class never accepts chat text. */
-final class OpusPack {
+final class ModelPack {
     enum State { ABSENT, CHECKING, PREPARING, READY, DISABLED, CANCELLED, FAILED, SPACE, OFFLINE, REMOVING }
-    private static OpusPack instance;
-    static synchronized OpusPack get(Context context) {
-        if(instance==null)instance=new OpusPack(context.getApplicationContext());
-        return instance;
+    private static final EnumMap<ModelFiles.Type,ModelPack> PACKS=new EnumMap<>(ModelFiles.Type.class);
+    static synchronized ModelPack get(Context context,ModelFiles.Type type) {
+        ModelPack pack=PACKS.get(type);
+        if(pack==null){
+            pack=new ModelPack(context.getApplicationContext(),type);
+            PACKS.put(type,pack);
+        }
+        return pack;
     }
+    private final ModelFiles.Type type;
     private final Context app;
     private final SharedPreferences prefs;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Set<Runnable> observers=new HashSet<>();
-    private final OpusModelFiles models;
+    private final ModelFiles models;
     private final boolean bundled;
     private volatile boolean cancel;
     private volatile boolean allowMetered;
     private State state=State.ABSENT;
     private int percent;
     private int lastPercent;
-    private OpusPack(Context app) {
-        this.app=app;
-        prefs=app.getSharedPreferences("opus-mt-v1",Context.MODE_PRIVATE);
-        OpusModelFiles parsed=null;
+    private ModelPack(Context app,ModelFiles.Type type) {
+        this.app=app;this.type=type;
+        prefs=app.getSharedPreferences(type.prefs,Context.MODE_PRIVATE);
+        ModelFiles parsed=null;
         boolean embedded=false;
         try {
-            File dir=new File(app.getNoBackupFilesDir(),"opus-mt-en-zh-v1");
-            parsed=new OpusModelFiles(dir,app.getAssets().open("opus/manifest.txt"));
-            String[] contents=app.getAssets().list("opus");
-            embedded=contents!=null && Arrays.asList(contents).contains("en-encoder.onnx");
+            File dir=new File(app.getNoBackupFilesDir(),type.directory);
+            parsed=new ModelFiles(dir,app.getAssets().open(type.assets+"/manifest.txt"),type);
+            String[] contents=app.getAssets().list(type.assets);
+            embedded=contents!=null && Arrays.asList(contents).contains(type.marker);
         } catch(IOException ignored) {}
         models=parsed;
         bundled=embedded;
@@ -52,7 +57,7 @@ final class OpusPack {
             worker.execute(()->{
                 boolean ok=true;
                 try {
-                    for(OpusModelFiles.Entry e:models.entries)if(!models.valid(e)){ok=false;break;}
+                    for(ModelFiles.Entry e:models.entries)if(!models.valid(e)){ok=false;break;}
                 } catch(IOException ex){ok=false;}
                 State verified=ok?(prefs.getBoolean("enabled",true)?State.READY:State.DISABLED):State.FAILED;
                 main.post(()->update(verified));
@@ -122,7 +127,7 @@ final class OpusPack {
         lastPercent=now;
         main.post(()->{if(state==State.PREPARING){percent=now;update(state);}});
     }
-    private void download(OpusModelFiles.Entry e,long offset) throws IOException {
+    private void download(ModelFiles.Entry e,long offset) throws IOException {
         URL from=new URL(e.source());
         for(int hop=0;hop<6;hop++) {
             if(!"https".equalsIgnoreCase(from.getProtocol()))throw new IOException("HTTPS required");
@@ -157,12 +162,12 @@ final class OpusPack {
         try {
             if(app.getNoBackupFilesDir().getUsableSpace()<models.missing()+32L*1024*1024)return State.SPACE;
             long received=0;
-            for(OpusModelFiles.Entry entry:models.entries) {
+            for(ModelFiles.Entry entry:models.entries) {
                 if(cancel)return State.CANCELLED;
                 long offset=received;
                 if(!models.valid(entry)){
                     if(bundled || entry.source().equals("-")) {
-                        try(InputStream in=app.getAssets().open("opus/"+entry.name())){
+                        try(InputStream in=app.getAssets().open(type.assets+"/"+entry.name())){
                             models.install(entry,in,n->progressed(offset+n),()->cancel);
                         }
                     } else {

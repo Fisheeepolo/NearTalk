@@ -17,3 +17,5 @@ gradlew text eol=lf
 *.svg text eol=lf
 web/.nojekyll text eol=lf
 android/app/src/main/assets/licenses/*.txt -text -diff
+android/app/src/main/assets/voice-licenses/*.txt text eol=lf
+android/app/src/main/assets/voice/*.txt text eol=lf

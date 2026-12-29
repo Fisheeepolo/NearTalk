@@ -1,4 +1,6 @@
-# NearTalk 0.3.0 · Android 中英离线包
+# NearTalk 0.4.0 · Android 中英离线包
+
+下文说明中英翻译资源。要复现发布的 Voice 版，还需同时准备[独立的语音资源](VOICE.md#构建)。
 
 常规版和完整版使用同一套代码。**如果手机首次启动时就需要断网使用简体中文 ↔ 英语，请构建完整版。** 两个版本都带有两份词典、模型清单和 ONNX Runtime，区别在于四个 ONNX 权重文件从哪里取得。
 
@@ -9,7 +11,7 @@
 
 两种方式都会在应用私有目录保存约 218 MiB 的六个文件。安装 APK 后建议另留至少 251 MiB 空闲空间。等一台手机显示「已启用」后再扫码连接，即可由它负责两个方向的翻译。仅用这组语言时，可选「保存语言，暂不下载」跳过标准包。
 
-**完整版只附带这组 OPUS-MT 权重。** 繁体中文及其他语言组合仍走 ML Kit。标准翻译内置英语，其他所需语言包须提前在同一台手机上备齐。中英 OPUS-MT 单条翻译失败时，已准备的标准包也可用于回退。两种引擎都在设备上翻译，蓝牙传输不需要联网。
+**OPUS-MT 只负责简体中文与英语之间的翻译。** 繁体中文及其他语言组合仍走 ML Kit。标准翻译内置英语，其他所需语言包须提前在同一台手机上备齐。中英 OPUS-MT 单条翻译失败时，已准备的标准包也可用于回退。两种引擎都在设备上翻译，蓝牙传输不需要联网。
 
 ## 从源码构建
 
@@ -27,14 +29,14 @@
 ./android/gradlew -p android :app:assembleDebug
 ```
 
-### 完整版
+### 内置 OPUS-MT 的版本
 
 选一个仓库外的专用目录。macOS 和 Linux 上请选支持硬链接的文件系统，以便在校验完成后安全地创建目标文件。脚本先核验仓库内的词典，再从 Hugging Face 公开 HTTPS 地址下载缺少的权重。下载总量为 226,225,092 字节。**只有脚本成功退出后才能继续构建。**
 
 Windows PowerShell
 
 ```powershell
-$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.3.0'
+$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.0'
 python checks/prepare_opus.py --out "$assets"
 if ($LASTEXITCODE -ne 0) { throw 'OPUS 资源准备失败' }
 .\android\gradlew.bat -p android "-PntOpusAssets=$assets" :app:assembleDebug
@@ -43,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'OPUS 资源准备失败' }
 macOS / Linux
 
 ```sh
-assets="$HOME/NearTalkBuild/opus-assets-0.3.0"
+assets="$HOME/NearTalkBuild/opus-assets-0.4.0"
 python3 checks/prepare_opus.py --out "$assets" &&
   ./android/gradlew -p android "-PntOpusAssets=$assets" :app:assembleDebug
 ```
@@ -66,7 +68,7 @@ python3 checks/prepare_opus.py --out "$assets" &&
 已有本地权重时，可用下面的命令替换下载步骤。`--cache` 指向只读缓存根目录，须与输出目录分开。缺失或校验失败时脚本会报错退出，不会联网补齐。
 
 ```powershell
-$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.3.0'
+$assets = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\opus-assets-0.4.0'
 $cache = Join-Path $env:LOCALAPPDATA 'NearTalkBuild\offline-quality'
 python checks/prepare_opus.py --out "$assets" --cache "$cache"
 if ($LASTEXITCODE -ne 0) { throw '请检查离线缓存' }

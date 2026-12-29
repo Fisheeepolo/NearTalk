@@ -76,19 +76,19 @@ public final class ModelProbe extends Instrumentation {
     }
     // Only in the test APK. No network, live chats, or microphone.
     private void testOpus(Bundle result) throws Exception {
-        AtomicReference<OpusPack> ref=new AtomicReference<>();
-        runOnMainSync(()->ref.set(OpusPack.get(getTargetContext())));
-        OpusPack pack=ref.get();
+        AtomicReference<ModelPack> ref=new AtomicReference<>();
+        runOnMainSync(()->ref.set(ModelPack.get(getTargetContext(),ModelFiles.Type.OPUS)));
+        ModelPack pack=ref.get();
         long deadline=SystemClock.elapsedRealtime()+90000;
-        AtomicReference<OpusPack.State> current=new AtomicReference<>();
+        AtomicReference<ModelPack.State> current=new AtomicReference<>();
         do {
             runOnMainSync(()->current.set(pack.state()));
-            if(current.get()==OpusPack.State.READY)break;
-            if(current.get()!=OpusPack.State.CHECKING && current.get()!=OpusPack.State.PREPARING)break;
+            if(current.get()==ModelPack.State.READY)break;
+            if(current.get()!=ModelPack.State.CHECKING && current.get()!=ModelPack.State.PREPARING)break;
             SystemClock.sleep(100);
         }while(SystemClock.elapsedRealtime()<deadline);
         result.putString("pack",current.get().name());
-        if(current.get()!=OpusPack.State.READY)throw new IOException("Pack not ready");
+        if(current.get()!=ModelPack.State.READY)throw new IOException("Pack not ready");
         result.putBoolean("bundled",pack.bundled());
         int count=0;
         File dir=getTargetContext().getFilesDir();

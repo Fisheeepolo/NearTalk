@@ -14,12 +14,15 @@ android {
     if (providers.gradleProperty("ntOpusAssets").isPresent()) {
         sourceSets.main.assets.srcDirs += [file(providers.gradleProperty("ntOpusAssets").get())]
     }
+    if (providers.gradleProperty("ntVoiceAssets").isPresent()) {
+        sourceSets.main.assets.srcDirs += [file(providers.gradleProperty("ntVoiceAssets").get())]
+    }
     defaultConfig {
         applicationId "app.neartalk.offline"
         minSdk 26
         targetSdk 36
-        versionCode 4
-        versionName "0.3.0"
+        versionCode 5
+        versionName "0.4.0"
         testInstrumentationRunner "app.neartalk.ModelProbe"
     }
     compileOptions {

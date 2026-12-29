@@ -5,10 +5,12 @@ import android.graphics.*;
 import android.view.View;
 
 /** Density-independent artwork for the two roles, with no downloaded assets. */
+@android.annotation.SuppressLint("ViewConstructor") // Created in Java with explicit artwork and tint.
 final class Artwork extends View {
-    static final int HERO=0, QR=1, SCAN=2, BACK=3, LOCK=4, NEXT=5, LANGUAGE=6, CHECK=7, ALERT=8, GUIDE=9, SEND=10, CLOSE=11;
+    static final int HERO=0, QR=1, SCAN=2, BACK=3, LOCK=4, NEXT=5, LANGUAGE=6, CHECK=7, ALERT=8, GUIDE=9, SEND=10, CLOSE=11, MIC=12, SOUND=13, WAVE=14;
     private final int kind,ink;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path=new Path();
     Artwork(Context context,int kind,int ink){
         super(context);this.kind=kind;this.ink=ink;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -24,7 +26,7 @@ final class Artwork extends View {
     private void dot(Canvas c,float x,float y,float r,int color){fill(color);c.drawCircle(x,y,r,p);}
     private void star(Canvas c,float x,float y,float r,int color){
         fill(color);
-        Path a=new Path();
+        Path a=path;a.rewind();
         a.moveTo(x-r,y);a.quadTo(x,y,x,y-r);a.quadTo(x,y,x+r,y);a.quadTo(x,y,x,y+r);a.quadTo(x,y,x-r,y);
         c.drawPath(a,p);
     }
@@ -37,7 +39,7 @@ final class Artwork extends View {
     }
     private void corners(Canvas c,int color,float w){
         for(int j=0;j<4;j++) {
-            pen(color,w);Path q=new Path();q.moveTo(3,8);q.lineTo(3,5);q.quadTo(3,3,5,3);q.lineTo(8,3);c.drawPath(q,p);
+            pen(color,w);Path q=path;q.rewind();q.moveTo(3,8);q.lineTo(3,5);q.quadTo(3,3,5,3);q.lineTo(8,3);c.drawPath(q,p);
             c.rotate(90,12,12);
         }
     }
@@ -54,7 +56,7 @@ final class Artwork extends View {
         float s=Math.min(w,h)/24f;
         c.translate((w-24*s)/2,(h-24*s)/2);c.scale(s,s);
         pen(ink,2);
-        Path path=new Path();
+        path.rewind();
         switch(kind) {
             case QR: qr(c,ink); break;
             case SCAN: corners(c,ink,2);c.drawLine(3,12,21,12,p);break;
@@ -69,6 +71,16 @@ final class Artwork extends View {
             case CHECK: path.moveTo(4,12);path.lineTo(10,18);path.lineTo(20,6);c.drawPath(path,p);break;
             case ALERT: c.drawCircle(12,12,9,p);c.drawLine(12,7,12,13,p);dot(c,12,17,1,ink);break;
             case SEND: path.moveTo(5,11);path.lineTo(12,4);path.lineTo(19,11);c.drawPath(path,p);c.drawLine(12,5,12,20,p);break;
+            case MIC:
+                c.drawRoundRect(8.5f,2,15.5f,15,3.5f,3.5f,p);
+                c.drawArc(5,4,19,18,0,180,false,p);c.drawLine(12,18,12,22,p);c.drawLine(9,22,15,22,p);break;
+            case SOUND:
+                path.moveTo(3,9);path.lineTo(7,9);path.lineTo(12,5);path.lineTo(12,19);path.lineTo(7,15);
+                path.lineTo(3,15);path.close();c.drawPath(path,p);
+                c.drawArc(8,7,18,17,-47,94,false,p);
+                c.drawArc(3.5f,3,21.5f,21,-43,86,false,p);break;
+            case WAVE:
+                for(int i=0;i<5;i++){float dy=i==2?9:i%2==0?3:6;c.drawLine(4+4*i,12-dy,4+4*i,12+dy,p);}break;
             case CLOSE: c.drawLine(6,6,18,18,p);c.drawLine(6,18,18,6,p);break;
         }
         c.restore();
@@ -94,6 +106,6 @@ final class Artwork extends View {
         box(c,208,137,23,2,1,dark);c.restore();
         dot(c,160,89,18,dark);dot(c,160,87,17,lime);
         pen(dark,2.1f);
-        Path b=new Path();b.moveTo(154,81);b.lineTo(166,92);b.lineTo(160,97);b.lineTo(160,77);b.lineTo(166,82);b.lineTo(154,93);c.drawPath(b,p);
+        Path b=path;b.rewind();b.moveTo(154,81);b.lineTo(166,92);b.lineTo(160,97);b.lineTo(160,77);b.lineTo(166,82);b.lineTo(154,93);c.drawPath(b,p);
     }
 }

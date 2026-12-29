@@ -134,20 +134,20 @@ public class OpusTest {
     @Test public void verifiedFilesOnly() throws Exception {
         File folder=temp.newFolder();
         String manifest=manifest();
-        assertThrows(IOException.class,()->new OpusModelFiles(folder,stream(manifest.replace("en.dict","../x"))));
-        assertThrows(IOException.class,()->new OpusModelFiles(folder,stream(manifest.replace("https:","http:"))));
-        assertThrows(IOException.class,()->new OpusModelFiles(folder,stream(manifest+"extra\n")));
-        OpusModelFiles files=new OpusModelFiles(folder,stream(manifest));
+        assertThrows(IOException.class,()->new ModelFiles(folder,stream(manifest.replace("en.dict","../x")),ModelFiles.Type.OPUS));
+        assertThrows(IOException.class,()->new ModelFiles(folder,stream(manifest.replace("https:","http:")),ModelFiles.Type.OPUS));
+        assertThrows(IOException.class,()->new ModelFiles(folder,stream(manifest+"extra\n"),ModelFiles.Type.OPUS));
+        ModelFiles files=new ModelFiles(folder,stream(manifest),ModelFiles.Type.OPUS);
         assertEquals(18,files.missing());
         assertFalse(files.complete());
-        OpusModelFiles.Entry first=files.entries.get(0);
+        ModelFiles.Entry first=files.entries.get(0);
         for(String bad:List.of("ab","abcx","xyz")){
             assertThrows(IOException.class,()->files.install(first,stream(bad),n->{},()->false));
             assertFalse(files.hasFiles());
         }
         assertThrows(InterruptedIOException.class,()->files.install(first,stream("abc"),n->{},()->true));
         assertFalse(files.hasFiles());
-        for(OpusModelFiles.Entry e:files.entries){
+        for(ModelFiles.Entry e:files.entries){
             files.install(e,stream("abc"),n->assertTrue(n<=3),()->false);
             assertTrue(files.valid(e));
         }
@@ -160,8 +160,8 @@ public class OpusTest {
     }
     @Test public void tokenizationAndManifest() throws Exception {
         File dir=new File("src/main/assets/opus");
-        OpusModelFiles files=new OpusModelFiles(dir,new FileInputStream(new File(dir,"manifest.txt")));
-        for(OpusModelFiles.Entry e:files.entries)if(e.name().endsWith(".dict"))assertTrue(files.valid(e));
+        ModelFiles files=new ModelFiles(dir,new FileInputStream(new File(dir,"manifest.txt")),ModelFiles.Type.OPUS);
+        for(ModelFiles.Entry e:files.entries)if(e.name().endsWith(".dict"))assertTrue(files.valid(e));
         OpusTokens en=new OpusTokens(new File(dir,"en.dict"));
         assertArrayEquals(new long[]{2220,3937,6,0},en.encode("  Good   morning. "));
         assertThrows(IllegalArgumentException.class,()->en.encode(" "));

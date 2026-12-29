@@ -1,0 +1,21 @@
+NearTalk 0.4 · Local speech recognition
+
+SenseVoiceSmall by FunAudioLLM / FunASR, Alibaba Group
+Original model
+https://huggingface.co/FunAudioLLM/SenseVoiceSmall
+FunASR Model License v1.1 and SenseVoiceSmall clarification
+https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md
+See SenseVoiceSmall-MODEL_LICENSE.md in this folder.
+
+Unmodified ONNX INT8 conversion and vocabulary
+csukuangfj / sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17
+https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/2365baeacb507f821a0c8120fcee3d484dba7a07
+The conversion repository points to FunASR for model licensing.
+https://github.com/k2-fsa/sherpa-onnx
+See sherpa-LICENSE.txt for the sherpa-onnx project. The app runs these files using its existing ONNX Runtime library and a Java speech front end.
+
+Silero VAD 6.3 · Copyright (c) 2020-present Silero Team
+https://github.com/snakers4/silero-vad/tree/v6.3
+See silero-LICENSE.txt for the MIT license.
+
+The APK may include offline models. Otherwise these files can be downloaded from the original distributors on request. TTS voices and platform recognition services are supplied by the device.

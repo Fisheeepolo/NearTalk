@@ -7,27 +7,41 @@ import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongConsumer;
 
-/** Six fixed, versioned artifacts. A partial model must never count as a working pair. */
-final class OpusModelFiles {
+/** Signed manifests, fixed file names and atomic extraction for independent voice and translation packs. */
+final class ModelFiles {
     record Entry(String name,long bytes,String sha,String source) {}
-    private static final String[] NAMES={"en.dict","en-encoder.onnx","en-decoder.onnx",
-            "zh.dict","zh-encoder.onnx","zh-decoder.onnx"};
+    enum Type {
+        OPUS("opus","opus-mt-v1","opus-mt-en-zh-v1","en-encoder.onnx",
+                "en.dict","en-encoder.onnx","en-decoder.onnx","zh.dict","zh-encoder.onnx","zh-decoder.onnx"),
+        VOICE("voice","sense-voice-v1","sense-voice-v1","model.int8.onnx",
+                "model.int8.onnx","tokens.txt","silero_vad.onnx");
+        final String assets,prefs,directory,marker;
+        private final String[] names;
+        Type(String assets,String prefs,String directory,String marker,String... names){
+            this.assets=assets;this.prefs=prefs;this.directory=directory;this.marker=marker;this.names=names;
+        }
+        boolean allowed(String name,String url){
+            if(this==OPUS)return name.endsWith(".dict")?url.equals("-"):
+                    url.startsWith("https://huggingface.co/Xenova/opus-mt-");
+            if(name.equals("silero_vad.onnx"))return url.equals("https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/"+name);
+            return url.equals("https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/"+name);
+        }
+    }
     final List<Entry> entries;
     final long total;
     private final File dir;
 
-    OpusModelFiles(File dir,InputStream manifest) throws IOException {
+    ModelFiles(File dir,InputStream manifest,Type type) throws IOException {
         this.dir=dir;
         long count=0;
         List<Entry> items=new ArrayList<>();
         try(BufferedReader reader=new BufferedReader(new InputStreamReader(manifest,StandardCharsets.UTF_8))) {
-            for(String name:NAMES) {
+            for(String name:type.names) {
                 String row=reader.readLine();
                 String[] fields=row==null?new String[0]:row.split(" ");
                 if(fields.length!=4 || !fields[0].equals(name) || !fields[1].matches("[0-9]{1,9}") ||
                         !fields[2].matches("[a-f0-9]{64}") ||
-                        !(name.endsWith(".dict")?fields[3].equals("-"):
-                        fields[3].startsWith("https://huggingface.co/Xenova/opus-mt-"))) throw new IOException("Invalid manifest");
+                        !type.allowed(name,fields[3])) throw new IOException("Invalid manifest");
                 long size=Long.parseLong(fields[1]);
                 if(size<=0)throw new IOException("Empty model");
                 items.add(new Entry(name,size,fields[2],fields[3]));

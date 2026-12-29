@@ -1,4 +1,6 @@
-# NearTalk 0.3.0 · 安卓访客扫码与兼容性
+# NearTalk 0.4.0 · 安卓访客扫码与兼容性
+
+安卓出码方可按住说话，校对后发送文字。访客网页只收发文字，不申请麦克风权限。想让两人都能语音输入，可以共用同一部安卓手机的「同机互译」，或两台都安装 [Voice 版](https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.0/NearTalk-0.4.0-Voice.apk)。
 
 **没有 Google 服务，先试系统相机自带的扫码功能。** 免安装聊天还需要当地网络能打开网页、扫码工具保留完整邀请、浏览器支持蓝牙。已使用安卓模拟器中的 Chromium 实测，以下厂商组合仍待真机验证。暂不覆盖 iPhone。
 
@@ -26,7 +28,7 @@
 
 ## 微信小程序可行性（研究项，未接入）
 
-**可做主动连接的访客，0.3.0 暂缓。** 小程序用 JavaScript 或 [TypeScript](https://github.com/wechat-miniprogram/api-typings) 调用微信原生 BLE 接口，独立于网页蓝牙。安卓 Java 继续广播、提供 GATT 服务和本机翻译，无需新增聊天服务器。若微信内网页连接失败频繁，再评估小程序的审核和维护成本。
+**可做主动连接的访客，0.4.0 暂缓。** 小程序用 JavaScript 或 [TypeScript](https://github.com/wechat-miniprogram/api-typings) 调用微信原生 BLE 接口，独立于网页蓝牙。安卓 Java 继续广播、提供 GATT 服务和本机翻译，无需新增聊天服务器。若微信内网页连接失败频繁，再评估小程序的审核和维护成本。
 
 - 优先在小程序内用 [wx.scanCode](https://developers.weixin.qq.com/miniprogram/dev/api/device/scan/wx.scanCode.html) 当面扫访客码。微信直接[扫普通链接进小程序](https://developers.weixin.qq.com/miniprogram/introduction/qrcode.html)须核实域名 ICP 备案、归属校验和规则发布，现有 GitHub Pages 地址未确认符合条件。用假邀请验证启动参数 `q` 是否保留完整片段，勿把密钥移入查询参数。
 - 按[隐私指引](https://developers.weixin.qq.com/miniprogram/dev/framework/user-privacy/PrivacyAuthorize.html)取得用户同意、[蓝牙授权](https://developers.weixin.qq.com/miniprogram/dev/api/device/bluetooth/wx.openBluetoothAdapter.html)和系统权限。按[中心设备流程](https://developers.weixin.qq.com/miniprogram/dev/framework/device/ble.html)用本次服务 UUID 搜索，找到即停扫，连接、发现特征、订阅通知。用[有响应写入](https://developers.weixin.qq.com/miniprogram/dev/api/device/bluetooth-ble/wx.writeBLECharacteristicValue.html)（`writeType: 'write'`）串行发送，每片最多 20 字节。待测订阅后首写报错 10008、断线清理、NT3 加密握手和回执。需另验加密库，不能假定有浏览器的 Web Crypto。

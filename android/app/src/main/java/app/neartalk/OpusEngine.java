@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 
 /** All calls are submitted on the main thread. Only the single worker touches native sessions. */
 final class OpusEngine {
-    private final OpusPack pack;
+    private final ModelPack pack;
     private final ActivityManager memory;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ThreadPoolExecutor pool=new ThreadPoolExecutor(1,1,0L,TimeUnit.SECONDS,
@@ -17,7 +17,7 @@ final class OpusEngine {
     private final Map<String,MobileOpus> engines=new HashMap<>();
     private volatile long generation;
     private volatile boolean closed;
-    OpusEngine(Context context,OpusPack pack) {
+    OpusEngine(Context context,ModelPack pack) {
         this.pack=pack;
         memory=context.getApplicationContext().getSystemService(ActivityManager.class);
     }
