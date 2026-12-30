@@ -1,0 +1,14 @@
+[Unit]
+Description=NearTalk Encrypted Reverse SSH Tunnel (Coreyun -> Shanghai 127.0.0.1:18100)
+After=network-online.target neartalk-translator.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/neartalk/tunnel.env
+ExecStart=/usr/bin/ssh -NT -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -i /etc/neartalk/tunnel_ed25519 -R 127.0.0.1:18100:127.0.0.1:18100 ${SHANGHAI_USER}@${SHANGHAI_HOST}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

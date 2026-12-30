@@ -1,0 +1,17 @@
+[Unit]
+Description=NearTalk M2M100 418M INT8 Translation Service (FastAPI + CTranslate2)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/neartalk-translator/app
+EnvironmentFile=-/etc/neartalk/translator.env
+ExecStart=/opt/neartalk-translator/venv/bin/uvicorn app:app --host 127.0.0.1 --port 18100 --workers 1 --log-level info --no-access-log
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
