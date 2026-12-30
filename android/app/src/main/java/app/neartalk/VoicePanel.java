@@ -80,30 +80,43 @@ final class VoicePanel implements VoiceButton.Listener {
         row.setOnClickListener(v->{Motion.haptic(v,Motion.TAP);cancel();settings.show();});
         return row;
     }
-    View key(boolean shared,boolean primary,Supplier<String> tag,BooleanSupplier allowed,Predicate<String> confirm){
-        VoiceButton b=new VoiceButton(app,zh,shared,primary,this,tag,allowed,confirm);
-        keys.add(b);return b;
+    // Construct controls without registering a live editor or microphone gesture target.
+    // Only bind() after the old screen has been detached.
+    final class Controls {
+        final EditText editor;
+        final FrameLayout frame=new FrameLayout(app);
+        final TextView strip;
+        final List<VoiceButton> buttons=new ArrayList<>();
+
+        Controls(EditText editor){
+            this.editor=editor;
+            // Keep the composer's height stable while recording.
+            frame.addView(editor,MATCH_PARENT,WRAP_CONTENT);
+            strip=new TextView(app);strip.setTypeface(Typeface.DEFAULT_BOLD);
+            strip.setGravity(Gravity.CENTER);strip.setPadding(dp(4),dp(2),dp(4),dp(2));
+            strip.setMaxLines(2);
+            strip.setAutoSizeTextTypeUniformWithConfiguration(11,14,1,TypedValue.COMPLEX_UNIT_SP);
+            strip.setFocusable(true);
+            strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            strip.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            strip.setOnClickListener(v->cancel());
+            strip.setVisibility(View.GONE);
+            frame.addView(strip,MATCH_PARENT,MATCH_PARENT);
+        }
+
+        View key(boolean shared,boolean primary,Supplier<String> tag,BooleanSupplier allowed,Predicate<String> confirm){
+            VoiceButton button=new VoiceButton(app,zh,shared,primary,VoicePanel.this,tag,allowed,confirm);
+            buttons.add(button);
+            return button;
+        }
     }
     void refresh(){for(VoiceButton b:keys)b.refresh();}
-    void bind(EditText editor,Runnable onAvailability){
+    void bind(Controls controls,Runnable onAvailability){
         this.onAvailability=onAvailability;
-        field=editor;
-    }
-    // Keep the composer's height unchanged while recording so the key stays under the finger.
-    View wrap(EditText editor){
-        FrameLayout frame=new FrameLayout(app);
-        frame.addView(editor,MATCH_PARENT,WRAP_CONTENT);
-        strip=new TextView(app);strip.setTypeface(Typeface.DEFAULT_BOLD);
-        strip.setGravity(Gravity.CENTER);strip.setPadding(dp(4),dp(2),dp(4),dp(2));
-        strip.setMaxLines(2);
-        strip.setAutoSizeTextTypeUniformWithConfiguration(11,14,1,TypedValue.COMPLEX_UNIT_SP);
-        strip.setFocusable(true);
-        strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        strip.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        strip.setOnClickListener(v->cancel());
-        strip.setVisibility(View.GONE);
-        frame.addView(strip,MATCH_PARENT,MATCH_PARENT);
-        return frame;
+        field=controls.editor;
+        strip=controls.strip;
+        keys.clear();
+        keys.addAll(controls.buttons);
     }
     private void show(String text,boolean warn){
         show(text,text,warn,true);

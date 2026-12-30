@@ -58,7 +58,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private EditText input;
     private VoicePanel voice;
     private View send, sendSlot, speakButton, emptyState, chatTitle, languageBar, packNotice;
-    private View currentScreen, cachedHome, inviteTabIndicator;
+    private View currentScreen, inviteTabIndicator;
+    private FrameLayout cachedHome;
     private boolean navForward = true, composeWasBlank = true, imeAnimating;
     private long lastRoundTrip = -1, page, lastForeign;
     private int transSeq;
@@ -70,7 +71,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private OpusEngine opusEngine;
     private ProgressBar opusProgress;
     private final Runnable opusListener = this::packStatus;
-    private SharedConversation shared;
+    private SharedConversation shared, preparedShared;
 
     // Invite XML view refs (active when on invite screen)
     private View inviteLoadingBox, inviteQrCard, inviteRefreshBtn;
@@ -301,6 +302,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
 
     private void clear() {
+        main.removeCallbacks(prepareShared);
+        preparedShared = null;
         voice.detach();
         page++;
         stopCamera();
@@ -308,7 +311,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (onlineTranslator != null) onlineTranslator.cancelAll();
         if (languagePicker != null) { languagePicker.dismiss(); languagePicker = null; }
         if (dialog != null) { dialog.dismiss(); dialog = null; }
-        if (input != null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+        if (input != null && input.hasFocus()) {
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+        }
         receipts.clear();
         times.clear();
         outgoing.clear();
@@ -335,19 +340,32 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         View leaving = currentScreen;
         currentScreen = null;
         clear();
-        // Only the new page receives touch, focus and accessibility events. The overlay
-        // also lets us reuse the home view without mutating its descendants' click state.
         root.getOverlay().clear();
         if (leaving == next) {
             currentScreen = next;
             return;
         }
-        if (leaving != null) {
+        if (leaving != null && leaving == cachedHome) {
+            // Keep the large static hierarchy attached. Do not let touches, keyboard
+            // focus or screen readers reach the departing page during the fade.
+            cachedHome.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            cachedHome.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            Motion.screenOut(leaving, forward, () -> {
+                if (currentScreen != leaving) leaving.setVisibility(View.INVISIBLE);
+            });
+        } else if (leaving != null) {
             root.getOverlay().add(leaving);
             Motion.screenOut(leaving, forward, () -> root.getOverlay().remove(leaving));
         }
         currentScreen = next;
-        root.addView(next, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
+        if (next == cachedHome) {
+            cachedHome.setVisibility(View.VISIBLE);
+            cachedHome.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            cachedHome.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }
+        if (next.getParent() == null) {
+            root.addView(next, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
+        }
         if (leaving != null) {
             Motion.screenIn(next, forward);
         }
@@ -458,11 +476,28 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         afterChatLanguage = null;
         if (currentScreen != null) navForward = false;
 
-        // Cache only this activity's static home layout. Rebind language, pack and
-        // server state on each visit. A theme/locale change creates a fresh activity.
-        if (cachedHome == null) cachedHome = getLayoutInflater().inflate(R.layout.screen_home, root, false);
-        View v = cachedHome;
-        mountScreen(v);
+        // The home page is static apart from language and availability. Activity
+        // recreation for locale or theme changes invalidates the entire hierarchy.
+        if (cachedHome == null) {
+            cachedHome = new FrameLayout(this) {
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    return currentScreen == this && super.dispatchTouchEvent(event);
+                }
+            };
+            getLayoutInflater().inflate(R.layout.screen_home, cachedHome, true);
+            wireHome(cachedHome);
+        }
+        mountScreen(cachedHome);
+        packSummary = cachedHome.findViewById(R.id.home_status_bar);
+        homeHeroBadge = cachedHome.findViewById(R.id.home_hero_badge);
+        Motion.crossfadeText(cachedHome.findViewById(R.id.home_my_lang), Wire.display(language));
+        Motion.crossfadeText(cachedHome.findViewById(R.id.home_partner_lang), Wire.display(partnerLanguage()));
+        packStatus();
+        probeServer();
+        main.postDelayed(prepareShared, Motion.SCREEN_IN + 150);
+    }
+
+    private void wireHome(View v) {
         View heroCard = v.findViewById(R.id.home_hero_card);
         if (heroCard != null) heroCard.setClipToOutline(true);
         boolean dark = AppPrefs.isDark(this);
@@ -470,8 +505,6 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (heroImage != null) heroImage.setImageResource(dark ? R.drawable.art_hero_train_dark : R.drawable.art_hero_train);
         TextView themeBtn = v.findViewById(R.id.home_theme_btn);
         TextView langBtn = v.findViewById(R.id.home_lang_btn);
-        packSummary = v.findViewById(R.id.home_status_bar);
-        homeHeroBadge = v.findViewById(R.id.home_hero_badge);
         TextView myLangChip = v.findViewById(R.id.home_my_lang);
         TextView swapBtn = v.findViewById(R.id.home_swap_lang);
         TextView partnerChip = v.findViewById(R.id.home_partner_lang);
@@ -485,14 +518,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         langBtn.setText(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)));
         wireXmlClick(langBtn, 0, Motion.TAP, this::showUiLanguageDialog);
 
-        packSummary.setOnClickListener(x -> {
+        v.findViewById(R.id.home_status_bar).setOnClickListener(x -> {
             Motion.haptic(x, Motion.TAP);
             openSettings();
         });
-        packStatus();
-
-        myLangChip.setText(Wire.display(language));
-        partnerChip.setText(Wire.display(partnerLanguage()));
         wireXmlClick(myLangChip, 0, Motion.TAP, this::openSettings);
         wireXmlClick(partnerChip, 0, Motion.TAP, () -> pickPartnerForHome(partnerChip));
         wireXmlClick(swapBtn, 0, Motion.TAP, () -> {
@@ -518,9 +547,6 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 () -> showPhrases(language, partnerLanguage()));
         wireXmlClick(v.findViewById(R.id.home_share_btn), R.color.nt_shadow_ink, Motion.TAP, this::downloadCode);
         wireXmlClick(v.findViewById(R.id.home_settings_btn), R.color.nt_shadow_ink, Motion.TAP, this::openSettings);
-
-        updateHomeBadge();
-        probeServer();
     }
 
     private void pickPartnerForHome(TextView partnerChip) {
@@ -1702,25 +1728,32 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         Motion.show(emptyState, blank && thread.getChildCount() == 0 && chatScroll.getHeight() > dp(145));
     }
 
-    private void conversationArea(LinearLayout parent, String hint) {
-        FrameLayout area = new FrameLayout(this);
-        chatScroll = new ScrollView(this);
-        chatScroll.setVerticalScrollBarEnabled(false);
-        thread = stack(false);
-        thread.setPadding(0, dp(6), 0, dp(10));
-        chatScroll.addView(thread, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
-        area.addView(chatScroll, MATCH_PARENT, MATCH_PARENT);
-        LinearLayout blank = stack(false);
-        add(blank, art(Artwork.CHAT, c(R.color.nt_brand)), dp(96), dp(70), 0);
-        line(blank, hint, 14, c(R.color.nt_soft), false, 10);
-        area.addView(blank, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
-        emptyState = blank;
-        flex(parent, area);
-        chatScroll.addOnLayoutChangeListener((v, a, b, cc, d, e, f, g, old) -> {
-            if (v != chatScroll || thread == null) return;
-            if (d != old && old - f > 0 && thread.getHeight() - chatScroll.getScrollY() <= old - f + dp(48)) bottom();
-            emptyVisibility();
-        });
+    private final class ConversationArea {
+        final ScrollView scroll = new ScrollView(MainActivity.this);
+        final LinearLayout messages = stack(false), blank = stack(false);
+
+        ConversationArea(LinearLayout parent, String hint) {
+            FrameLayout area = new FrameLayout(MainActivity.this);
+            scroll.setVerticalScrollBarEnabled(false);
+            messages.setPadding(0, dp(6), 0, dp(10));
+            scroll.addView(messages, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+            area.addView(scroll, MATCH_PARENT, MATCH_PARENT);
+            add(blank, art(Artwork.CHAT, c(R.color.nt_brand)), dp(96), dp(70), 0);
+            line(blank, hint, 14, c(R.color.nt_soft), false, 10);
+            area.addView(blank, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
+            flex(parent, area);
+        }
+
+        void bind() {
+            chatScroll = scroll;
+            thread = messages;
+            emptyState = blank;
+            scroll.addOnLayoutChangeListener((v, a, b, cc, d, e, f, g, old) -> {
+                if (v != chatScroll) return;
+                if (d != old && old - f > 0 && messages.getHeight() - scroll.getScrollY() <= old - f + dp(48)) bottom();
+                emptyVisibility();
+            });
+        }
     }
 
     private void showConnection(String peer, long ms, boolean asHost, boolean same) {
@@ -1809,18 +1842,19 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             chatBanner.setOnClickListener(v -> endForSettings(peer));
         }
 
-        conversationArea(l, s(R.string.nt_chat_empty_hint));
+        new ConversationArea(l, s(R.string.nt_chat_empty_hint)).bind();
         LinearLayout compose = stack(true);
         composeWasBlank = true;
         input = messageInput(s(R.string.nt_chat_input_hint));
         input.setOnEditorActionListener((v, act, e) -> { if (act == EditorInfo.IME_ACTION_SEND) { submit(); return true; } return false; });
-        voice.bind(input, this::updateControls);
-        View wrapped = voice.wrap(input);
-        speakButton = voice.key(false, true, () -> language, () -> {
+        VoicePanel.Controls controls = voice.new Controls(input);
+        View wrapped = controls.frame;
+        speakButton = controls.key(false, true, () -> language, () -> {
             if (!relayDisconnected && link != null && link.canSend()) return true;
             Toast.makeText(this, relayDisconnected ? s(R.string.nt_chat_draft_kept) : s(R.string.nt_chat_wait_delivery), Toast.LENGTH_SHORT).show();
             return false;
         }, text -> sendMessage(text, false));
+        voice.bind(controls, this::updateControls);
         FrameLayout sendButton = new FrameLayout(this);
         sendButton.setContentDescription(s(R.string.nt_chat_send));
         sendButton.addView(art(Artwork.SEND, c(R.color.nt_primary_on)), new FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER));
@@ -1970,21 +2004,49 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
 
     private void showPhrases(String a, String b) {
-        if (input != null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+        if (input != null && input.hasFocus()) {
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+        }
         try { new PhraseSheet(readBook(), a, b).open(); }
         catch (java.io.IOException e) { Toast.makeText(this, "Phrases unavailable", Toast.LENGTH_SHORT).show(); }
     }
 
     // ====================== SHARED PHONE (FACE-TO-FACE) ======================
 
+    // Spend idle time on a *new* blank page. A used page is never returned to the cache.
+    private final Runnable prepareShared = () -> {
+        long token = page;
+        Looper.myQueue().addIdleHandler(() -> {
+            if (token != page || cachedHome == null || currentScreen != cachedHome || preparedShared != null
+                    || !root.hasWindowFocus() || isFinishing() || isDestroyed()) return false;
+            int width = Math.min(dp(540), root.getWidth() - root.getPaddingLeft() - root.getPaddingRight());
+            int height = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom();
+            if (width <= 0 || height <= 0) return false;
+            preparedShared = new SharedConversation();
+            View screen = preparedShared.screen;
+            screen.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            screen.layout(0, 0, width, height);
+            return false;
+        });
+    };
+
     private void sharedPage() {
         inside = true;
-        LinearLayout screen = page(false);
-        shared = new SharedConversation();
-        shared.create(screen);
+        SharedConversation next = preparedShared;
+        if (next == null || !language.equals(next.tags[0]) || !partnerLanguage().equals(next.tags[1])) {
+            next = new SharedConversation();
+        }
+        mountScreen(next.screen);
+        shared = next;
+        next.bind();
     }
 
     private final class SharedConversation {
+        final LinearLayout screen = stack(false);
+        final View titleRow, languagesRow, noticeRow;
+        final ConversationArea area;
+        final VoicePanel.Controls controls;
         final String[] tags = {language, partnerLanguage()};
         final TextView[] choices = new TextView[2], buttons = new TextView[2];
         TextView status, modePill;
@@ -1993,7 +2055,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         boolean wasBlank = true;
         boolean useOnline = AppPrefs.onlineTranslationEnabled(MainActivity.this) && serverReachable && serverTransAvailable;
 
-        void create(LinearLayout l) {
+        SharedConversation() {
+            LinearLayout l = screen;
+            l.setPadding(dp(14), dp(6), dp(14), dp(10));
             LinearLayout title = stack(true);
             add(title, iconButton(Artwork.BACK, s(R.string.nt_settings_back), MainActivity.this::back), dp(42), dp(46), 0);
             TextView name = compactLabel(s(R.string.nt_local_title), 18, c(R.color.nt_ink), true);
@@ -2023,7 +2087,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             });
             add(title, clearAction, dp(42), dp(46), 0);
             clearAction.setVisibility(View.GONE);
-            chatTitle = add(l, title, MATCH_PARENT, WRAP_CONTENT, 0);
+            titleRow = add(l, title, MATCH_PARENT, WRAP_CONTENT, 0);
 
             LinearLayout languages = stack(true);
             for (int i = 0; i < 2; i++) {
@@ -2036,20 +2100,20 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 flex(languages, choice);
                 if (i == 0) add(languages, iconButton(Artwork.SWAP, s(R.string.nt_local_swap), () -> { voice.cancel(); choose(0, tags[1]); }), dp(44), dp(44), 0);
             }
-            languageBar = add(l, languages, MATCH_PARENT, WRAP_CONTENT, 8);
+            languagesRow = add(l, languages, MATCH_PARENT, WRAP_CONTENT, 8);
 
             LinearLayout notice = stack(false);
-            packNotice = add(l, notice, MATCH_PARENT, WRAP_CONTENT, 0);
+            noticeRow = add(l, notice, MATCH_PARENT, WRAP_CONTENT, 0);
             status = line(notice, "", 13, c(R.color.nt_rust), true, 6);
             status.setMinimumHeight(dp(40));
             status.setPadding(dp(8), dp(6), dp(8), dp(6));
             clickable(status, c(R.color.nt_banner_bg), 13, 0, this::offerPacks);
 
-            conversationArea(l, s(R.string.nt_local_hold_hint));
-            input = messageInput(s(R.string.nt_local_input_hint));
-            input.setImeOptions(EditorInfo.IME_ACTION_NONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            voice.bind(input, null);
-            add(l, voice.wrap(input), MATCH_PARENT, WRAP_CONTENT, 6);
+            area = new ConversationArea(l, s(R.string.nt_local_hold_hint));
+            EditText editor = messageInput(s(R.string.nt_local_input_hint));
+            editor.setImeOptions(EditorInfo.IME_ACTION_NONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+            controls = voice.new Controls(editor);
+            add(l, controls.frame, MATCH_PARENT, WRAP_CONTENT, 6);
 
             FrameLayout actionSlot = new FrameLayout(MainActivity.this);
             actionSlot.setMeasureAllChildren(true);
@@ -2058,7 +2122,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             LinearLayout microphones = stack(true), actions = stack(true);
             for (int i = 0; i < 2; i++) {
                 int side = i;
-                flex(microphones, voice.key(true, i == 0, () -> tags[side], () -> {
+                flex(microphones, controls.key(true, i == 0, () -> tags[side], () -> {
                     if (!canTranslateCurrent()) { offerPacks(); return false; }
                     return shared == this;
                 }, text -> submitLocal(side, text, false)));
@@ -2079,9 +2143,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             actionSlot.addView(actions, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
             actions.setVisibility(View.GONE);
             add(l, actionSlot, MATCH_PARENT, WRAP_CONTENT, 8);
-            input.addTextChangedListener(new android.text.TextWatcher() {
+            editor.addTextChangedListener(new android.text.TextWatcher() {
                 public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
                 public void onTextChanged(CharSequence value, int start, int before, int after) {
+                    if (shared != SharedConversation.this) return;
                     boolean blank = Wire.blank(value.toString());
                     if (blank != wasBlank) {
                         wasBlank = blank;
@@ -2092,6 +2157,18 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 }
                 public void afterTextChanged(android.text.Editable value) {}
             });
+            refresh();
+        }
+
+        void bind() {
+            chatTitle = titleRow;
+            languageBar = languagesRow;
+            packNotice = noticeRow;
+            input = controls.editor;
+            area.bind();
+            voice.bind(controls, null);
+            boolean available = AppPrefs.onlineTranslationEnabled(MainActivity.this) && serverReachable && serverTransAvailable;
+            useOnline = available;
             refresh();
         }
 
@@ -2621,7 +2698,13 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
-            if (cachedHome != currentScreen) cachedHome = null;
+            main.removeCallbacks(prepareShared);
+            preparedShared = null;
+            if (cachedHome != null && cachedHome != currentScreen) {
+                cachedHome.animate().cancel();
+                root.removeView(cachedHome);
+                cachedHome = null;
+            }
             if (opusEngine != null) opusEngine.trim();
             if (voice != null) voice.trim();
         }
