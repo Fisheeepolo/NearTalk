@@ -1,6 +1,6 @@
 # NearTalk 0.4.2 · 首页、对话与扫码访客验收
 
-[使用说明](../README.md) · [访客兼容性](GUEST-COMPATIBILITY.md) · [语音识别和已知误差](TESTS-0.4.1.md) · [0.4.0 记录](TESTS-0.4.0.md)
+[使用说明](../README.md) · [前端动效与真机性能验收](UI-MOTION.md) · [访客兼容性](GUEST-COMPATIBILITY.md) · [语音识别和已知误差](TESTS-0.4.1.md) · [0.4.0 记录](TESTS-0.4.0.md)
 
 ## 在手机上怎么复测
 
