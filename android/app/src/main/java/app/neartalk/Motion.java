@@ -9,9 +9,6 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
-import android.provider.Settings;
 import android.transition.ChangeBounds;
 import android.transition.Fade;
 import android.transition.TransitionManager;
@@ -60,8 +57,6 @@ final class Motion {
         @Override public void setValue(View v, float value) { v.setScaleY(value); }
     };
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
-
     private static Interpolator sStandard, sDecelerate, sAccelerate, sSpring;
 
     private Motion() { }
@@ -94,13 +89,7 @@ final class Motion {
      * and ripple feedback.
      */
     static boolean enabled(Context c) {
-        if (c == null) return false;
-        try {
-            return Settings.Global.getFloat(c.getContentResolver(),
-                    Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
-        } catch (RuntimeException ignored) {
-            return true;
-        }
+        return c != null && ValueAnimator.areAnimatorsEnabled();
     }
 
     // ================================================================ screens
@@ -115,7 +104,7 @@ final class Motion {
             if (removed != null) removed.run();
             return;
         }
-        Cancelable c = begin(leaving);
+        leaving.animate().cancel();
         float dist = screenTravel(leaving, forward ? -1f : 1f);
         if (!enabled(leaving.getContext()) || !leaving.isAttachedToWindow()
                 || (leaving.getWidth() == 0 && leaving.getHeight() == 0)) {
@@ -123,40 +112,31 @@ final class Motion {
             if (removed != null) removed.run();
             return;
         }
-        leaving.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        c.running.add(animate(leaving, View.TRANSLATION_X, leaving.getTranslationX(), dist,
-                SCREEN_OUT, accelerate(), () -> {
-                    finishScreen(leaving);
+        // Let the renderer manage its layers. Forcing a pair of full-resolution
+        // textures on every navigation stalls the first frame on older phones.
+        leaving.animate().translationX(dist).alpha(0f).setDuration(SCREEN_OUT)
+                .setInterpolator(accelerate()).withEndAction(() -> {
                     if (removed != null) removed.run();
-                }));
-        c.running.add(animate(leaving, View.ALPHA, leaving.getAlpha(), 0f, SCREEN_OUT, accelerate(), null));
-        for (Animator a : c.running) a.start();
+                    finishScreen(leaving);
+                }).start();
     }
 
-    /** New page slides in from +24dp (forward) or -24dp (back) while fading in: 300 ms, decelerate. */
-    static void screenIn(final View entering, final boolean forward) {
-        if (entering == null) return;
-        Cancelable c = begin(entering);
+    static void screenIn(View entering, boolean forward) {
+        // cancel() also drops the old removal action when home is reused mid-flight.
+        entering.animate().cancel();
         if (!enabled(entering.getContext())) {
             finishScreen(entering);
             return;
         }
-        float dist = screenTravel(entering, forward ? 1f : -1f);
-        entering.setTranslationX(dist);
+        entering.setTranslationX(screenTravel(entering, forward ? 1f : -1f));
         entering.setAlpha(0f);
-        entering.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        c.running.add(animate(entering, View.TRANSLATION_X, dist, 0f, SCREEN_IN, decelerate(),
-                () -> finishScreen(entering)));
-        c.running.add(animate(entering, View.ALPHA, 0f, 1f, SCREEN_IN, decelerate(), null));
-        for (Animator a : c.running) a.start();
+        entering.animate().translationX(0f).alpha(1f).setDuration(SCREEN_IN)
+                .setInterpolator(decelerate()).start();
     }
 
     private static void finishScreen(View v) {
         v.setTranslationX(0f);
         v.setAlpha(1f);
-        if (v.getLayerType() == View.LAYER_TYPE_HARDWARE) {
-            v.setLayerType(View.LAYER_TYPE_NONE, null);
-        }
     }
 
     // ================================================================ layout transition
@@ -190,7 +170,7 @@ final class Motion {
     static void show(final View v, final boolean visible) {
         if (v == null) return;
         Cancelable existing = peek(v);
-        boolean animating = existing != null && !existing.running.isEmpty();
+        boolean animating = existing != null && existing.isAnimating();
         if (!animating) {
             if (visible && v.getVisibility() == View.VISIBLE && v.getAlpha() == 1f && v.getTranslationY() == 0f) {
                 return;
@@ -309,6 +289,7 @@ final class Motion {
         if (in == null) return;
         boolean wasVisible = in.getVisibility() == View.VISIBLE && in.getAlpha() == 1f && in.getScaleX() == 1f;
         Cancelable ci = begin(in);
+        in.bringToFront();
         in.setVisibility(View.VISIBLE);
         if (!enabled(in.getContext()) || !parentLaidOut(in) || wasVisible) {
             in.setScaleX(1f);
@@ -369,7 +350,16 @@ final class Motion {
         if (tv == null) return;
         final CharSequence next = text == null ? "" : text;
         final CharSequence current = tv.getText();
-        if (current != null && current.toString().equals(next.toString())) return;
+        Cancelable previous = peek(tv);
+        if (previous != null && next.toString().equals(previous.pendingText)) return;
+        if (current != null && current.toString().equals(next.toString())) {
+            // A → B → A during fade-out must not commit the stale B.
+            if (previous != null && previous.pendingText != null) {
+                previous.supersede();
+                tv.setAlpha(1f);
+            }
+            return;
+        }
         final Cancelable c = begin(tv);
         if (!enabled(tv.getContext()) || !tv.isLaidOut() || tv.getVisibility() != View.VISIBLE) {
             tv.setAlpha(1f);
@@ -377,8 +367,10 @@ final class Motion {
             return;
         }
         final int ticket = c.ticket;
+        c.pendingText = next.toString();
         c.running.add(animate(tv, View.ALPHA, tv.getAlpha(), 0f, TEXT_OUT, accelerate(), () -> {
             if (c.ticket != ticket) return;
+            c.pendingText = null;
             tv.setText(next);
             if (!enabled(tv.getContext())) {
                 tv.setAlpha(1f);
@@ -423,9 +415,18 @@ final class Motion {
         a.setInterpolator((TimeInterpolator) t -> (float) (0.5 - 0.5 * Math.cos(Math.PI * t)));
         a.setRepeatCount(ValueAnimator.INFINITE);
         a.setRepeatMode(ValueAnimator.REVERSE);
+        // Unlike finite animations, a pulse would keep an abandoned conversation alive.
+        v.addOnAttachStateChangeListener(STOP_PULSE_ON_DETACH);
+        c.pulsing = v;
         c.running.add(a);
         a.start();
     }
+
+    private static final View.OnAttachStateChangeListener STOP_PULSE_ON_DETACH =
+            new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { }
+                @Override public void onViewDetachedFromWindow(View v) { stopPulse(v); }
+            };
 
     /** Cancel the pulse and reset alpha to 1. */
     static void stopPulse(View v) {
@@ -442,7 +443,7 @@ final class Motion {
         if (banner == null) return;
         if (banner.getVisibility() == View.VISIBLE && banner.getAlpha() == 1f && banner.getTranslationY() == 0f) {
             Cancelable existing = peek(banner);
-            if (existing == null || existing.running.isEmpty()) return;
+            if (existing == null || !existing.isAnimating()) return;
         }
         Cancelable c = begin(banner);
         if (!enabled(banner.getContext()) || !parentLaidOut(banner)) {
@@ -629,9 +630,21 @@ final class Motion {
         final ArrayList<Animator> running = new ArrayList<>();
         Runnable layoutWatcher;
         int ticket;
+        String pendingText;
+        View pulsing;
+
+        boolean isAnimating() {
+            for (Animator a : running) if (a.isStarted()) return true;
+            return layoutWatcher != null;
+        }
 
         void supersede() {
             ticket++;
+            pendingText = null;
+            if (pulsing != null) {
+                pulsing.removeOnAttachStateChangeListener(STOP_PULSE_ON_DETACH);
+                pulsing = null;
+            }
             if (layoutWatcher != null) {
                 Runnable w = layoutWatcher;
                 layoutWatcher = null;

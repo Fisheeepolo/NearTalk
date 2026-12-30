@@ -99,7 +99,8 @@ final class Surfaces {
     static void apply(View v, Kind kind, int fill, int radiusDp, int borderColor) {
         Context c = v.getContext();
         v.setBackground(button(c, kind, fill, radiusDp, borderColor));
-        v.setStateListAnimator(press(c, kind));
+        // VoiceButton drives its own hold/release scale and never needs XML animators.
+        if (!(v instanceof VoiceButton)) v.setStateListAnimator(Motion.enabled(c) ? press(c, kind) : null);
         v.setAlpha(v.isEnabled() ? 1f : DISABLED_ALPHA);
         float elevation = restElevationDp(kind);
         v.setElevation(dpFloat(c, elevation));
