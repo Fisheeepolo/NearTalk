@@ -31,14 +31,14 @@
 /* 减少动效：位移/缩放/展开时长归零，保留颜色、阴影、透明度 */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --dur-press-in: 0.01ms;
-    --dur-press-out: 0.01ms;
-    --dur-fast: 0.01ms;
-    --dur-base: 0.01ms;
-    --dur-screen-in: 0.01ms;
-    --dur-screen-out: 0.01ms;
-    --dur-sheet-in: 0.01ms;
-    --dur-sheet-out: 0.01ms;
+    --dur-press-in: 0ms;
+    --dur-press-out: 0ms;
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-screen-in: 0ms;
+    --dur-screen-out: 0ms;
+    --dur-sheet-in: 0ms;
+    --dur-sheet-out: 0ms;
   }
 }
 
@@ -59,27 +59,12 @@ a:focus-visible,
 [role='switch']:focus-visible {
   outline: 2.5px solid var(--focus-ring);
   outline-offset: 2px;
-  transition: outline-offset var(--dur-fast) var(--ease-standard);
 }
-button:disabled,
-button[aria-disabled='true'] {
-  cursor: default;
-  opacity: 0.45;
-  box-shadow: none;
-  transform: none;
-  filter: none;
-}
-button:disabled:active,
-button[aria-disabled='true']:active {
-  transform: none;
-  box-shadow: none;
-}
-
 /* ───────────────────────────── 按钮五态质感 ───────────────────────────── */
 
 /* 主按钮：竖向渐变 + 上沿高光 + 品牌色投影 */
 .btn-primary,
-.jump-bottom {
+:is(.jump-bottom, .composer-btn:not(.mic)) {
   background-color: var(--forest);
   background-image: linear-gradient(
     180deg,
@@ -94,7 +79,7 @@ button[aria-disabled='true']:active {
     0 6px 16px -6px rgba(5, 91, 76, 0.45);
 }
 :root[data-theme='dark'] .btn-primary,
-:root[data-theme='dark'] .jump-bottom {
+:root[data-theme='dark'] :is(.jump-bottom, .composer-btn:not(.mic)) {
   background-color: var(--forest);
   background-image: linear-gradient(180deg, #4c7df7 0%, #3967e2 100%);
   box-shadow:
@@ -105,7 +90,7 @@ button[aria-disabled='true']:active {
 
 @media (hover: hover) {
   .btn-primary:hover:not(:disabled),
-  .jump-bottom:hover:not(:disabled) {
+  :is(.jump-bottom, .composer-btn:not(.mic)):hover:not(:disabled) {
     transform: translateY(-1px);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.2),
@@ -113,7 +98,7 @@ button[aria-disabled='true']:active {
       0 10px 22px -6px rgba(5, 91, 76, 0.56);
   }
   :root[data-theme='dark'] .btn-primary:hover:not(:disabled),
-  :root[data-theme='dark'] .jump-bottom:hover:not(:disabled) {
+  :root[data-theme='dark'] :is(.jump-bottom, .composer-btn:not(.mic)):hover:not(:disabled) {
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.24),
       0 2px 4px rgba(76, 125, 247, 0.4),
@@ -122,7 +107,7 @@ button[aria-disabled='true']:active {
 }
 
 .btn-primary:active:not(:disabled),
-.jump-bottom:active:not(:disabled) {
+:is(.jump-bottom, .composer-btn:not(.mic)):active:not(:disabled) {
   transform: scale(0.97);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
@@ -132,7 +117,7 @@ button[aria-disabled='true']:active {
   transition-timing-function: var(--ease-standard);
 }
 :root[data-theme='dark'] .btn-primary:active:not(:disabled),
-:root[data-theme='dark'] .jump-bottom:active:not(:disabled) {
+:root[data-theme='dark'] :is(.jump-bottom, .composer-btn:not(.mic)):active:not(:disabled) {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
     inset 0 0 0 100px rgba(0, 0, 0, 0.08),
@@ -354,8 +339,7 @@ button[aria-disabled='true']:active {
 .voice-bar button,
 .footer-links button,
 .footer-links a,
-.chat-peer-btn,
-.segmented-item {
+.chat-peer-btn {
   background-color: transparent;
   transition:
     transform var(--dur-press-out) var(--ease-spring),
@@ -369,8 +353,7 @@ button[aria-disabled='true']:active {
   .voice-bar button:hover:not(:disabled),
   .footer-links button:hover:not(:disabled),
   .footer-links a:hover,
-  .chat-peer-btn:hover:not(:disabled),
-  .segmented-item:hover:not(:disabled) {
+  .chat-peer-btn:hover:not(:disabled) {
     background-color: var(--surface-ink-a);
   }
 }
@@ -379,8 +362,7 @@ button[aria-disabled='true']:active {
 .voice-bar button:active:not(:disabled),
 .footer-links button:active:not(:disabled),
 .footer-links a:active,
-.chat-peer-btn:active:not(:disabled),
-.segmented-item:active:not(:disabled) {
+.chat-peer-btn:active:not(:disabled) {
   background-color: var(--surface-ink-b);
   transform: scale(0.97);
   transition-duration: var(--dur-press-in);
@@ -395,47 +377,17 @@ button[aria-disabled='true']:active {
   }
 }
 
-/* 分段 / 标签：选中指示块用独立元素滑动 */
-.segmented {
-  position: relative;
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 14px;
-  background: var(--rail);
-  border: 1px solid var(--line);
-}
-.segmented-thumb {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  border-radius: 11px;
-  background: var(--paper);
-  box-shadow: 0 1px 2px rgba(20, 47, 42, 0.1);
-  transition:
-    transform var(--dur-base) var(--ease-decelerate),
-    box-shadow var(--dur-fast) var(--ease-standard),
-    background-color var(--dur-fast) var(--ease-standard);
-  pointer-events: none;
-}
-.segmented-item {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-height: 34px;
-  padding: 0 12px;
-  border-radius: 11px;
-  color: var(--soft);
-  font-size: 13px;
-  font-weight: 600;
-}
-.segmented-item[aria-selected='true'],
-.segmented-item.active {
-  color: var(--brand);
-}
-.segmented-item:active:not(:disabled) {
-  transform: scale(0.96);
+.composer-btn.mic:active:not(:disabled) {
+  transform: scale(0.92);
+  filter: brightness(0.92);
   transition-duration: var(--dur-press-in);
+}
+button:is(:disabled, [aria-disabled='true']) {
+  cursor: default;
+  opacity: 0.45;
+  box-shadow: none !important;
+  transform: none !important;
+  filter: none;
 }
 
 /* ───────────────────────────── 输入框聚焦 ───────────────────────────── */
@@ -471,7 +423,36 @@ select {
 
 /* ───────────────────────────── 状态过渡类 ───────────────────────────── */
 
-/* 弹窗：遮罩淡入 --dur-fast；面板窄屏自底部滑入，宽屏 scale(.96)+opacity */
+/* The leaving screen is fixed to avoid a second viewport of scrollable content. */
+.screen-enter-active {
+  transition: transform var(--dur-screen-in) var(--ease-decelerate),
+              opacity var(--dur-screen-in) var(--ease-decelerate);
+}
+.screen-leave-active {
+  position: fixed;
+  inset-inline: 0;
+  margin-inline: auto;
+  transition: transform var(--dur-screen-out) var(--ease-accelerate),
+              opacity var(--dur-screen-out) var(--ease-accelerate);
+}
+.screen-enter-from, .screen-leave-to { opacity: 0; }
+:root { --screen-offset: 24px; }
+:root[dir='rtl'] { --screen-offset: -24px; }
+.shell.screen-enter-from, .shell.screen-leave-to {
+  transform: translateX(calc(-1 * var(--screen-offset)));
+}
+.chat-shell.screen-enter-from, .chat-shell.screen-leave-to {
+  transform: translateX(var(--screen-offset));
+}
+.screen-leave-active, .modal-leave-active, .fade-up-leave-active,
+.swap-fade-leave-active, .banner-leave-active, .expand-leave-active {
+  pointer-events: none;
+}
+.session-pill.fade-up-leave-active { position: absolute; }
+
+/* Vue waits for the backdrop transition before removing the sheet. */
+.modal-enter-active { transition: opacity var(--dur-sheet-in) var(--ease-decelerate); }
+.modal-leave-active { transition: opacity var(--dur-sheet-out) var(--ease-accelerate); }
 .modal-enter-active .modal-sheet {
   transition:
     transform var(--dur-sheet-in) var(--ease-decelerate),
@@ -485,11 +466,6 @@ select {
 .modal-enter-active .modal-sheet,
 .modal-leave-active .modal-sheet {
   will-change: transform, opacity;
-}
-/* 后写：transition 简写覆盖上面的子选择器（模态框内没有按钮 animation），遮罩保持 --dur-fast */
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 .modal-enter-from,
 .modal-leave-to {
@@ -700,11 +676,6 @@ select {
     opacity var(--dur-fast) var(--ease-standard),
     transform var(--dur-fast) var(--ease-standard);
 }
-/* 状态条/提示展开收放时，输入区底部内边距同步平滑（仅 padding，不动 height/top） */
-.composer-wrap {
-  transition: padding-bottom var(--dur-base) var(--ease-decelerate);
-}
-
 /* 回到底部按钮：淡入 + 上移 8px */
 .jump-enter-active,
 .jump-leave-active {
@@ -721,19 +692,12 @@ select {
 .status-text {
   display: inline-block;
 }
-.status-text-enter-active,
-.status-text-leave-active {
-  transition:
-    opacity var(--dur-fast) var(--ease-standard),
-    transform var(--dur-fast) var(--ease-standard);
+.status-text, .bubble-translated {
+  animation: reveal-text var(--dur-fast) var(--ease-standard);
 }
-.status-text-enter-from {
-  opacity: 0;
-  transform: translateY(2px);
-}
-.status-text-leave-to {
-  opacity: 0;
-  transform: translateY(-2px);
+@keyframes reveal-text {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* 通用淡入 + 上移（LandingView 文本、表单、提示框、busy 切换） */
@@ -769,4 +733,15 @@ select {
 .badge-leave-to {
   opacity: 0;
   transform: scale(0.9);
+}
+
+/* Keep functional rotation and switch positions, remove decorative movement. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --screen-offset: 0px; }
+  button, .btn-icon > *, .select-pill, a, .msg-row, .banner-slot,
+  .swap-fade-enter-from, .swap-fade-leave-to, .expand-enter-from, .expand-leave-to,
+  .jump-wrap, .fade-up-enter-from, .fade-up-leave-to, .art-badge {
+    transform: none !important;
+  }
+  .status-text, .bubble-translated { animation: none; }
 }

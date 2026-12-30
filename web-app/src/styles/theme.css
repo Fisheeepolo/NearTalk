@@ -150,7 +150,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   color: var(--ink);
   font-size: 13.5px;
   font-weight: 580;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .btn-icon {
@@ -195,6 +196,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 
 .topbar-tools {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -211,6 +213,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   font-size: 13px;
   font-weight: 580;
   max-width: 148px;
+  min-width: 0;
 }
 .select-pill span {
   overflow: hidden;
@@ -341,7 +344,7 @@ a.app-card:hover {
   background: var(--light);
   position: relative;
   flex: none;
-  transition: background-color 0.16s;
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
 .toggle-switch::after {
   content: '';
@@ -352,7 +355,7 @@ a.app-card:hover {
   height: 20px;
   border-radius: 50%;
   background: #ffffff;
-  transition: transform 0.16s;
+  transition: transform var(--dur-fast) var(--ease-standard);
 }
 .toggle-switch.on {
   background: var(--forest);
@@ -448,17 +451,20 @@ a.app-card:hover {
   font-size: 12px;
   color: var(--soft);
   margin-top: 2px;
-  white-space: nowrap;
+  max-width: 100%;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
+.chat-pair bdi { overflow: hidden; text-overflow: ellipsis; }
+.chat-header-row > .btn-pill, .chat-banner button { max-width: 42%; overflow-wrap: anywhere; }
 .chat-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
 }
 .chat-toolbar .btn-pill {
-  min-height: 34px;
-  padding: 0 12px;
+  min-height: 38px;
+  padding: 3px 9px;
   font-size: 12.5px;
 }
 .chat-toolbar .btn-pill.pill-active {
@@ -484,7 +490,8 @@ a.app-card:hover {
   line-height: 1.4;
 }
 .chat-banner-text {
-  padding: 9px 0 9px 12px;
+  padding-block: 9px;
+  padding-inline-start: 12px;
   min-width: 0;
 }
 .chat-banner.danger {
@@ -502,11 +509,8 @@ a.app-card:hover {
   border-radius: 10px;
 }
 /* 横幅过渡包裹层：grid 0fr ↔ 1fr（motion.css .banner-*） */
-.banner-slot {
-  display: grid;
-  grid-template-rows: 1fr;
-}
 .banner-slot > .chat-banner {
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -693,10 +697,6 @@ a.app-card:hover {
   border-radius: 10px;
 }
 /* 语音状态条的展开包裹层（motion.css .expand-*）：空时零高，出现时 grid 0fr→1fr 展开 */
-.voice-slot {
-  display: grid;
-  grid-template-rows: 1fr;
-}
 .voice-slot > .voice-bar {
   overflow: hidden;
   min-height: 0;
@@ -705,7 +705,8 @@ a.app-card:hover {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 6px 6px 6px 14px;
+  padding: 6px;
+  padding-inline-start: 14px;
   border-radius: 26px;
   background: var(--paper);
   border: 1px solid var(--line);
@@ -727,8 +728,8 @@ a.app-card:hover {
   height: 44px;
   border-radius: 22px;
   flex: none;
-  background: var(--forest);
-  color: #ffffff;
+  font-size: 21px;
+  font-weight: 650;
 }
 .composer-btn.mic {
   background: var(--rail);
@@ -776,8 +777,16 @@ a.app-card:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+}
+.end-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 .modal-head {
   display: flex;
@@ -786,6 +795,7 @@ a.app-card:hover {
   gap: 10px;
 }
 .modal-head h2 {
+  overflow-wrap: anywhere;
   font-size: 19px;
   font-weight: 700;
 }
@@ -800,11 +810,12 @@ a.app-card:hover {
 
 /* Large Display */
 .large-stage {
-  min-height: 260px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   padding: 20px 14px;
   border-radius: 20px;
   background: var(--rail);
@@ -813,6 +824,9 @@ a.app-card:hover {
   transform: rotate(0deg);
   transition: transform var(--dur-screen-in) var(--ease-decelerate);
 }
+.large-stage > * { flex: none; }
+.large-stage > :first-child { margin-top: auto; }
+.large-stage > :last-child { margin-bottom: auto; }
 .large-stage.rotated {
   transform: rotate(180deg);
 }
@@ -833,8 +847,17 @@ a.app-card:hover {
 }
 
 @media (max-width: 360px) {
+  .topbar { padding-inline: 12px; }
+  .modal-sheet { padding: 14px; gap: 10px; }
+  .chat-header { padding-inline: 10px; }
+  .chat-toolbar .btn-pill { padding-inline: 6px; }
   .landing-title { font-size: 23px; }
   .brand { font-size: 18px; }
   .select-pill { max-width: 112px; padding: 0 9px; font-size: 12px; }
   .bubble-translated { font-size: 16.5px; }
+}
+
+@media (max-height: 460px) {
+  .chat-header { max-height: 45dvh; overflow-y: auto; padding-block: 3px; }
+  .composer-wrap { padding-block: 4px; }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   HISTORY_LIMIT,
   LANGS,
@@ -150,8 +150,11 @@ function resetAll() {
   pendingIds.clear()
   messages.value = []
   draft.value = ''
+  returnFocus = null
   showEndConfirm.value = false
   showDetails.value = false
+  showPhrases.value = false
+  Object.assign(largeDisplay, { open: false, primary: '', secondary: '', langLabel: '' })
 }
 
 function showLanding(mode: LandingViewMode, msg = '', problem = false) {
@@ -295,6 +298,7 @@ function startJoin() {
 }
 
 function cancelJoin() {
+  if (inChat.value || !busyStage.value || !connectAbort) return
   epoch++
   connectAbort?.abort()
   connectAbort = null
@@ -395,7 +399,7 @@ function onIncomingText(id: number, text: string, attempt: number) {
 }
 
 async function requestOnlineTranslation(item: ChatMessageItem, attempt: number) {
-  if (attempt !== epoch || disconnected.value || !serviceToken) return
+  if (attempt !== epoch || !canUseOnlineForPair()) return
   const reqId = `w-${attempt}-${item.id}-${++transSeq}`
   const existing = transAborts.get(item.key)
   if (existing) existing.abort()
@@ -498,6 +502,8 @@ function onSessionClosed(reason: 'local' | 'left' | 'lost' | 'timeout' | 'protoc
     for (const item of messages.value) {
       if (item.direction === 'out' && item.delivery === 'sending') {
         item.delivery = 'unknown'
+      } else if (item.translationState === 'translating') {
+        item.translationState = 'idle'
       }
     }
     pendingIds.clear()
@@ -559,6 +565,25 @@ function toggleOnlineTranslationInChat() {
   }
 }
 
+function leaveScreen(el: Element) {
+  // Keep a scrolled invitation at its current offset while the chat takes its place.
+  if (el instanceof HTMLElement) {
+    el.style.top = `-${window.scrollY}px`
+    el.inert = true
+  }
+}
+
+const cancelEndButton = ref<HTMLButtonElement>()
+const confirmEndButton = ref<HTMLButtonElement>()
+let returnFocus: HTMLElement | null = null
+
+function cancelEnd() {
+  showEndConfirm.value = false
+  const target = returnFocus
+  returnFocus = null
+  void nextTick(() => target?.focus({ preventScroll: true }))
+}
+
 function handleRequestEnd() {
   voice.interrupt()
   if (disconnected.value) {
@@ -566,7 +591,9 @@ function handleRequestEnd() {
     showLanding('finished')
     return
   }
+  returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   showEndConfirm.value = true
+  void nextTick(() => cancelEndButton.value?.focus({ preventScroll: true }))
 }
 
 function confirmEndChat() {
@@ -621,59 +648,62 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <LandingView
-    v-if="!inChat"
-    :mode="landingMode"
-    :ui-lang="uiLang"
-    :chat-lang="chatLang"
-    :theme="theme"
-    :busy-stage="busyStage"
-    :feedback="feedback"
-    :feedback-problem="feedbackProblem"
-    :online-trans-enabled="onlineTransEnabled"
-    :server-online="serverOnline"
-    :t="t"
-    @update:ui-lang="uiLang = $event"
-    @update:chat-lang="chatLang = $event"
-    @update:online-trans-enabled="onlineTransEnabled = $event"
-    @toggle-theme="theme = theme === 'dark' ? 'light' : 'dark'"
-    @connect="startJoin"
-    @cancel="cancelJoin"
-    @copy-link="copyPrivateLink"
-    @open-phrases="showPhrases = true"
-    @open-download="showLanding('download')"
-  />
+  <Transition name="screen" @before-leave="leaveScreen">
+    <LandingView
+      v-if="!inChat"
+      :mode="landingMode"
+      :ui-lang="uiLang"
+      :chat-lang="chatLang"
+      :theme="theme"
+      :busy-stage="busyStage"
+      :feedback="feedback"
+      :feedback-problem="feedbackProblem"
+      :online-trans-enabled="onlineTransEnabled"
+      :server-online="serverOnline"
+      :t="t"
+      @update:ui-lang="uiLang = $event"
+      @update:chat-lang="chatLang = $event"
+      @update:online-trans-enabled="onlineTransEnabled = $event"
+      @toggle-theme="theme = theme === 'dark' ? 'light' : 'dark'"
+      @connect="startJoin"
+      @cancel="cancelJoin"
+      @copy-link="copyPrivateLink"
+      @open-phrases="showPhrases = true"
+      @open-download="showLanding('download')"
+    />
 
-  <ChatView
-    v-else
-    :transport="transport"
-    :my-lang="chatLang"
-    :peer-lang="peerLang"
-    :host-rank="hostRank"
-    :disconnected="disconnected"
-    :disconnect-reason="disconnectReason"
-    :online-trans-enabled="onlineTransEnabled"
-    :online-trans-timed-out="onlineTransTimedOut"
-    :messages="messages"
-    :draft="draft"
-    :pending-count="pendingIds.size"
-    :voice-state="voice.state"
-    :theme="theme"
-    :t="t"
-    @update:draft="draft = $event; voice.onDraftEdited()"
-    @send="sendDraft"
-    @toggle-online-trans="toggleOnlineTranslationInChat"
-    @retry-translation="requestOnlineTranslation($event, epoch)"
-    @enlarge="openLargeForMessage"
-    @open-details="showDetails = true"
-    @open-phrases="showPhrases = true"
-    @toggle-theme="theme = theme === 'dark' ? 'light' : 'dark'"
-    @request-end="handleRequestEnd"
-    @voice-tap="voice.toggleRecord()"
-    @voice-cancel="voice.discardOrCancel()"
-    @voice-confirm-download="voice.confirmDownload()"
-    @voice-dismiss-download="voice.dismissDownload()"
-  />
+    <ChatView
+      v-else
+      :inert="showEndConfirm"
+      :transport="transport"
+      :my-lang="chatLang"
+      :peer-lang="peerLang"
+      :host-rank="hostRank"
+      :disconnected="disconnected"
+      :disconnect-reason="disconnectReason"
+      :online-trans-enabled="onlineTransEnabled"
+      :online-trans-timed-out="onlineTransTimedOut"
+      :messages="messages"
+      :draft="draft"
+      :pending-count="pendingIds.size"
+      :voice-state="voice.state"
+      :theme="theme"
+      :t="t"
+      @update:draft="draft = $event; voice.onDraftEdited()"
+      @send="sendDraft"
+      @toggle-online-trans="toggleOnlineTranslationInChat"
+      @retry-translation="requestOnlineTranslation($event, epoch)"
+      @enlarge="openLargeForMessage"
+      @open-details="showDetails = true"
+      @open-phrases="showPhrases = true"
+      @toggle-theme="theme = theme === 'dark' ? 'light' : 'dark'"
+      @request-end="handleRequestEnd"
+      @voice-tap="voice.toggleRecord()"
+      @voice-cancel="voice.discardOrCancel()"
+      @voice-confirm-download="voice.confirmDownload()"
+      @voice-dismiss-download="voice.dismissDownload()"
+    />
+  </Transition>
 
   <PhraseBookModal
     :open="showPhrases"
@@ -704,15 +734,19 @@ onBeforeUnmount(() => {
     @close="showDetails = false"
   />
 
-  <div v-if="showEndConfirm" class="modal-backdrop" @click.self="showEndConfirm = false">
-    <div class="modal-sheet" role="dialog" aria-modal="true">
-      <div class="modal-head">
-        <h2>{{ t.endQuestion }}</h2>
-      </div>
-      <div style="display: flex; gap: 10px; margin-top: 8px">
-        <button type="button" class="btn-secondary" @click="showEndConfirm = false">{{ t.cancel }}</button>
-        <button type="button" class="btn-primary" data-testid="confirm-leave-btn" @click="confirmEndChat">{{ t.end }}</button>
-      </div>
+  <Transition name="modal">
+    <div v-if="showEndConfirm" class="modal-backdrop" @click.self="cancelEnd" @keydown.esc="cancelEnd">
+      <section class="modal-sheet" role="alertdialog" aria-modal="true" aria-labelledby="end-question">
+        <div class="modal-head">
+          <h2 id="end-question">{{ t.endQuestion }}</h2>
+        </div>
+        <div class="end-actions">
+          <button ref="cancelEndButton" type="button" class="btn-secondary"
+            @keydown.tab.prevent="confirmEndButton?.focus()" @click="cancelEnd">{{ t.cancel }}</button>
+          <button ref="confirmEndButton" type="button" class="btn-danger" data-testid="confirm-leave-btn"
+            @keydown.tab.prevent="cancelEndButton?.focus()" @click="confirmEndChat">{{ t.end }}</button>
+        </div>
+      </section>
     </div>
-  </div>
+  </Transition>
 </template>

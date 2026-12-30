@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MAX_TEXT_BYTES, hasText, languageName, utf8Bytes } from '../protocol/constants'
 import type { UiStrings } from '../i18n/locales'
 import type { VoiceState } from '../services/voice'
@@ -143,20 +143,33 @@ function scrollToBottom() {
   hasUnreadBelow.value = false
 }
 
+// The history cap can replace a row without changing the length.
 watch(
-  () => props.messages.length,
-  async (len, oldLen) => {
-    if (len > oldLen) {
-      const last = props.messages[len - 1]
-      if (last?.direction === 'out' || isNearBottom.value) {
-        await nextTick()
-        scrollToBottom()
-      } else {
-        hasUnreadBelow.value = true
-      }
+  () => props.messages.at(-1)?.key,
+  async (key) => {
+    if (!key) return
+    if (props.messages.at(-1)?.direction === 'out' || isNearBottom.value) {
+      await nextTick()
+      scrollToBottom()
+    } else {
+      hasUnreadBelow.value = true
     }
   }
 )
+
+// Late translations and the soft keyboard can change either side of the scroll area.
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  const el = transcriptRef.value
+  const list = el?.querySelector('.bubble-list')
+  if (!el || !list || typeof ResizeObserver === 'undefined') return
+  resize = new ResizeObserver(() => {
+    if (isNearBottom.value && el.scrollHeight > el.clientHeight) scrollToBottom()
+  })
+  resize.observe(el)
+  resize.observe(list)
+})
+onBeforeUnmount(() => resize?.disconnect())
 
 function sourceLabel(src: TranslationSource): string {
   switch (src) {
@@ -212,6 +225,7 @@ function onKeydown(e: KeyboardEvent) {
           type="button"
           class="btn-pill"
           :class="{ 'pill-active': onlineTransEnabled }"
+          :aria-pressed="onlineTransEnabled"
           data-testid="chat-online-trans-toggle"
           @click="emit('toggleOnlineTrans')"
         >
@@ -229,7 +243,7 @@ function onKeydown(e: KeyboardEvent) {
           data-testid="chat-theme-toggle"
           @click="emit('toggleTheme')"
         >
-          {{ theme === 'dark' ? '☀️' : '🌙' }}
+          <span aria-hidden="true">{{ theme === 'dark' ? '☀️' : '🌙' }}</span>
         </button>
       </div>
 
@@ -300,7 +314,7 @@ function onKeydown(e: KeyboardEvent) {
               >
                 <span>{{ t.unavailable }}</span>
                 <button
-                  v-if="transport === 'relay' && !disconnected"
+                  v-if="transport === 'relay' && onlineTransEnabled && !disconnected"
                   type="button"
                   data-testid="retry-trans-btn"
                   @click="emit('retryTranslation', item)"
@@ -437,7 +451,7 @@ function onKeydown(e: KeyboardEvent) {
         <div class="modal-sheet" role="dialog" aria-modal="true">
           <div class="modal-head">
             <h2>{{ t.voiceHeading }}</h2>
-            <button type="button" class="btn-icon sm" :aria-label="t.close" @click="emit('voiceDismissDownload')">✕</button>
+            <button type="button" class="btn-icon sm" :aria-label="t.close" @click="emit('voiceDismissDownload')"><span aria-hidden="true">×</span></button>
           </div>
           <p style="font-size: 14.5px; color: var(--soft); line-height: 1.55">
             {{ t.voiceIntro.replace('{size}', voiceState.needConfirmSize) }}

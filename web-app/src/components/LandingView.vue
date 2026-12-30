@@ -107,7 +107,7 @@ const isBusy = computed(() => Boolean(props.busyStage))
           data-testid="theme-toggle"
           @click="emit('toggleTheme')"
         >
-          {{ theme === 'dark' ? '☀️' : '🌙' }}
+          <span aria-hidden="true">{{ theme === 'dark' ? '☀️' : '🌙' }}</span>
         </button>
         <label class="select-pill">
           <span>{{ languageName(uiLang) }}</span>
