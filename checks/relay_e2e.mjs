@@ -188,17 +188,37 @@ async function runForBrowser(engineName, browserType, javaCp) {
     await page.selectOption('[data-testid="chat-language"]', 'en')
     await page.waitForSelector('[data-testid="join-btn"]')
 
-    if (SCREENSHOT_DIR && engineName === 'chromium') {
-      await page.screenshot({ path: join(SCREENSHOT_DIR, 'live-web-landing-light.png') })
+    {
+      const capture = async name => {
+        if (SCREENSHOT_DIR && engineName === 'chromium') await page.screenshot({ path: join(SCREENSHOT_DIR, name) })
+      }
+      await page.waitForFunction(() => document.querySelector('.art-box img')?.complete)
+      await page.waitForTimeout(300)
+      await capture('live-web-landing-light.png')
+      const joinButton = page.getByTestId('join-btn')
+      const initial = await joinButton.boundingBox()
+      assert(initial && initial.height >= 48)
+      await joinButton.hover()
+      await page.mouse.down()
+      await page.waitForTimeout(125)
+      const held = await joinButton.boundingBox()
+      assert(held && held.width < initial.width && held.width >= initial.width * .96, 'Unexpected press scale')
+      await capture('live-web-landing-pressed.png')
+      await page.mouse.move(2, 2)
+      await page.mouse.up()
+      await page.waitForTimeout(230)
+      assert(Math.abs((await joinButton.boundingBox()).width - initial.width) < 1)
       await page.click('[data-testid="theme-toggle"]')
       await page.waitForFunction(() => {
         const img = document.querySelector('.art-box img')
         return document.documentElement.dataset.theme === 'dark' && img && img.complete && img.getAttribute('src')?.includes('dark')
       })
       await page.waitForTimeout(250)
-      await page.screenshot({ path: join(SCREENSHOT_DIR, 'live-web-landing-dark.png') })
+      await capture('live-web-landing-dark.png')
       await page.click('[data-testid="theme-toggle"]')
-      await page.waitForTimeout(250)
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+      await page.waitForTimeout(300)
+      console.log(`[${engineName}] PASS: press, slide off, release and theme round trip`)
     }
 
     await page.evaluate(() => { window.motionSamples.start = performance.now() })
@@ -236,9 +256,18 @@ async function runForBrowser(engineName, browserType, javaCp) {
     await page.locator('.end-actions').waitFor({ state: 'detached' })
     const inputWidth = () => page.getByTestId('chat-input').evaluate(el => el.clientWidth)
     const beforeTyping = await inputWidth()
+    const controls = await page.locator('.chat-toolbar button').evaluateAll(buttons =>
+      buttons.map(b => b.getBoundingClientRect().height))
+    assert(controls.length >= 3 && controls.every(height => height === 44), 'Chat actions should align on one 44px row')
+    assert(await page.getByTestId('voice-btn').evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return box.width >= 44 && box.height >= 44 && !!el.querySelector('svg') &&
+        getComputedStyle(el, '::after').content === 'none'
+    }), 'Voice control is undersized or covered')
     // 4. Guest sends English text -> Java Host receives plaintext & sends encrypted RECEIPT -> Delivered
     await page.fill('[data-testid="chat-input"]', 'Where is the train station?')
     assert.equal(await inputWidth(), beforeTyping, 'Input changed width on mic/send swap')
+    assert(await page.getByTestId('send-btn').locator('svg').isVisible())
     await page.click('[data-testid="send-btn"]')
     await page.waitForFunction(
       () => document.querySelector('[data-testid="msg-out-1"] [data-testid="delivery-status"]')?.textContent?.includes('已送达'), undefined,

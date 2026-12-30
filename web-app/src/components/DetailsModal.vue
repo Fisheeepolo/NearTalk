@@ -158,9 +158,15 @@ const showRelayCredit = computed(() => props.transport === 'relay')
   margin: 0;
 }
 .details-credits a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--brand);
   font-weight: 600;
   text-decoration: none;
+}
+.details-credits p {
+  line-height: 1.75;
 }
 .details-disclaimer {
   font-size: 11.5px;

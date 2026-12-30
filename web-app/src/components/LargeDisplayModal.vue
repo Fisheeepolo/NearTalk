@@ -66,20 +66,20 @@ watch(() => props.open, (isOpen) => {
         <div class="large-controls">
           <button
             type="button"
-            class="btn-pill"
+            class="btn-pill size-step-btn"
             :disabled="fontSize <= MIN_FONT_SIZE"
             @click="adjustFontSize(-FONT_STEP)"
           >
-            A-
+            <span class="pill-content">A-</span>
           </button>
           <span class="large-size">{{ fontSize }}px</span>
           <button
             type="button"
-            class="btn-pill"
+            class="btn-pill size-step-btn"
             :disabled="fontSize >= MAX_FONT_SIZE"
             @click="adjustFontSize(FONT_STEP)"
           >
-            A+
+            <span class="pill-content">A+</span>
           </button>
           <button
             type="button"
@@ -88,7 +88,7 @@ watch(() => props.open, (isOpen) => {
             :aria-pressed="rotated"
             @click="toggleRotate"
           >
-            {{ t.rotate180 }}
+            <span class="pill-content">{{ t.rotate180 }}</span>
           </button>
         </div>
       </section>

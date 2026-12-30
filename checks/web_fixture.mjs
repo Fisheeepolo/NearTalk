@@ -42,7 +42,8 @@ export async function recordMotion(page) {
       }).observe({ type: 'longtask' })
     }
     document.addEventListener('transitionstart', e => {
-      if (e.propertyName === 'transform') samples.transitions.push(e.target.className)
+      // SVGElement.className is an SVGAnimatedString, unlike HTMLElement.className.
+      if (e.propertyName === 'transform') samples.transitions.push(e.target.getAttribute('class') ?? '')
     }, true)
   })
   return errors

@@ -56,6 +56,38 @@ const chatLang = ref<string>(detectChatLang())
 const theme = ref<'light' | 'dark'>(
   window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 )
+let nextTheme = theme.value
+let themeTransition: ViewTransition | undefined
+let themeTimer: number | undefined
+
+function toggleTheme() {
+  nextTheme = nextTheme === 'light' ? 'dark' : 'light'
+  themeTransition?.skipTransition()
+  const root = document.documentElement
+  window.clearTimeout(themeTimer)
+  root.classList.remove('theme-fade')
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    theme.value = nextTheme
+    return
+  }
+  if (document.startViewTransition) {
+    // Read the latest choice inside the callback so rapid taps cannot replay a stale change.
+    const transition = document.startViewTransition(() => {
+      theme.value = nextTheme
+      return nextTick()
+    })
+    themeTransition = transition
+    // Skipping an in-flight transition rejects ready, but the update still runs.
+    void transition.ready.catch(() => {})
+    void transition.finished.then(() => {
+      if (themeTransition === transition) themeTransition = undefined
+    })
+  } else {
+    root.classList.add('theme-fade')
+    theme.value = nextTheme
+    themeTimer = window.setTimeout(() => root.classList.remove('theme-fade'), 240)
+  }
+}
 const t = computed(() => locales[uiLang.value])
 
 watch(
@@ -641,6 +673,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  themeTransition?.skipTransition()
+  window.clearTimeout(themeTimer)
+  document.documentElement.classList.remove('theme-fade')
   window.removeEventListener('hashchange', routeFromHash)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   resetAll()
@@ -664,7 +699,7 @@ onBeforeUnmount(() => {
       @update:ui-lang="uiLang = $event"
       @update:chat-lang="chatLang = $event"
       @update:online-trans-enabled="onlineTransEnabled = $event"
-      @toggle-theme="theme = theme === 'dark' ? 'light' : 'dark'"
+      @toggle-theme="toggleTheme"
       @connect="startJoin"
       @cancel="cancelJoin"
       @copy-link="copyPrivateLink"
@@ -696,7 +731,7 @@ onBeforeUnmount(() => {
       @enlarge="openLargeForMessage"
       @open-details="showDetails = true"
       @open-phrases="showPhrases = true"
-      @toggle-theme="theme = theme === 'dark' ? 'light' : 'dark'"
+      @toggle-theme="toggleTheme"
       @request-end="handleRequestEnd"
       @voice-tap="voice.toggleRecord()"
       @voice-cancel="voice.discardOrCancel()"
@@ -750,3 +785,20 @@ onBeforeUnmount(() => {
     </div>
   </Transition>
 </template>
+
+<style>
+/* Only the theme switch uses same-document view transitions. No scale or slide. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: ease-in-out;
+  pointer-events: none;
+}
+::view-transition { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-fade, html.theme-fade :where(body, #app, .shell, .card, .chat-header, .composer, .bubble, select, textarea) {
+    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+  }
+}
+</style>

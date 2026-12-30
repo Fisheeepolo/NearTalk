@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ThemeIcon from './ThemeIcon.vue'
 import { computed } from 'vue'
 import { LANGS, languageName } from '../protocol/constants'
 import { UI_LANGS, type UiLang, type UiStrings } from '../i18n/locales'
@@ -101,18 +102,21 @@ const isBusy = computed(() => Boolean(props.busyStage))
       <div class="topbar-tools">
         <button
           type="button"
-          class="btn-icon sm"
+          class="btn-icon sm reset-control"
           :aria-label="theme === 'dark' ? t.themeLight : t.themeDark"
           :title="theme === 'dark' ? t.themeLight : t.themeDark"
           data-testid="theme-toggle"
           @click="emit('toggleTheme')"
         >
-          <span aria-hidden="true">{{ theme === 'dark' ? '☀️' : '🌙' }}</span>
+          <ThemeIcon :dark="theme === 'dark'" />
         </button>
-        <label class="select-pill">
-          <span>{{ languageName(uiLang) }}</span>
-          <span aria-hidden="true">▾</span>
+        <label class="select-pill reset-control">
+          <span class="pill-content">
+            <span>{{ languageName(uiLang) }}</span>
+            <span aria-hidden="true">▾</span>
+          </span>
           <select
+            class="reset-control"
             :value="uiLang"
             :aria-label="t.ui"
             :disabled="isBusy"
@@ -150,14 +154,15 @@ const isBusy = computed(() => Boolean(props.busyStage))
       </div>
 
       <Transition name="fade-up">
-        <div v-if="canJoin" class="card">
-          <label class="field-row">
+        <div v-if="canJoin" class="card card-fields">
+          <label class="field-row reset-control">
             <span class="field-label">{{ t.language }}</span>
             <span class="field-value">
               <bdi>{{ languageName(chatLang) }}</bdi>
               <span aria-hidden="true">▾</span>
             </span>
             <select
+              class="reset-control"
               :value="chatLang"
               :aria-label="t.language"
               :disabled="isBusy"
@@ -172,8 +177,8 @@ const isBusy = computed(() => Boolean(props.busyStage))
 
           <div v-if="mode === 'relay'" class="field-row">
             <div>
-              <div class="field-value" style="font-size: 15px">{{ t.onlineTransToggle }}</div>
-              <div class="field-label" style="font-size: 12.5px; margin-top: 2px">
+              <div class="field-value toggle-label">{{ t.onlineTransToggle }}</div>
+              <div class="field-label toggle-state">
                 {{ onlineTransEnabled ? t.onlineTransOn : t.onlineTransOff }}
               </div>
             </div>
@@ -253,11 +258,11 @@ const isBusy = computed(() => Boolean(props.busyStage))
 
       <Transition name="fade-up">
         <footer v-if="!isBusy" class="footer-links">
-          <button type="button" data-testid="travel-open" @click="emit('openPhrases')">
+          <button type="button" class="btn-phrase" data-testid="travel-open" @click="emit('openPhrases')">
             📖 {{ t.travelPhrases }}
           </button>
           <span style="opacity: 0.3">|</span>
-          <button v-if="mode !== 'download'" type="button" @click="emit('openDownload')">
+          <button v-if="mode !== 'download'" type="button" class="btn-phrase" @click="emit('openDownload')">
             ⬇ {{ t.getApp }}
           </button>
         </footer>

@@ -103,8 +103,10 @@ function choosePhrase(item: PhrasePairItem): void {
         <TransitionGroup name="fade-up" tag="ul" class="phrase-list">
           <li v-for="item in pairs" :key="item.index">
             <button type="button" class="phrase-row" @click="choosePhrase(item)">
-              <span class="phrase-target" dir="auto">{{ item.target }}</span>
-              <span class="phrase-source" dir="auto">{{ item.source }}</span>
+              <span class="pill-content">
+                <span class="pill-label phrase-target" dir="auto">{{ item.target }}</span>
+                <span class="phrase-source" dir="auto">{{ item.source }}</span>
+              </span>
             </button>
           </li>
         </TransitionGroup>
@@ -140,9 +142,11 @@ function choosePhrase(item: PhrasePairItem): void {
 }
 .swap-btn {
   flex: none;
+  width: 44px;
+  height: 44px;
+  margin-inline: -6px;
   font-size: 18px;
   color: var(--brand);
-  margin: 0 -4px;
 }
 .phrase-search {
   flex: none;
@@ -154,11 +158,6 @@ function choosePhrase(item: PhrasePairItem): void {
   background: var(--paper);
   color: var(--ink);
   font-size: 15px;
-}
-.phrase-search:focus {
-  outline: none;
-  border-color: var(--brand);
-  box-shadow: 0 0 0 2px var(--rail);
 }
 .phrase-list {
   list-style: none;

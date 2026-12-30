@@ -35,7 +35,35 @@ describe('guest transitions and session state', () => {
     await view.get('[data-testid="join-btn"]').trigger('click')
     await flushPromises()
   })
-  afterEach(() => view.unmount())
+  afterEach(() => {
+    view.unmount()
+    vi.restoreAllMocks()
+  })
+
+  it('preserves the active chat and unsubmitted text across a theme change', async () => {
+    const input = view.get('textarea')
+    await input.setValue('keep this')
+    const oldTheme = document.documentElement.dataset.theme
+    await view.get('[data-testid="chat-theme-toggle"]').trigger('click')
+    await flushPromises()
+    expect(document.documentElement.dataset.theme).not.toBe(oldTheme)
+    expect(view.get('textarea').element).toBe(input.element)
+    expect(input.element.value).toBe('keep this')
+    expect(close).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('changes theme immediately without a transition when reduced motion is requested', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+    const root = document.documentElement
+    const initial = root.dataset.theme
+    const toggle = view.get('[data-testid="chat-theme-toggle"]')
+    await toggle.trigger('click')
+    expect(root.dataset.theme).not.toBe(initial)
+    expect(root.classList.contains('theme-fade')).toBe(false)
+    await toggle.trigger('click')
+    expect(root.dataset.theme).toBe(initial)
+  })
 
   it('stops translating, marks only unconfirmed messages unknown and keeps the draft on loss', async () => {
     const input = view.get('textarea')

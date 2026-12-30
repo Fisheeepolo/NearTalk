@@ -1,5 +1,5 @@
 /* NearTalk Web Guest Theme — Finalized Light (Deep Teal Minimal) & Dark Scheme B (Twilight Indigo & Warm Champagne) */
-/* 动效常量、按钮五态质感与状态过渡类集中在 motion.css（见任务单 UI-B） */
+/* 动效常量、按钮五态质感与状态过渡类集中在 motion.css（任务 UI-F） */
 @import './motion.css';
 * { box-sizing: border-box; }
 
@@ -30,6 +30,18 @@
   --surface-solid: #ffffff;
   --surface-ink-a: rgba(20, 47, 42, 0.06);
   --surface-ink-b: rgba(20, 47, 42, 0.1);
+  --control-tint: #edf6f2;
+  --control-pressed: #e2f0ea;
+  --action-edge: rgba(8, 64, 53, 0.2);
+  --action-highlight: rgba(255, 255, 255, 0.37);
+  --action-shadow: rgba(5, 91, 76, 0.13);
+  --tile-shadow: rgba(18, 59, 50, 0.055);
+  --raised-edge: rgba(8, 64, 53, 0.095);
+  --disabled-edge: #d7e2dd;
+  --disabled-fill: #edf1ef;
+  --disabled-ink: #657771;
+  --disabled-opacity: 0.65;
+  --disabled-main-opacity: 0.65;
   color-scheme: light;
 }
 
@@ -60,6 +72,18 @@
   --surface-solid: #161c2c;
   --surface-ink-a: rgba(242, 244, 251, 0.07);
   --surface-ink-b: rgba(242, 244, 251, 0.12);
+  --control-tint: #202c46;
+  --control-pressed: #2b3b5b;
+  --action-edge: rgba(159, 188, 255, 0.26);
+  --action-highlight: rgba(229, 238, 255, 0.32);
+  --action-shadow: rgba(2, 5, 18, 0.36);
+  --tile-shadow: rgba(2, 5, 18, 0.2);
+  --raised-edge: rgba(185, 204, 255, 0.12);
+  --disabled-edge: rgba(188, 208, 255, 0.08);
+  --disabled-fill: #1b2131;
+  --disabled-ink: #8796b1;
+  --disabled-opacity: 0.72;
+  --disabled-main-opacity: 0.56;
   color-scheme: dark;
 }
 
@@ -103,6 +127,7 @@ button, select, input, textarea {
   min-width: 0;
 }
 button, select { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button { -webkit-touch-callout: none; touch-action: manipulation; }
 button {
   display: inline-flex;
   align-items: center;
@@ -111,8 +136,12 @@ button {
 }
 /* 按钮的 transition / :active / :disabled / :focus-visible 统一见 motion.css */
 input:focus-visible, textarea:focus-visible, select:focus-visible {
-  outline: 2.5px solid #eaa540;
+  outline: 2.5px solid var(--focus-ring);
   outline-offset: 2px;
+}
+.select-pill select:focus-visible,
+.field-row select:focus-visible {
+  outline: none;
 }
 
 .card {
@@ -130,6 +159,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   color: var(--on-forest);
   font-size: 17px;
   font-weight: 650;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 /* .btn-primary 的表面/阴影/五态在 motion.css */
 
@@ -144,7 +176,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 
 .btn-pill {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: 20px;
   color: var(--ink);
@@ -207,10 +239,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 12px;
+  height: 44px;
+  padding: 0 3px;
   border-radius: 20px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 580;
   max-width: 148px;
   min-width: 0;
@@ -222,11 +254,70 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 .select-pill select {
   position: absolute;
-  inset: 0;
-  opacity: 0;
+  z-index: 1;
+  height: 44px;
   width: 100%;
-  height: 100%;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  margin-block: -22px;
+  opacity: 0;
+  padding: 0;
+  -webkit-appearance: none;
+  appearance: none;
 }
+.select-pill:has(select:focus-visible) {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.select-pill:has(select:focus-visible) select {
+  outline: none;
+}
+.select-pill:has(select:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+.select-pill select:disabled {
+  cursor: default;
+}
+.select-pill .pill-content {
+  flex: 1 1 auto;
+  justify-content: space-between;
+  padding: 0 9px;
+}
+.phrase-row { padding: 0; }
+.phrase-row .pill-content {
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 11px 14px;
+  gap: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.phrase-row .pill-label { flex: 1 1 auto; min-width: 0; white-space: normal; }
+.pill-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  block-size: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.chat-header-row > .btn-pill { padding: 0; min-width: 0; }
+.end-chat-btn .pill-content { padding: 0 12px; max-width: 100%; }
+.chat-header-row > .end-chat-btn .pill-content { justify-content: flex-start; }
+.end-chat-btn .pill-label,
+.phrase-btn .pill-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: manual;
+}
+.btn-icon .pill-content { gap: 0; }
+.rotate-btn .pill-content { padding-inline: 5px; }
+.large-controls .btn-pill:not(.rotate-btn) .pill-content { padding-inline: 13px; }
 
 /* Landing */
 .landing-body {
@@ -319,10 +410,29 @@ a.app-card:hover {
 }
 .field-row select {
   position: absolute;
-  inset: 0;
-  opacity: 0;
+  height: 44px;
   width: 100%;
-  height: 100%;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  margin-block: -22px;
+  opacity: 0;
+  padding: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.field-row:has(select:focus-visible) {
+  border-radius: 13px;
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+.field-row:has(select:focus-visible) select {
+  outline: none;
+}
+.field-row:has(select:disabled) .field-value {
+  opacity: 0.55;
+}
+.field-row select:disabled {
+  cursor: default;
 }
 .field-label {
   font-size: 14px;
@@ -337,32 +447,6 @@ a.app-card:hover {
   gap: 6px;
 }
 
-.toggle-switch {
-  width: 44px;
-  height: 26px;
-  border-radius: 14px;
-  background: var(--light);
-  position: relative;
-  flex: none;
-  transition: background-color var(--dur-fast) var(--ease-standard);
-}
-.toggle-switch::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #ffffff;
-  transition: transform var(--dur-fast) var(--ease-standard);
-}
-.toggle-switch.on {
-  background: var(--forest);
-}
-.toggle-switch.on::after {
-  transform: translateX(18px);
-}
 
 .notice-box {
   font-size: 13px;
@@ -391,6 +475,7 @@ a.app-card:hover {
   padding-top: 8px;
 }
 .footer-links a, .footer-links button {
+  min-height: 44px;
   font-size: 14px;
   font-weight: 600;
   color: var(--brand);
@@ -424,6 +509,7 @@ a.app-card:hover {
   gap: 8px;
 }
 .chat-peer-btn {
+  min-height: 44px;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -460,11 +546,13 @@ a.app-card:hover {
 .chat-toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .chat-toolbar .btn-pill {
-  min-height: 38px;
-  padding: 3px 9px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 10px;
   font-size: 12.5px;
 }
 .chat-toolbar .btn-pill.pill-active {
@@ -473,9 +561,15 @@ a.app-card:hover {
   border-color: var(--brand);
 }
 .chat-toolbar .btn-icon {
-  /* 44px 热区 + .sm 可见圆形 34px */
+  /* 48px 热区 + .sm 可见圆角底 36px */
   margin-inline-start: auto;
   font-size: 14px;
+}
+.chat-toolbar .btn-icon.sm {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex: none;
 }
 
 .chat-banner {
@@ -503,7 +597,7 @@ a.app-card:hover {
   text-decoration: underline;
   flex: none;
   font-size: 12.5px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 10px;
   margin-inline-end: 4px;
   border-radius: 10px;
@@ -529,6 +623,9 @@ a.app-card:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.bubble-list > .msg-row {
+  flex: none;
 }
 /* TransitionGroup 离场元素 position:absolute 的定位锚点就是 .transcript（position:relative） */
 
@@ -607,12 +704,17 @@ a.app-card:hover {
   color: var(--soft);
 }
 .bubble-actions button {
+  min-height: 44px;
   font-size: 12px;
   font-weight: 620;
   color: var(--brand);
-  padding: 2px 6px;
-  border-radius: 8px;
-  background: var(--rail);
+  padding: 0 10px;
+  border-radius: 12px;
+  background-color: var(--rail);
+  border: 1px solid var(--raised-edge);
+}
+.msg-row.mine .bubble-actions {
+  color: var(--rail);
 }
 .bubble-warn {
   margin-top: 6px;
@@ -650,13 +752,14 @@ a.app-card:hover {
 }
 
 .jump-bottom {
+  min-height: 44px;
   padding: 7px 14px;
   border-radius: 20px;
   color: #ffffff;
   font-size: 13px;
   font-weight: 620;
 }
-/* 回到底部按钮的过渡包裹层：sticky 定位放在包裹层上，入场走淡入 + 上移 8px */
+/* 回到底部按钮的过渡包裹层：sticky 定位放在包裹层上，入场只淡入。 */
 .jump-wrap {
   position: sticky;
   bottom: 8px;
@@ -691,8 +794,8 @@ a.app-card:hover {
   font-size: 13px;
 }
 .voice-bar button {
+  min-height: 44px;
   font-weight: 650;
-  min-height: 32px;
   padding: 0 10px;
   border-radius: 10px;
 }
@@ -737,7 +840,7 @@ a.app-card:hover {
 }
 .composer-btn.recording {
   background: var(--rust);
-  color: #ffffff;
+  color: var(--on-danger);
 }
 .composer-status {
   font-size: 12px;
@@ -761,7 +864,7 @@ a.app-card:hover {
   justify-content: center;
   padding: 12px;
 }
-/* 窄屏（< 600px）面板贴底滑入；宽屏居中 scale(.96)+淡入（见 motion.css .modal-*） */
+/* 窄屏（< 600px）面板微移淡入；宽屏居中微移淡入（见 motion.css .modal-*） */
 @media (min-width: 600px) {
   .modal-backdrop { align-items: center; }
 }
@@ -777,6 +880,7 @@ a.app-card:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-block-end: max(18px, env(safe-area-inset-bottom));
   overflow: auto;
   overscroll-behavior: contain;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
@@ -784,6 +888,7 @@ a.app-card:hover {
 .end-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: 10px;
   margin-top: 8px;
   overflow-wrap: anywhere;
@@ -842,22 +947,61 @@ a.app-card:hover {
 }
 .large-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 10px;
 }
 
 @media (max-width: 360px) {
   .topbar { padding-inline: 12px; }
+  .topbar-tools { gap: 4px; }
   .modal-sheet { padding: 14px; gap: 10px; }
   .chat-header { padding-inline: 10px; }
   .chat-toolbar .btn-pill { padding-inline: 6px; }
   .landing-title { font-size: 23px; }
   .brand { font-size: 18px; }
-  .select-pill { max-width: 112px; padding: 0 9px; font-size: 12px; }
+  .select-pill { max-width: 112px; font-size: 12.5px; }
   .bubble-translated { font-size: 16.5px; }
 }
 
-@media (max-height: 460px) {
+@media (prefers-reduced-motion: reduce) {
+  .large-stage {
+    transition: none;
+  }
+}
+
+@media (max-height: 568px) {
+  .topbar { padding-block: 8px; }
+  .landing-body { padding-block: 4px 12px; gap: 10px; }
+  .art-box { height: clamp(112px, 22dvh, 148px); }
   .chat-header { max-height: 45dvh; overflow-y: auto; padding-block: 3px; }
   .composer-wrap { padding-block: 4px; }
+}
+
+/* 窄屏/大字：让文本断行和滚动，工具保持热区，不挤压输入区。 */
+.select-pill { flex: 0 1 auto; min-width: 0; }
+.chat-header-row > .chat-peer-btn { flex-basis: 0; }
+.chat-toolbar .btn-pill { flex: 0 1 auto; }
+.brand > span { overflow-wrap: anywhere; }
+.toggle-switch { max-width: 100%; }
+.topbar-tools .btn-icon.sm { flex: 1 0 44px; }
+.card-fields > .field-row { flex-wrap: wrap; }
+.card-fields > .field-switch { justify-content: flex-start; }
+.card-fields > .field-switch > div:first-child { flex: 1 1 8rem; min-width: 0; }
+.card-fields > .field-row > .toggle-switch { flex: 0 0 44px; }
+.toggle-label { font-size: 0.9375rem; overflow-wrap: anywhere; }
+.toggle-state { font-size: 0.78125rem; margin-top: 2px; overflow-wrap: anywhere; }
+.phrase-row {
+  min-height: 48px;
+  padding-block: 0;
+}
+.composer-btn { min-width: 44px; min-height: 44px; height: auto; aspect-ratio: 1; }
+.composer-form textarea { flex: 1 1 0; min-width: 0; }
+.modal-sheet > :is(.btn-primary, .btn-secondary, .btn-danger) { flex: none; }
+
+@media (max-width: 360px) {
+  .select-pill { max-width: min(112px, 38vw); }
+  .chat-header-row > .btn-pill { max-width: 42%; flex-shrink: 1; }
+  .end-actions { grid-template-columns: minmax(0, 1fr); }
 }

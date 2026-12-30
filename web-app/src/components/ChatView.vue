@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ThemeIcon from './ThemeIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MAX_TEXT_BYTES, hasText, languageName, utf8Bytes } from '../protocol/constants'
 import type { UiStrings } from '../i18n/locales'
@@ -214,8 +215,10 @@ function onKeydown(e: KeyboardEvent) {
           </span>
         </button>
 
-        <button type="button" class="btn-pill" data-testid="end-chat-btn" @click="emit('requestEnd')">
-          {{ disconnected ? t.clearAndExit : t.end }}
+        <button type="button" class="btn-pill end-chat-btn" data-testid="end-chat-btn" @click="emit('requestEnd')">
+          <span class="pill-content">
+            <span class="pill-label">{{ disconnected ? t.clearAndExit : t.end }}</span>
+          </span>
         </button>
       </div>
 
@@ -229,21 +232,26 @@ function onKeydown(e: KeyboardEvent) {
           data-testid="chat-online-trans-toggle"
           @click="emit('toggleOnlineTrans')"
         >
-          {{ onlineTransEnabled ? '🌐 ' + t.onlineTransToggle : '📱 ' + t.onlineTransToggle }}
+          <span class="pill-content">
+            <span class="pill-label">{{ onlineTransEnabled ? '🌐 ' + t.onlineTransToggle : '📱 ' + t.onlineTransToggle }}</span>
+          </span>
         </button>
 
-        <button type="button" class="btn-pill" :aria-label="t.travelPhrases" @click="emit('openPhrases')">
-          📖 {{ t.travelPhrases }}
+        <button type="button" class="btn-pill phrase-btn" :aria-label="t.travelPhrases" @click="emit('openPhrases')">
+          <span class="pill-content">
+            <span aria-hidden="true">📖</span>
+            <span class="pill-label">{{ t.travelPhrases }}</span>
+          </span>
         </button>
 
         <button
           type="button"
-          class="btn-icon sm"
+          class="btn-icon sm reset-control"
           :aria-label="theme === 'dark' ? t.themeLight : t.themeDark"
           data-testid="chat-theme-toggle"
           @click="emit('toggleTheme')"
         >
-          <span aria-hidden="true">{{ theme === 'dark' ? '☀️' : '🌙' }}</span>
+          <ThemeIcon :dark="theme === 'dark'" />
         </button>
       </div>
 
@@ -427,7 +435,13 @@ function onKeydown(e: KeyboardEvent) {
               data-testid="voice-btn"
               @click="emit('voiceTap')"
             >
-              {{ voiceState.phase === 'recording' ? '■' : '🎤' }}
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <rect v-if="voiceState.phase === 'recording'" x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                <g v-else>
+                  <rect x="9" y="2" width="6" height="13" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
+                </g>
+              </svg>
             </button>
             <button
               v-else-if="showSendButton"
@@ -438,7 +452,9 @@ function onKeydown(e: KeyboardEvent) {
               :aria-label="t.send"
               data-testid="send-btn"
             >
-              ↑
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20V4m-7 7 7-7 7 7" />
+              </svg>
             </button>
           </Transition>
         </div>
