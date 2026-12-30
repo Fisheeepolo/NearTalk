@@ -26,9 +26,7 @@ final class SpeechGate implements AutoCloseable {
         env=OrtEnvironment.getEnvironment();
         env.setTelemetry(false);
         try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()){
-            options.setIntraOpNumThreads(1);
-            options.setInterOpNumThreads(1);
-            options.addConfigEntry("session.intra_op.allow_spinning","0");
+            OnDeviceOrt.configure(options,1);
             session=env.createSession(model.getAbsolutePath(),options);
         }
     }

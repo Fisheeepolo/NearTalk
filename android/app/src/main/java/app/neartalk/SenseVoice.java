@@ -77,11 +77,9 @@ final class SenseVoice implements AutoCloseable {
         env=OrtEnvironment.getEnvironment();
         env.setTelemetry(false);
         try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()) {
-            options.setIntraOpNumThreads(Math.min(4,threads));
-            options.setInterOpNumThreads(1);
+            OnDeviceOrt.configure(options,Math.min(4,threads));
             options.setMemoryPatternOptimization(false);
             options.setCPUArenaAllocator(false);
-            options.addConfigEntry("session.intra_op.allow_spinning","0");
             session=env.createSession(new File(dir,"model.int8.onnx").getPath(),options);
         }
         try {

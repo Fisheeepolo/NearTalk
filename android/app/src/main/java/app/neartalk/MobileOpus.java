@@ -28,11 +28,9 @@ final class MobileOpus implements AutoCloseable {
         env=OrtEnvironment.getEnvironment();
         env.setTelemetry(false);
         try(OrtSession.SessionOptions opts=new OrtSession.SessionOptions()) {
-            opts.setIntraOpNumThreads(threads);
-            opts.setInterOpNumThreads(1);
+            OnDeviceOrt.configure(opts,threads);
             opts.setMemoryPatternOptimization(false);
             opts.setCPUArenaAllocator(false);
-            opts.addConfigEntry("session.intra_op.allow_spinning","0");
             encoder=env.createSession(new File(dir,lang+"-encoder.onnx").getPath(),opts);
             try {
                 decoder=env.createSession(new File(dir,lang+"-decoder.onnx").getPath(),opts);
