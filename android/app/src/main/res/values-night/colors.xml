@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NearTalk dark palette: Scheme B "Twilight Indigo &amp; Warm Champagne" (finalized). -->
+<resources>
+    <color name="nt_page">#0E121E</color>
+    <color name="nt_surface">#161C2C</color>
+    <color name="nt_surface_variant">#1E263D</color>
+    <color name="nt_ink">#F2F4FB</color>
+    <color name="nt_soft">#93A0BD</color>
+    <color name="nt_light">#7A87A6</color>
+    <color name="nt_line">#1FBCD0FF</color>
+    <color name="nt_brand">#7DA8FF</color>
+    <color name="nt_primary">#4C7DF7</color>
+    <color name="nt_primary_on">#FFFFFF</color>
+    <color name="nt_active">#A5C4FF</color>
+    <color name="nt_rail">#1A243D</color>
+    <color name="nt_hint">#1C2640</color>
+    <color name="nt_butter">#232238</color>
+    <color name="nt_honey">#F6C76B</color>
+    <color name="nt_rose">#2E1C28</color>
+    <color name="nt_rust">#FB8D8D</color>
+    <color name="nt_bubble_out">#3562D6</color>
+    <color name="nt_bubble_in">#1A2135</color>
+    <color name="nt_led_online">#34D399</color>
+    <color name="nt_led_warn">#F6C76B</color>
+    <color name="nt_qr_bg">#F4F5F9</color>
+    <color name="nt_banner_bg">#231F31</color>
+    <color name="nt_banner_ink">#F7CE7A</color>
+</resources>

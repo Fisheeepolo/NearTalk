@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Beranda dan pintu masuk -->
+    <string name="nt_home_face_to_face">Terjemahan tatap muka</string>
+    <string name="nt_home_face_desc">Satu ponsel di antara kalian. Tahan untuk berbicara, tampilkan terjemahan besar.</string>
+    <string name="nt_home_invite">Undang ponsel lain</string>
+    <string name="nt_home_invite_desc">Bagikan kode atau temukan satu sama lain langsung</string>
+    <string name="nt_home_scan">Pindai kode</string>
+    <string name="nt_home_scan_desc">Bergabung dengan kode dari ponsel lain</string>
+    <string name="nt_home_phrases">Frasa perjalanan</string>
+    <string name="nt_home_phrases_desc">Frasa umum dalam 60 bahasa</string>
+    <string name="nt_home_share_app">Bagikan aplikasi</string>
+    <string name="nt_home_settings">Pengaturan</string>
+    <string name="nt_home_online_ready">Online siap</string>
+    <string name="nt_home_offline_only">Hanya offline</string>
+    <string name="nt_home_pack_ready">Paket bahasa siap</string>
+    <string name="nt_home_pack_missing">Paket bahasa belum ada</string>
+    <!-- Mode undangan -->
+    <string name="nt_invite_title">Undang ponsel lain</string>
+    <string name="nt_invite_tab_online">Undangan online</string>
+    <string name="nt_invite_tab_ble_guest">Tamu Bluetooth</string>
+    <string name="nt_invite_tab_ble_app">Aplikasi Bluetooth</string>
+    <string name="nt_invite_online_hint">Minta ponsel lain memindai kode ini, atau bagikan tautannya.</string>
+    <string name="nt_invite_online_consent">Undangan online mengirim teks dan permintaan terjemahan melalui server relay.</string>
+    <string name="nt_invite_ble_hint">Dekatkan kedua ponsel dan nyalakan Bluetooth.</string>
+    <string name="nt_invite_ble_guest_hint">Pilih ponsel lain di daftar Bluetooth.</string>
+    <string name="nt_invite_waiting_sec">Menunggu · %1$d dtk</string>
+    <string name="nt_invite_expired">Kode kedaluwarsa</string>
+    <string name="nt_invite_refresh">Kode baru</string>
+    <string name="nt_invite_creating">Membuat kode…</string>
+    <string name="nt_invite_server_fail">Tidak dapat terhubung ke server relay. Periksa koneksi lalu coba lagi.</string>
+    <string name="nt_invite_switch_ble">Gunakan Bluetooth</string>
+    <string name="nt_invite_switch_local">Gunakan satu ponsel</string>
+    <string name="nt_invite_in_person_only">Hanya berfungsi saat berdekatan</string>
+    <string name="nt_invite_relay_disabled">Server relay dimatikan.</string>
+    <!-- Obrolan dan status -->
+    <string name="nt_chat_connected_online">Terhubung online</string>
+    <string name="nt_chat_connected_ble">Terhubung lewat Bluetooth</string>
+    <string name="nt_chat_end">Akhiri</string>
+    <string name="nt_chat_end_title">Akhiri obrolan?</string>
+    <string name="nt_chat_end_msg">Pesan di ponsel ini akan dihapus.</string>
+    <string name="nt_chat_input_hint">Pesan</string>
+    <string name="nt_chat_send">Kirim</string>
+    <string name="nt_chat_hold_speak">Tahan untuk berbicara</string>
+    <string name="nt_chat_empty_hint">Ketik pesan atau tahan untuk berbicara.</string>
+    <string name="nt_chat_sending">Mengirim…</string>
+    <string name="nt_chat_delivered">Terkirim</string>
+    <string name="nt_chat_delivery_unknown">Status pengiriman tidak diketahui</string>
+    <string name="nt_chat_translating">Menerjemahkan…</string>
+    <string name="nt_chat_trans_unavailable">Terjemahan tidak tersedia</string>
+    <string name="nt_chat_trans_retry">Coba terjemahkan lagi</string>
+    <string name="nt_chat_source_online">Diterjemahkan online</string>
+    <string name="nt_chat_source_opus">Diterjemahkan offline (suara penuh)</string>
+    <string name="nt_chat_source_standard">Diterjemahkan offline</string>
+    <string name="nt_chat_source_host">Diterjemahkan oleh ponsel host</string>
+    <string name="nt_chat_online_toggle">Terjemahan online</string>
+    <string name="nt_chat_online_banner_timeout">Terjemahan online habis waktu. Pesan tetap dikirim.</string>
+    <string name="nt_chat_disconnected_banner">Koneksi terputus</string>
+    <string name="nt_chat_reconnect_new_code">Pindai kode baru untuk menyambung lagi</string>
+    <string name="nt_chat_draft_kept">Draf disimpan. Tidak ada yang dikirim ulang.</string>
+    <string name="nt_chat_details">Detail</string>
+    <string name="nt_chat_bytes_limit">Lebih dari 600 byte. Pecah pesan ini.</string>
+    <string name="nt_chat_wait_delivery">Menunggu pengiriman…</string>
+    <!-- Terjemahan tatap muka dan teks besar -->
+    <string name="nt_local_title">Terjemahan tatap muka</string>
+    <string name="nt_local_input_hint">Ketik di sini untuk menerjemahkan</string>
+    <string name="nt_local_result_label">Terjemahan</string>
+    <string name="nt_local_enlarge">Perbesar teks</string>
+    <string name="nt_local_rotate">Putar 180°</string>
+    <string name="nt_local_copy">Salin</string>
+    <string name="nt_local_copied">Tersalin</string>
+    <string name="nt_local_clear">Hapus</string>
+    <string name="nt_local_clear_title">Hapus teks?</string>
+    <string name="nt_local_swap">Tukar bahasa</string>
+    <string name="nt_local_online_mode">Terjemahan online</string>
+    <string name="nt_local_offline_mode">Terjemahan offline</string>
+    <string name="nt_local_hold_hint">Tahan mikrofon untuk berbicara, lalu periksa teks sebelum ditunjukkan.</string>
+    <!-- Pengaturan dan bahasa -->
+    <string name="nt_settings_title">Pengaturan</string>
+    <string name="nt_settings_ui_lang">Bahasa antarmuka</string>
+    <string name="nt_settings_my_lang">Bahasa saya</string>
+    <string name="nt_settings_travel_langs">Bahasa perjalanan</string>
+    <string name="nt_settings_theme">Tema</string>
+    <string name="nt_settings_theme_system">Ikuti sistem</string>
+    <string name="nt_settings_theme_light">Terang</string>
+    <string name="nt_settings_theme_dark">Gelap</string>
+    <string name="nt_settings_relay_section">Server relay</string>
+    <string name="nt_settings_relay_enable">Gunakan server relay</string>
+    <string name="nt_settings_relay_url">Alamat server relay</string>
+    <string name="nt_settings_online_trans">Terjemahan online</string>
+    <string name="nt_settings_online_privacy">Teks hanya dikirim ke server relay saat terjemahan online aktif.</string>
+    <string name="nt_settings_offline_packs">Paket offline</string>
+    <string name="nt_settings_save">Simpan</string>
+    <string name="nt_settings_cancel">Batal</string>
+    <string name="nt_settings_ok">OK</string>
+    <string name="nt_settings_back">Kembali</string>
+    <string name="nt_settings_close">Tutup</string>
+    <!-- Frasa dan pemindaian -->
+    <string name="nt_phrases_title">Frasa perjalanan</string>
+    <string name="nt_phrases_search">Cari frasa</string>
+    <string name="nt_scan_title">Pindai kode</string>
+    <string name="nt_scan_hint">Arahkan kamera ke kode di ponsel lain.</string>
+    <string name="nt_scan_invalid">Kode ini tidak valid. Minta kode baru.</string>
+    <string name="nt_scan_joining_online">Bergabung ke obrolan online…</string>
+</resources>

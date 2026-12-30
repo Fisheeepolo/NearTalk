@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NearTalk light palette: Deep Teal Minimal (finalized prototype). -->
+<resources>
+    <color name="nt_page">#F4F7F5</color>
+    <color name="nt_surface">#FFFFFF</color>
+    <color name="nt_surface_variant">#E9EEED</color>
+    <color name="nt_ink">#142F2A</color>
+    <color name="nt_soft">#586E68</color>
+    <color name="nt_light">#687D76</color>
+    <color name="nt_line">#E1EAE5</color>
+    <color name="nt_brand">#076653</color>
+    <color name="nt_primary">#055B4C</color>
+    <color name="nt_primary_on">#FFFFFF</color>
+    <color name="nt_active">#055647</color>
+    <color name="nt_rail">#DBEFE7</color>
+    <color name="nt_hint">#E4F5EB</color>
+    <color name="nt_butter">#FFF0D5</color>
+    <color name="nt_honey">#9C570F</color>
+    <color name="nt_rose">#FFEDE5</color>
+    <color name="nt_rust">#A64020</color>
+    <color name="nt_bubble_out">#055B4C</color>
+    <color name="nt_bubble_in">#FFFFFF</color>
+    <color name="nt_led_online">#0DAB77</color>
+    <color name="nt_led_warn">#DE854B</color>
+    <color name="nt_qr_bg">#FFFFFF</color>
+    <color name="nt_banner_bg">#FFF0D5</color>
+    <color name="nt_banner_ink">#9C570F</color>
+</resources>

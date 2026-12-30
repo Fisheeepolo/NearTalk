@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ホームと入口 -->
+    <string name="nt_home_face_to_face">対面翻訳</string>
+    <string name="nt_home_face_desc">1台のスマホを間に置き、押して話すと大きな訳文を表示</string>
+    <string name="nt_home_invite">相手を招待</string>
+    <string name="nt_home_invite_desc">コードを出すか、お互いを直接見つける</string>
+    <string name="nt_home_scan">コードをスキャン</string>
+    <string name="nt_home_scan_desc">相手のスマホのコードをスキャンして参加</string>
+    <string name="nt_home_phrases">旅行フレーズ</string>
+    <string name="nt_home_phrases_desc">60言語のよく使うフレーズ</string>
+    <string name="nt_home_share_app">アプリを共有</string>
+    <string name="nt_home_settings">設定</string>
+    <string name="nt_home_online_ready">オンライン利用可</string>
+    <string name="nt_home_offline_only">オフライン専用</string>
+    <string name="nt_home_pack_ready">言語パック準備完了</string>
+    <string name="nt_home_pack_missing">言語パックがありません</string>
+    <!-- 招待モード -->
+    <string name="nt_invite_title">相手を招待</string>
+    <string name="nt_invite_tab_online">オンライン招待</string>
+    <string name="nt_invite_tab_ble_guest">Bluetooth ゲスト</string>
+    <string name="nt_invite_tab_ble_app">Bluetooth アプリ</string>
+    <string name="nt_invite_online_hint">相手にこのコードをスキャンしてもらうか、リンクを共有してください。</string>
+    <string name="nt_invite_online_consent">オンライン招待では、中継サーバーを通じてテキストと翻訳リクエストが送信されます。</string>
+    <string name="nt_invite_ble_hint">2台のスマホを近づけ、Bluetooth をオンにしてください。</string>
+    <string name="nt_invite_ble_guest_hint">Bluetooth リストから相手のスマホを選んでください。</string>
+    <string name="nt_invite_waiting_sec">待機中 · %1$d 秒</string>
+    <string name="nt_invite_expired">コードの期限切れ</string>
+    <string name="nt_invite_refresh">新しいコード</string>
+    <string name="nt_invite_creating">コードを生成中…</string>
+    <string name="nt_invite_server_fail">中継サーバーに接続できません。ネットワークを確認して再試行してください。</string>
+    <string name="nt_invite_switch_ble">Bluetooth に切り替える</string>
+    <string name="nt_invite_switch_local">1台のスマホに切り替える</string>
+    <string name="nt_invite_in_person_only">対面時のみ利用可</string>
+    <string name="nt_invite_relay_disabled">中継サーバーはオフです。</string>
+    <!-- チャットと状態 -->
+    <string name="nt_chat_connected_online">オンライン接続中</string>
+    <string name="nt_chat_connected_ble">Bluetooth で接続中</string>
+    <string name="nt_chat_end">終了</string>
+    <string name="nt_chat_end_title">チャットを終了しますか？</string>
+    <string name="nt_chat_end_msg">この端末のメッセージは削除されます。</string>
+    <string name="nt_chat_input_hint">メッセージを入力</string>
+    <string name="nt_chat_send">送信</string>
+    <string name="nt_chat_hold_speak">押して話す</string>
+    <string name="nt_chat_empty_hint">メッセージを入力するか、押して話してください。</string>
+    <string name="nt_chat_sending">送信中…</string>
+    <string name="nt_chat_delivered">送信済み</string>
+    <string name="nt_chat_delivery_unknown">送信状況不明</string>
+    <string name="nt_chat_translating">翻訳中…</string>
+    <string name="nt_chat_trans_unavailable">翻訳できません</string>
+    <string name="nt_chat_trans_retry">翻訳を再試行</string>
+    <string name="nt_chat_source_online">オンライン翻訳</string>
+    <string name="nt_chat_source_opus">オフライン翻訳（音声フル版）</string>
+    <string name="nt_chat_source_standard">オフライン翻訳</string>
+    <string name="nt_chat_source_host">ホストのスマホが翻訳</string>
+    <string name="nt_chat_online_toggle">オンライン翻訳</string>
+    <string name="nt_chat_online_banner_timeout">オンライン翻訳がタイムアウトしました。メッセージは送信中です。</string>
+    <string name="nt_chat_disconnected_banner">接続が切断されました</string>
+    <string name="nt_chat_reconnect_new_code">再接続するには新しいコードをスキャンしてください</string>
+    <string name="nt_chat_draft_kept">下書きは保存されています。自動再送はされません。</string>
+    <string name="nt_chat_details">詳細</string>
+    <string name="nt_chat_bytes_limit">600 バイトを超えています。メッセージを分割してください。</string>
+    <string name="nt_chat_wait_delivery">送信待ち…</string>
+    <!-- 対面翻訳と大きな文字表示 -->
+    <string name="nt_local_title">対面翻訳</string>
+    <string name="nt_local_input_hint">ここに入力して翻訳</string>
+    <string name="nt_local_result_label">訳文</string>
+    <string name="nt_local_enlarge">文字を拡大</string>
+    <string name="nt_local_rotate">180° 回転</string>
+    <string name="nt_local_copy">コピー</string>
+    <string name="nt_local_copied">コピーしました</string>
+    <string name="nt_local_clear">クリア</string>
+    <string name="nt_local_clear_title">テキストをクリアしますか？</string>
+    <string name="nt_local_swap">言語を入れ替え</string>
+    <string name="nt_local_online_mode">オンライン翻訳</string>
+    <string name="nt_local_offline_mode">オフライン翻訳</string>
+    <string name="nt_local_hold_hint">マイクを押して話し、確認してから相手に見せてください。</string>
+    <!-- 設定と言語 -->
+    <string name="nt_settings_title">設定</string>
+    <string name="nt_settings_ui_lang">表示言語</string>
+    <string name="nt_settings_my_lang">自分の言語</string>
+    <string name="nt_settings_travel_langs">旅行言語</string>
+    <string name="nt_settings_theme">テーマ</string>
+    <string name="nt_settings_theme_system">システムに従う</string>
+    <string name="nt_settings_theme_light">ライト</string>
+    <string name="nt_settings_theme_dark">ダーク</string>
+    <string name="nt_settings_relay_section">中継サーバー</string>
+    <string name="nt_settings_relay_enable">中継サーバーを使う</string>
+    <string name="nt_settings_relay_url">中継サーバーのアドレス</string>
+    <string name="nt_settings_online_trans">オンライン翻訳</string>
+    <string name="nt_settings_online_privacy">テキストはオンライン翻訳がオンのときだけ中継サーバーに送信されます。</string>
+    <string name="nt_settings_offline_packs">オフライン言語パック</string>
+    <string name="nt_settings_save">保存</string>
+    <string name="nt_settings_cancel">キャンセル</string>
+    <string name="nt_settings_ok">OK</string>
+    <string name="nt_settings_back">戻る</string>
+    <string name="nt_settings_close">閉じる</string>
+    <!-- フレーズとスキャン -->
+    <string name="nt_phrases_title">旅行フレーズ</string>
+    <string name="nt_phrases_search">フレーズを検索</string>
+    <string name="nt_scan_title">コードをスキャン</string>
+    <string name="nt_scan_hint">カメラを相手のスマホのコードに向けてください。</string>
+    <string name="nt_scan_invalid">このコードは無効です。相手に新しいコードを出してもらってください。</string>
+    <string name="nt_scan_joining_online">オンラインでチャットに参加中…</string>
+</resources>

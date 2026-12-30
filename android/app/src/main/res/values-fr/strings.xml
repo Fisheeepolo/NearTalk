@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accueil et accès -->
+    <string name="nt_home_face_to_face">Interprétation en face à face</string>
+    <string name="nt_home_face_desc">Un téléphone entre vous. Maintenez pour parler, affichez la grande traduction.</string>
+    <string name="nt_home_invite">Inviter l\'autre téléphone</string>
+    <string name="nt_home_invite_desc">Partagez un code ou trouvez-vous directement</string>
+    <string name="nt_home_scan">Scanner un code</string>
+    <string name="nt_home_scan_desc">Rejoignez avec le code de l\'autre téléphone</string>
+    <string name="nt_home_phrases">Phrases de voyage</string>
+    <string name="nt_home_phrases_desc">Phrases courantes en 60 langues</string>
+    <string name="nt_home_share_app">Partager l\'application</string>
+    <string name="nt_home_settings">Paramètres</string>
+    <string name="nt_home_online_ready">En ligne prêt</string>
+    <string name="nt_home_offline_only">Hors ligne uniquement</string>
+    <string name="nt_home_pack_ready">Pack de langue prêt</string>
+    <string name="nt_home_pack_missing">Pack de langue manquant</string>
+    <!-- Mode invitation -->
+    <string name="nt_invite_title">Inviter l\'autre téléphone</string>
+    <string name="nt_invite_tab_online">Invitation en ligne</string>
+    <string name="nt_invite_tab_ble_guest">Invité Bluetooth</string>
+    <string name="nt_invite_tab_ble_app">Application Bluetooth</string>
+    <string name="nt_invite_online_hint">Demandez à l\'autre téléphone de scanner ce code, ou partagez le lien.</string>
+    <string name="nt_invite_online_consent">Les invitations en ligne envoient du texte et des demandes de traduction via le serveur relais.</string>
+    <string name="nt_invite_ble_hint">Gardez les deux téléphones proches et le Bluetooth activé.</string>
+    <string name="nt_invite_ble_guest_hint">Choisissez l\'autre téléphone dans la liste Bluetooth.</string>
+    <string name="nt_invite_waiting_sec">En attente · %1$d s</string>
+    <string name="nt_invite_expired">Code expiré</string>
+    <string name="nt_invite_refresh">Nouveau code</string>
+    <string name="nt_invite_creating">Création du code…</string>
+    <string name="nt_invite_server_fail">Impossible de joindre le serveur relais. Vérifiez votre connexion et réessayez.</string>
+    <string name="nt_invite_switch_ble">Utiliser le Bluetooth</string>
+    <string name="nt_invite_switch_local">Utiliser un seul téléphone</string>
+    <string name="nt_invite_in_person_only">Fonctionne uniquement à proximité</string>
+    <string name="nt_invite_relay_disabled">Le serveur relais est désactivé.</string>
+    <!-- Chat et état -->
+    <string name="nt_chat_connected_online">Connecté en ligne</string>
+    <string name="nt_chat_connected_ble">Connecté par Bluetooth</string>
+    <string name="nt_chat_end">Terminer</string>
+    <string name="nt_chat_end_title">Terminer la discussion ?</string>
+    <string name="nt_chat_end_msg">Les messages de ce téléphone seront effacés.</string>
+    <string name="nt_chat_input_hint">Message</string>
+    <string name="nt_chat_send">Envoyer</string>
+    <string name="nt_chat_hold_speak">Maintenez pour parler</string>
+    <string name="nt_chat_empty_hint">Saisissez un message ou maintenez pour parler.</string>
+    <string name="nt_chat_sending">Envoi…</string>
+    <string name="nt_chat_delivered">Distribué</string>
+    <string name="nt_chat_delivery_unknown">Distribution inconnue</string>
+    <string name="nt_chat_translating">Traduction en cours…</string>
+    <string name="nt_chat_trans_unavailable">Traduction indisponible</string>
+    <string name="nt_chat_trans_retry">Réessayer la traduction</string>
+    <string name="nt_chat_source_online">Traduit en ligne</string>
+    <string name="nt_chat_source_opus">Traduit hors ligne (voix complète)</string>
+    <string name="nt_chat_source_standard">Traduit hors ligne</string>
+    <string name="nt_chat_source_host">Traduit par le téléphone hôte</string>
+    <string name="nt_chat_online_toggle">Traduction en ligne</string>
+    <string name="nt_chat_online_banner_timeout">La traduction en ligne a expiré. Votre message est toujours en cours d\'envoi.</string>
+    <string name="nt_chat_disconnected_banner">Connexion perdue</string>
+    <string name="nt_chat_reconnect_new_code">Scannez un nouveau code pour vous reconnecter</string>
+    <string name="nt_chat_draft_kept">Brouillon enregistré. Rien n\'a été renvoyé.</string>
+    <string name="nt_chat_details">Détails</string>
+    <string name="nt_chat_bytes_limit">Plus de 600 octets. Fractionnez ce message.</string>
+    <string name="nt_chat_wait_delivery">En attente de distribution…</string>
+    <!-- Traduction côte à côte et grand affichage -->
+    <string name="nt_local_title">Traduction côte à côte</string>
+    <string name="nt_local_input_hint">Saisissez ici pour traduire</string>
+    <string name="nt_local_result_label">Traduction</string>
+    <string name="nt_local_enlarge">Agrandir le texte</string>
+    <string name="nt_local_rotate">Pivoter de 180°</string>
+    <string name="nt_local_copy">Copier</string>
+    <string name="nt_local_copied">Copié</string>
+    <string name="nt_local_clear">Effacer</string>
+    <string name="nt_local_clear_title">Effacer le texte ?</string>
+    <string name="nt_local_swap">Inverser les langues</string>
+    <string name="nt_local_online_mode">Traduction en ligne</string>
+    <string name="nt_local_offline_mode">Traduction hors ligne</string>
+    <string name="nt_local_hold_hint">Maintenez le micro pour parler, puis vérifiez le texte avant de l\'afficher.</string>
+    <!-- Paramètres et langues -->
+    <string name="nt_settings_title">Paramètres</string>
+    <string name="nt_settings_ui_lang">Langue de l\'interface</string>
+    <string name="nt_settings_my_lang">Ma langue</string>
+    <string name="nt_settings_travel_langs">Langues de voyage</string>
+    <string name="nt_settings_theme">Thème</string>
+    <string name="nt_settings_theme_system">Suivre le système</string>
+    <string name="nt_settings_theme_light">Clair</string>
+    <string name="nt_settings_theme_dark">Sombre</string>
+    <string name="nt_settings_relay_section">Serveur relais</string>
+    <string name="nt_settings_relay_enable">Utiliser le serveur relais</string>
+    <string name="nt_settings_relay_url">Adresse du serveur relais</string>
+    <string name="nt_settings_online_trans">Traduction en ligne</string>
+    <string name="nt_settings_online_privacy">Le texte n\'est envoyé au serveur relais que lorsque la traduction en ligne est activée.</string>
+    <string name="nt_settings_offline_packs">Packs hors ligne</string>
+    <string name="nt_settings_save">Enregistrer</string>
+    <string name="nt_settings_cancel">Annuler</string>
+    <string name="nt_settings_ok">OK</string>
+    <string name="nt_settings_back">Retour</string>
+    <string name="nt_settings_close">Fermer</string>
+    <!-- Phrases et scan -->
+    <string name="nt_phrases_title">Phrases de voyage</string>
+    <string name="nt_phrases_search">Rechercher des phrases</string>
+    <string name="nt_scan_title">Scanner un code</string>
+    <string name="nt_scan_hint">Pointez la caméra vers le code de l\'autre téléphone.</string>
+    <string name="nt_scan_invalid">Ce code n\'est pas valide. Demandez-en un nouveau.</string>
+    <string name="nt_scan_joining_online">Connexion à la discussion en ligne…</string>
+</resources>

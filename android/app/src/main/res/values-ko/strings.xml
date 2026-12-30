@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 홈 및 진입 -->
+    <string name="nt_home_face_to_face">대면 통역</string>
+    <string name="nt_home_face_desc">휴대폰 한 대를 사이에 두고 눌러 말하면 큰 번역문으로 보여 줌</string>
+    <string name="nt_home_invite">상대 초대</string>
+    <string name="nt_home_invite_desc">코드를 보여 주거나 서로 직접 찾기</string>
+    <string name="nt_home_scan">코드 스캔</string>
+    <string name="nt_home_scan_desc">상대 휴대폰의 코드를 스캔해 참여</string>
+    <string name="nt_home_phrases">여행 회화</string>
+    <string name="nt_home_phrases_desc">60개 언어의 자주 쓰는 회화</string>
+    <string name="nt_home_share_app">앱 공유</string>
+    <string name="nt_home_settings">설정</string>
+    <string name="nt_home_online_ready">온라인 사용 가능</string>
+    <string name="nt_home_offline_only">오프라인 전용</string>
+    <string name="nt_home_pack_ready">언어 팩 준비됨</string>
+    <string name="nt_home_pack_missing">언어 팩 없음</string>
+    <!-- 초대 모드 -->
+    <string name="nt_invite_title">상대 초대</string>
+    <string name="nt_invite_tab_online">온라인 초대</string>
+    <string name="nt_invite_tab_ble_guest">Bluetooth 게스트</string>
+    <string name="nt_invite_tab_ble_app">Bluetooth 앱</string>
+    <string name="nt_invite_online_hint">상대가 이 코드를 스캔하게 하거나 링크를 공유하세요.</string>
+    <string name="nt_invite_online_consent">온라인 초대는 중계 서버를 통해 텍스트와 번역 요청을 보냅니다.</string>
+    <string name="nt_invite_ble_hint">두 휴대폰을 가까이 두고 Bluetooth를 켜세요.</string>
+    <string name="nt_invite_ble_guest_hint">Bluetooth 목록에서 상대 휴대폰을 선택하세요.</string>
+    <string name="nt_invite_waiting_sec">대기 중 · %1$d초</string>
+    <string name="nt_invite_expired">코드 만료됨</string>
+    <string name="nt_invite_refresh">새 코드</string>
+    <string name="nt_invite_creating">코드 생성 중…</string>
+    <string name="nt_invite_server_fail">중계 서버에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.</string>
+    <string name="nt_invite_switch_ble">Bluetooth로 전환</string>
+    <string name="nt_invite_switch_local">휴대폰 한 대로 전환</string>
+    <string name="nt_invite_in_person_only">대면 시에만 사용 가능</string>
+    <string name="nt_invite_relay_disabled">중계 서버가 꺼져 있습니다.</string>
+    <!-- 채팅 및 상태 -->
+    <string name="nt_chat_connected_online">온라인 연결됨</string>
+    <string name="nt_chat_connected_ble">Bluetooth로 연결됨</string>
+    <string name="nt_chat_end">종료</string>
+    <string name="nt_chat_end_title">채팅을 종료할까요?</string>
+    <string name="nt_chat_end_msg">이 휴대폰의 메시지가 삭제됩니다.</string>
+    <string name="nt_chat_input_hint">메시지 입력</string>
+    <string name="nt_chat_send">보내기</string>
+    <string name="nt_chat_hold_speak">눌러 말하기</string>
+    <string name="nt_chat_empty_hint">메시지를 입력하거나 눌러 말하세요.</string>
+    <string name="nt_chat_sending">보내는 중…</string>
+    <string name="nt_chat_delivered">전달됨</string>
+    <string name="nt_chat_delivery_unknown">전달 여부 불명</string>
+    <string name="nt_chat_translating">번역 중…</string>
+    <string name="nt_chat_trans_unavailable">번역할 수 없음</string>
+    <string name="nt_chat_trans_retry">번역 다시 시도</string>
+    <string name="nt_chat_source_online">온라인 번역</string>
+    <string name="nt_chat_source_opus">오프라인 번역(음성 전체)</string>
+    <string name="nt_chat_source_standard">오프라인 번역</string>
+    <string name="nt_chat_source_host">호스트 휴대폰이 번역</string>
+    <string name="nt_chat_online_toggle">온라인 번역</string>
+    <string name="nt_chat_online_banner_timeout">온라인 번역 시간이 초과되었습니다. 메시지는 계속 전송 중입니다.</string>
+    <string name="nt_chat_disconnected_banner">연결 끊김</string>
+    <string name="nt_chat_reconnect_new_code">다시 연결하려면 새 코드를 스캔하세요</string>
+    <string name="nt_chat_draft_kept">초안이 저장되었습니다. 자동으로 다시 보내지 않습니다.</string>
+    <string name="nt_chat_details">자세히</string>
+    <string name="nt_chat_bytes_limit">600바이트를 초과했습니다. 메시지를 나누어 보내세요.</string>
+    <string name="nt_chat_wait_delivery">전달 대기 중…</string>
+    <!-- 대면 번역 및 큰 글자 표시 -->
+    <string name="nt_local_title">대면 통역</string>
+    <string name="nt_local_input_hint">여기에 입력하여 번역</string>
+    <string name="nt_local_result_label">번역문</string>
+    <string name="nt_local_enlarge">글자 확대</string>
+    <string name="nt_local_rotate">180° 회전</string>
+    <string name="nt_local_copy">복사</string>
+    <string name="nt_local_copied">복사됨</string>
+    <string name="nt_local_clear">지우기</string>
+    <string name="nt_local_clear_title">텍스트를 지울까요?</string>
+    <string name="nt_local_swap">언어 바꾸기</string>
+    <string name="nt_local_online_mode">온라인 번역</string>
+    <string name="nt_local_offline_mode">오프라인 번역</string>
+    <string name="nt_local_hold_hint">마이크를 눌러 말한 뒤 확인하고 상대에게 보여 주세요.</string>
+    <!-- 설정 및 다국어 -->
+    <string name="nt_settings_title">설정</string>
+    <string name="nt_settings_ui_lang">인터페이스 언어</string>
+    <string name="nt_settings_my_lang">내 언어</string>
+    <string name="nt_settings_travel_langs">여행 언어</string>
+    <string name="nt_settings_theme">테마</string>
+    <string name="nt_settings_theme_system">시스템 설정 따르기</string>
+    <string name="nt_settings_theme_light">라이트</string>
+    <string name="nt_settings_theme_dark">다크</string>
+    <string name="nt_settings_relay_section">중계 서버</string>
+    <string name="nt_settings_relay_enable">중계 서버 사용</string>
+    <string name="nt_settings_relay_url">중계 서버 주소</string>
+    <string name="nt_settings_online_trans">온라인 번역</string>
+    <string name="nt_settings_online_privacy">온라인 번역이 켜져 있을 때만 텍스트가 중계 서버로 전송됩니다.</string>
+    <string name="nt_settings_offline_packs">오프라인 언어 팩</string>
+    <string name="nt_settings_save">저장</string>
+    <string name="nt_settings_cancel">취소</string>
+    <string name="nt_settings_ok">확인</string>
+    <string name="nt_settings_back">뒤로</string>
+    <string name="nt_settings_close">닫기</string>
+    <!-- 회화 및 스캔 -->
+    <string name="nt_phrases_title">여행 회화</string>
+    <string name="nt_phrases_search">회화 검색</string>
+    <string name="nt_scan_title">코드 스캔</string>
+    <string name="nt_scan_hint">카메라를 상대 휴대폰의 코드에 맞추세요.</string>
+    <string name="nt_scan_invalid">이 코드는 유효하지 않습니다. 새 코드를 요청하세요.</string>
+    <string name="nt_scan_joining_online">온라인으로 채팅에 참여 중…</string>
+</resources>

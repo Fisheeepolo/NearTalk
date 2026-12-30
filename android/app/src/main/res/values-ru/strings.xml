@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Главная и входы -->
+    <string name="nt_home_face_to_face">Очный перевод</string>
+    <string name="nt_home_face_desc">Один телефон между вами. Нажмите и говорите, покажите крупный перевод.</string>
+    <string name="nt_home_invite">Пригласить второй телефон</string>
+    <string name="nt_home_invite_desc">Поделитесь кодом или найдите друг друга напрямую</string>
+    <string name="nt_home_scan">Сканировать код</string>
+    <string name="nt_home_scan_desc">Присоединиться по коду со второго телефона</string>
+    <string name="nt_home_phrases">Фразы для путешествий</string>
+    <string name="nt_home_phrases_desc">Частые фразы на 60 языках</string>
+    <string name="nt_home_share_app">Поделиться приложением</string>
+    <string name="nt_home_settings">Настройки</string>
+    <string name="nt_home_online_ready">Онлайн готов</string>
+    <string name="nt_home_offline_only">Только офлайн</string>
+    <string name="nt_home_pack_ready">Языковой пакет готов</string>
+    <string name="nt_home_pack_missing">Языковой пакет отсутствует</string>
+    <!-- Режим приглашения -->
+    <string name="nt_invite_title">Пригласить второй телефон</string>
+    <string name="nt_invite_tab_online">Онлайн-приглашение</string>
+    <string name="nt_invite_tab_ble_guest">Bluetooth-гость</string>
+    <string name="nt_invite_tab_ble_app">Bluetooth-приложение</string>
+    <string name="nt_invite_online_hint">Попросите второй телефон отсканировать код или поделитесь ссылкой.</string>
+    <string name="nt_invite_online_consent">Онлайн-приглашения отправляют текст и запросы перевода через сервер ретрансляции.</string>
+    <string name="nt_invite_ble_hint">Держите телефоны рядом и включите Bluetooth.</string>
+    <string name="nt_invite_ble_guest_hint">Выберите второй телефон в списке Bluetooth.</string>
+    <string name="nt_invite_waiting_sec">Ожидание · %1$d с</string>
+    <string name="nt_invite_expired">Код истёк</string>
+    <string name="nt_invite_refresh">Новый код</string>
+    <string name="nt_invite_creating">Создание кода…</string>
+    <string name="nt_invite_server_fail">Не удалось связаться с сервером ретрансляции. Проверьте соединение и повторите попытку.</string>
+    <string name="nt_invite_switch_ble">Использовать Bluetooth</string>
+    <string name="nt_invite_switch_local">Использовать один телефон</string>
+    <string name="nt_invite_in_person_only">Работает только при личной встрече</string>
+    <string name="nt_invite_relay_disabled">Сервер ретрансляции выключен.</string>
+    <!-- Чат и состояние -->
+    <string name="nt_chat_connected_online">Онлайн-соединение</string>
+    <string name="nt_chat_connected_ble">Соединение по Bluetooth</string>
+    <string name="nt_chat_end">Завершить</string>
+    <string name="nt_chat_end_title">Завершить чат?</string>
+    <string name="nt_chat_end_msg">Сообщения на этом телефоне будут удалены.</string>
+    <string name="nt_chat_input_hint">Сообщение</string>
+    <string name="nt_chat_send">Отправить</string>
+    <string name="nt_chat_hold_speak">Удерживайте, чтобы говорить</string>
+    <string name="nt_chat_empty_hint">Введите сообщение или удерживайте, чтобы говорить.</string>
+    <string name="nt_chat_sending">Отправка…</string>
+    <string name="nt_chat_delivered">Доставлено</string>
+    <string name="nt_chat_delivery_unknown">Доставка неизвестна</string>
+    <string name="nt_chat_translating">Перевод…</string>
+    <string name="nt_chat_trans_unavailable">Перевод недоступен</string>
+    <string name="nt_chat_trans_retry">Повторить перевод</string>
+    <string name="nt_chat_source_online">Переведено онлайн</string>
+    <string name="nt_chat_source_opus">Переведено офлайн (полный голос)</string>
+    <string name="nt_chat_source_standard">Переведено офлайн</string>
+    <string name="nt_chat_source_host">Перевод с телефона-хоста</string>
+    <string name="nt_chat_online_toggle">Онлайн-перевод</string>
+    <string name="nt_chat_online_banner_timeout">Время онлайн-перевода истекло. Сообщение всё ещё отправляется.</string>
+    <string name="nt_chat_disconnected_banner">Соединение потеряно</string>
+    <string name="nt_chat_reconnect_new_code">Отсканируйте новый код для повторного подключения</string>
+    <string name="nt_chat_draft_kept">Черновик сохранён. Повторной отправки не было.</string>
+    <string name="nt_chat_details">Подробности</string>
+    <string name="nt_chat_bytes_limit">Более 600 байт. Разделите сообщение.</string>
+    <string name="nt_chat_wait_delivery">Ожидание доставки…</string>
+    <!-- Очный перевод и крупный показ -->
+    <string name="nt_local_title">Очный перевод</string>
+    <string name="nt_local_input_hint">Введите текст для перевода</string>
+    <string name="nt_local_result_label">Перевод</string>
+    <string name="nt_local_enlarge">Увеличить текст</string>
+    <string name="nt_local_rotate">Повернуть на 180°</string>
+    <string name="nt_local_copy">Копировать</string>
+    <string name="nt_local_copied">Скопировано</string>
+    <string name="nt_local_clear">Очистить</string>
+    <string name="nt_local_clear_title">Очистить текст?</string>
+    <string name="nt_local_swap">Поменять языки</string>
+    <string name="nt_local_online_mode">Онлайн-перевод</string>
+    <string name="nt_local_offline_mode">Офлайн-перевод</string>
+    <string name="nt_local_hold_hint">Удерживайте микрофон, чтобы говорить, затем проверьте текст перед показом.</string>
+    <!-- Настройки и языки -->
+    <string name="nt_settings_title">Настройки</string>
+    <string name="nt_settings_ui_lang">Язык интерфейса</string>
+    <string name="nt_settings_my_lang">Мой язык</string>
+    <string name="nt_settings_travel_langs">Языки для путешествий</string>
+    <string name="nt_settings_theme">Тема</string>
+    <string name="nt_settings_theme_system">Как в системе</string>
+    <string name="nt_settings_theme_light">Светлая</string>
+    <string name="nt_settings_theme_dark">Тёмная</string>
+    <string name="nt_settings_relay_section">Сервер ретрансляции</string>
+    <string name="nt_settings_relay_enable">Использовать сервер ретрансляции</string>
+    <string name="nt_settings_relay_url">Адрес сервера ретрансляции</string>
+    <string name="nt_settings_online_trans">Онлайн-перевод</string>
+    <string name="nt_settings_online_privacy">Текст отправляется на сервер ретрансляции только при включённом онлайн-переводе.</string>
+    <string name="nt_settings_offline_packs">Офлайн-пакеты</string>
+    <string name="nt_settings_save">Сохранить</string>
+    <string name="nt_settings_cancel">Отмена</string>
+    <string name="nt_settings_ok">ОК</string>
+    <string name="nt_settings_back">Назад</string>
+    <string name="nt_settings_close">Закрыть</string>
+    <!-- Фразы и сканирование -->
+    <string name="nt_phrases_title">Фразы для путешествий</string>
+    <string name="nt_phrases_search">Поиск фраз</string>
+    <string name="nt_scan_title">Сканировать код</string>
+    <string name="nt_scan_hint">Наведите камеру на код второго телефона.</string>
+    <string name="nt_scan_invalid">Этот код недействителен. Попросите новый.</string>
+    <string name="nt_scan_joining_online">Подключение к чату онлайн…</string>
+</resources>

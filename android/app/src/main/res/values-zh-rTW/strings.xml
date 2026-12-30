@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 首頁與入口 -->
+    <string name="nt_home_face_to_face">當面翻譯</string>
+    <string name="nt_home_face_desc">一支手機放在中間，按住說話，看大字譯文</string>
+    <string name="nt_home_invite">邀請對方</string>
+    <string name="nt_home_invite_desc">出碼或直接互相發現</string>
+    <string name="nt_home_scan">掃一掃</string>
+    <string name="nt_home_scan_desc">掃對方手機上的碼加入</string>
+    <string name="nt_home_phrases">旅行短句</string>
+    <string name="nt_home_phrases_desc">60 種語言的常用短句</string>
+    <string name="nt_home_share_app">分享應用</string>
+    <string name="nt_home_settings">設定</string>
+    <string name="nt_home_online_ready">聯網可用</string>
+    <string name="nt_home_offline_only">僅離線</string>
+    <string name="nt_home_pack_ready">語言包已就緒</string>
+    <string name="nt_home_pack_missing">缺少語言包</string>
+    <!-- 邀請模式 -->
+    <string name="nt_invite_title">邀請對方</string>
+    <string name="nt_invite_tab_online">聯網邀請</string>
+    <string name="nt_invite_tab_ble_guest">藍牙訪客</string>
+    <string name="nt_invite_tab_ble_app">藍牙應用</string>
+    <string name="nt_invite_online_hint">請對方掃這個碼，或分享連結。</string>
+    <string name="nt_invite_online_consent">聯網邀請會透過中轉伺服器發送文字和翻譯請求。</string>
+    <string name="nt_invite_ble_hint">兩支手機靠近，並保持藍牙開啟。</string>
+    <string name="nt_invite_ble_guest_hint">在藍牙清單中選擇對方的手機。</string>
+    <string name="nt_invite_waiting_sec">等待掃碼 · %1$d 秒</string>
+    <string name="nt_invite_expired">碼已過期</string>
+    <string name="nt_invite_refresh">換新碼</string>
+    <string name="nt_invite_creating">正在產生碼…</string>
+    <string name="nt_invite_server_fail">連不上中轉伺服器，請檢查網路後重試。</string>
+    <string name="nt_invite_switch_ble">改用藍牙</string>
+    <string name="nt_invite_switch_local">改用同機互譯</string>
+    <string name="nt_invite_in_person_only">僅當面可用</string>
+    <string name="nt_invite_relay_disabled">中轉伺服器已關閉。</string>
+    <!-- 聊天與狀態 -->
+    <string name="nt_chat_connected_online">已聯網連線</string>
+    <string name="nt_chat_connected_ble">已透過藍牙連線</string>
+    <string name="nt_chat_end">結束</string>
+    <string name="nt_chat_end_title">結束聊天？</string>
+    <string name="nt_chat_end_msg">本機訊息會被清空。</string>
+    <string name="nt_chat_input_hint">輸入訊息</string>
+    <string name="nt_chat_send">發送</string>
+    <string name="nt_chat_hold_speak">按住說話</string>
+    <string name="nt_chat_empty_hint">輸入訊息，或按住說話。</string>
+    <string name="nt_chat_sending">發送中…</string>
+    <string name="nt_chat_delivered">已送達</string>
+    <string name="nt_chat_delivery_unknown">送達未知</string>
+    <string name="nt_chat_translating">翻譯中…</string>
+    <string name="nt_chat_trans_unavailable">未能翻譯</string>
+    <string name="nt_chat_trans_retry">重試翻譯</string>
+    <string name="nt_chat_source_online">線上翻譯</string>
+    <string name="nt_chat_source_opus">離線翻譯（語音完整版）</string>
+    <string name="nt_chat_source_standard">離線翻譯</string>
+    <string name="nt_chat_source_host">由主機手機翻譯</string>
+    <string name="nt_chat_online_toggle">線上翻譯</string>
+    <string name="nt_chat_online_banner_timeout">線上翻譯逾時，訊息仍在發送。</string>
+    <string name="nt_chat_disconnected_banner">連線中斷</string>
+    <string name="nt_chat_reconnect_new_code">請對方重新出碼後再掃</string>
+    <string name="nt_chat_draft_kept">草稿已保留，沒有自動重發。</string>
+    <string name="nt_chat_details">查看詳情</string>
+    <string name="nt_chat_bytes_limit">超過 600 位元組，請拆分後發送。</string>
+    <string name="nt_chat_wait_delivery">等待送達…</string>
+    <!-- 當面翻譯與大字顯示 -->
+    <string name="nt_local_title">當面翻譯</string>
+    <string name="nt_local_input_hint">在這裡輸入要翻譯的內容</string>
+    <string name="nt_local_result_label">譯文</string>
+    <string name="nt_local_enlarge">放大文字</string>
+    <string name="nt_local_rotate">旋轉 180°</string>
+    <string name="nt_local_copy">複製</string>
+    <string name="nt_local_copied">已複製</string>
+    <string name="nt_local_clear">清空</string>
+    <string name="nt_local_clear_title">清空文字？</string>
+    <string name="nt_local_swap">交換語言</string>
+    <string name="nt_local_online_mode">線上翻譯</string>
+    <string name="nt_local_offline_mode">離線翻譯</string>
+    <string name="nt_local_hold_hint">按住麥克風說話，鬆開校對後再展示給對方。</string>
+    <!-- 設定與多語言 -->
+    <string name="nt_settings_title">設定</string>
+    <string name="nt_settings_ui_lang">介面語言</string>
+    <string name="nt_settings_my_lang">我的語言</string>
+    <string name="nt_settings_travel_langs">旅行語言</string>
+    <string name="nt_settings_theme">主題</string>
+    <string name="nt_settings_theme_system">跟隨系統</string>
+    <string name="nt_settings_theme_light">淺色</string>
+    <string name="nt_settings_theme_dark">深色</string>
+    <string name="nt_settings_relay_section">中轉伺服器</string>
+    <string name="nt_settings_relay_enable">啟用中轉伺服器</string>
+    <string name="nt_settings_relay_url">中轉伺服器位址</string>
+    <string name="nt_settings_online_trans">線上翻譯</string>
+    <string name="nt_settings_online_privacy">僅線上翻譯開啟時，文字才會傳送到中轉伺服器。</string>
+    <string name="nt_settings_offline_packs">離線語言包</string>
+    <string name="nt_settings_save">儲存</string>
+    <string name="nt_settings_cancel">取消</string>
+    <string name="nt_settings_ok">確定</string>
+    <string name="nt_settings_back">返回</string>
+    <string name="nt_settings_close">關閉</string>
+    <!-- 短句與掃碼 -->
+    <string name="nt_phrases_title">旅行短句</string>
+    <string name="nt_phrases_search">搜尋短句</string>
+    <string name="nt_scan_title">掃一掃</string>
+    <string name="nt_scan_hint">把相機對準對方手機上的碼。</string>
+    <string name="nt_scan_invalid">這個碼無效，請對方重新出碼。</string>
+    <string name="nt_scan_joining_online">正在聯網加入聊天…</string>
+</resources>

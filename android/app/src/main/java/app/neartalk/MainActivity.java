@@ -28,1616 +28,2324 @@ import java.util.*;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
-public final class MainActivity extends ComponentActivity implements BleLink.Screen {
-    private static final int PAPER=0xfff6f8f6, INK=0xff102e2a, SUB=0xff526b65, TEAL=0xff00695d,
-            FOREST=0xff07574e, LIGHT=0xffdff4eb, LINE=0xffdfe9e4, WHITE=Color.WHITE, WARN=0xffa53a28;
-    private final Handler main=new Handler(Looper.getMainLooper());
-    private final Map<Integer,TextView> receipts=new HashMap<>();
-    private final Map<Integer,Long> times=new HashMap<>();
+public final class MainActivity extends ComponentActivity implements BleLink.Screen, RelayLink.Listener {
+    private enum InviteMode { ONLINE, BLE_GUEST, BLE_APP }
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Handler timeouts = new Handler(Looper.getMainLooper());
+    private final Map<Integer, TextView> receipts = new HashMap<>();
+    private final Map<Integer, Long> times = new HashMap<>();
+    private final Map<Integer, ChatLine> outgoing = new HashMap<>(), incoming = new HashMap<>();
+    private final LinkedHashSet<String> trips = new LinkedHashSet<>();
+    private final LinkedHashSet<String> editingTrips = new LinkedHashSet<>();
+    private final LinkedHashMap<String, String[]> countries = new LinkedHashMap<>();
+    private final Map<String, TextView> packLabels = new LinkedHashMap<>();
+
     private FrameLayout root;
-    private boolean zh,host,inside,chatting,asking;
-    private String language;
-    private BleLink link;
+    private boolean zh, host, inside, chatting, asking, settings, saveRequested, modelsChecked;
+    private boolean guestInvite, relayDisconnected, onlineTransInSession = true;
+    private boolean serverReachable = false, serverTransAvailable = false;
+    private InviteMode inviteMode = InviteMode.ONLINE;
+    private String language, homePartner, peerLanguage, editingLanguage, afterChatLanguage;
+    private ChatLink link;
+    private OnlineTranslator onlineTranslator;
     private QrCamera camera;
-    private TextView scanHint,heading,detail;
+    private TextView scanHint, heading, detail, packSummary, settingsStatus, opusStatus, saveChoice, alternateChoice;
+    private TextView homeHeroBadge, chatBanner, chatOnlineToggleBtn;
     private LinearLayout thread;
     private ScrollView chatScroll;
     private EditText input;
     private VoicePanel voice;
-    private View send,speakButton,emptyState,chatTitle,languageBar,packNotice;
-    private String afterChatLanguage;
-    private long lastRoundTrip=-1;
-    private AlertDialog dialog,languagePicker;
-    private long page;
-    private long lastForeign;
+    private View send, speakButton, emptyState, chatTitle, languageBar, packNotice;
+    private long lastRoundTrip = -1, page, lastForeign;
+    private int transSeq;
+    private AlertDialog dialog, languagePicker;
     private ActivityResultLauncher<String[]> permissions;
     private ActivityResultLauncher<Intent> enable;
-
-    @Override protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        Locale locale=getResources().getConfiguration().getLocales().get(0);
-        zh="zh".equals(locale.getLanguage());
-        String code=locale.getLanguage();
-        if(zh) code=("Hant".equals(locale.getScript())||"TW".equals(locale.getCountry())||"HK".equals(locale.getCountry()))?"zh-Hant":"zh-Hans";
-        if("in".equals(code)) code="id";
-        language=getPreferences(MODE_PRIVATE).getString("language",Arrays.asList(Wire.LANGS).contains(code)?code:"en");
-        if(!Arrays.asList(Wire.LANGS).contains(language)) language="en";
-        WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
-        root=new FrameLayout(this){
-            @Override protected void onMeasure(int width,int height){
-                int available=MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight();
-                if(getChildCount()>0)getChildAt(0).getLayoutParams().width=Math.min(dp(530),Math.max(0,available));
-                fitConversation(MeasureSpec.getSize(height)-getPaddingTop()-getPaddingBottom());
-                super.onMeasure(width,height);
-            }
-        };
-        root.setBackgroundColor(PAPER);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        setContentView(root);
-        WindowInsetsControllerCompat controller=WindowCompat.getInsetsController(getWindow(),root);
-        controller.setAppearanceLightStatusBars(true);
-        controller.setAppearanceLightNavigationBars(true);
-        ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
-            Insets edges=insets.getInsets(WindowInsetsCompat.Type.systemBars()|
-                    WindowInsetsCompat.Type.displayCutout());
-            int keyboard=insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-            int window=v.getRootView().getHeight();
-            // Hardware keyboards can report the entire content area as a hidden IME.
-            // Reserving that inset would collapse every control, including the focused editor.
-            if(window>0 && keyboard>=window-edges.top)keyboard=0;
-            v.setPadding(edges.left,edges.top,edges.right,Math.max(edges.bottom,keyboard));
-            return insets;
-        });
-        permissions=registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),result->{
-            asking=false;
-            for(String perm:required()) if(checkSelfPermission(perm)!=PackageManager.PERMISSION_GRANTED) {
-                ended(BleLink.Problem.PERMISSION,0);return;
-            }
-            prepare();
-        });
-        enable=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{
-            asking=false;
-            if(result.getResultCode()==RESULT_OK) prepare();
-            else ended(BleLink.Problem.OFF,0);
-        });
-        getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
-            @Override public void handleOnBackPressed(){ back(); }
-        });
-        voice=new VoicePanel(this,zh,()->{if(opusEngine!=null)opusEngine.trim();});
-        loadSettings();
-    }
-    private String t(String cn,String en){return zh?cn:en;}
-    private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private GradientDrawable shape(int color,int radius,int border) {
-        GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));
-        if(border!=0) g.setStroke(dp(1),border);
-        return g;
-    }
-    private void clickable(View v,int bg,int radius,int border,Runnable r) {
-        v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x24069478),
-                shape(bg,radius,border),null));
-        v.setOnClickListener(x->r.run());
-        v.setFocusable(true);
-        v.setClickable(true);
-    }
-    private TextView label(String s,int size,int color,boolean bold){
-        TextView l=new TextView(this);l.setText(s);l.setTextColor(color);
-        l.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));
-        l.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);
-        l.setIncludeFontPadding(false);
-        l.setLineSpacing(dp(2),1f);
-        return l;
-    }
-    private LinearLayout stack(boolean row) {
-        LinearLayout l=new LinearLayout(this);
-        l.setOrientation(row?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        l.setGravity(row?Gravity.CENTER_VERTICAL:Gravity.CENTER_HORIZONTAL);
-        l.setBaselineAligned(false);
-        return l;
-    }
-    private <T extends View> T add(LinearLayout l,T v,int w,int h,int top){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(w,h);p.topMargin=dp(top);l.addView(v,p);return v;
-    }
-    private void flex(LinearLayout l,View v) {
-        boolean row=l.getOrientation()==LinearLayout.HORIZONTAL;
-        l.addView(v,new LinearLayout.LayoutParams(row?0:MATCH_PARENT,row?WRAP_CONTENT:0,1));
-    }
-    private void space(LinearLayout l,int size){
-        if(l.getOrientation()==LinearLayout.HORIZONTAL) add(l,new Space(this),dp(size),1,0);
-        else add(l,new Space(this),1,dp(size),0);
-    }
-    private TextView line(LinearLayout l,String s,int size,int color,boolean bold,int top){
-        TextView v=label(s,size,color,bold);v.setGravity(Gravity.CENTER);
-        return add(l,v,MATCH_PARENT,WRAP_CONTENT,top);
-    }
-    private Artwork art(int type,int color){return new Artwork(this,type,color);}
-    private View action(String text,int icon,boolean primary,Runnable click) {
-        LinearLayout b=stack(true);b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(12),dp(14),dp(12),dp(14));b.setMinimumHeight(dp(56));
-        clickable(b,primary?TEAL:WHITE,18,primary?0:LINE,click);
-        int fg=primary?WHITE:FOREST;
-        if(icon>=0){add(b,art(icon,fg),dp(22),dp(22),0);space(b,11);}
-        add(b,label(text,17,fg,true),WRAP_CONTENT,WRAP_CONTENT,0);
-        b.setContentDescription(text);
-        return b;
-    }
-    private View iconButton(int kind,String desc,Runnable click) {
-        FrameLayout b=new FrameLayout(this);
-        b.addView(art(kind,INK),new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.CENTER));
-        b.setContentDescription(desc);clickable(b,Color.TRANSPARENT,24,0,click);return b;
-    }
-    private void stopCamera(){
-        if(camera!=null) camera.close();
-        camera=null;
-    }
-    private void clear(){
-        voice.detach();
-        page++; stopCamera();shared=null;
-        if(languagePicker!=null){languagePicker.dismiss();languagePicker=null;}
-        if(dialog!=null){dialog.dismiss();dialog=null;}
-        if(input!=null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
-        receipts.clear(); times.clear(); outgoing.clear();incoming.clear();
-        timeouts.removeCallbacksAndMessages(null);
-        if(packs!=null)packs.releaseTranslator();
-        if(opusEngine!=null)opusEngine.release();
-        opusStatus=null;opusProgress=null;saveChoice=null;alternateChoice=null;
-        packLabels.clear();packSummary=null;settingsStatus=null;
-        thread=null;input=null;send=null;speakButton=null;emptyState=null;chatScroll=null;
-        scanHint=null;heading=null;detail=null;chatTitle=null;languageBar=null;packNotice=null;
-        root.removeAllViews();
-        root.setKeepScreenOn(inside);
-    }
-    private LinearLayout page(boolean scrollable){
-        clear();
-        LinearLayout content=stack(false);
-        FrameLayout.LayoutParams frame=new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT,Gravity.CENTER_HORIZONTAL);
-        if(scrollable) {
-            ScrollView scroll=new ScrollView(this);
-            scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
-            scroll.addView(content,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));root.addView(scroll,frame);
-        } else root.addView(content,frame);
-        int margin=dp(scrollable?20:16);
-        content.setPadding(margin,dp(scrollable?12:6),margin,dp(scrollable?18:10));
-        return content;
-    }
-    private void top(LinearLayout l,String title) {
-        LinearLayout r=stack(true);
-        add(r,iconButton(Artwork.BACK,t("返回","Back"),this::back),dp(48),dp(48),0);
-        TextView v=label(title,17,INK,true);v.setGravity(Gravity.CENTER);flex(r,v);
-        space(r,48);
-        add(l,r,MATCH_PARENT,WRAP_CONTENT,0);
-    }
-    private boolean guestInvite;
-    private TextView compactLabel(String text,int size,int color,boolean bold) {
-        TextView value=label(text,size,color,bold);
-        value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        return value;
-    }
-    private View smallAction(String caption,int icon,int bg,int ink,int border,Runnable run){
-        LinearLayout row=stack(true);
-        row.setMinimumHeight(dp(50));row.setGravity(Gravity.CENTER);
-        row.setPadding(dp(7),dp(10),dp(7),dp(10));
-        clickable(row,bg,15,border,run);
-        if(icon>=0){add(row,art(icon,ink),dp(20),dp(20),0);space(row,7);}
-        TextView title=label(caption,getResources().getConfiguration().screenWidthDp<345?14:15,ink,true);
-        title.setGravity(Gravity.CENTER);
-        add(row,title,WRAP_CONTENT,WRAP_CONTENT,0);
-        row.setContentDescription(caption);
-        return row;
-    }
-    private View routeRow(int icon,int tint,int fg,String title,String supporting,Runnable open){
-        LinearLayout row=stack(true);
-        row.setPadding(dp(15),dp(15),dp(12),dp(15));row.setMinimumHeight(dp(84));
-        FrameLayout tile=new FrameLayout(this);
-        tile.setBackground(shape(tint,16,0));
-        tile.addView(art(icon,fg),new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER));
-        add(row,tile,dp(50),dp(50),0);space(row,14);
-        LinearLayout copy=stack(false);
-        add(copy,label(title,18,INK,true),MATCH_PARENT,WRAP_CONTENT,0);
-        add(copy,label(supporting,13,SUB,false),MATCH_PARENT,WRAP_CONTENT,5);
-        flex(row,copy);space(row,6);
-        add(row,art(Artwork.NEXT,0xff718c84),dp(18),dp(18),0);
-        clickable(row,WHITE,21,LINE,open);
-        return row;
-    }
-    private void home() {
-        if(link!=null)link.close();
-        link=null;inside=false;chatting=false;settings=false;guestInvite=false;afterChatLanguage=null;
-        LinearLayout l=page(true);
-        LinearLayout row=stack(true);
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.mark);
-        mark.setBackground(shape(FOREST,12,0));
-        add(row,mark,dp(37),dp(37),0);space(row,9);
-        TextView wordmark=compactLabel("NearTalk",21,INK,true);
-        wordmark.setLetterSpacing(-.035f);
-        wordmark.setAutoSizeTextTypeUniformWithConfiguration(15,21,1,TypedValue.COMPLEX_UNIT_SP);
-        flex(row,wordmark);space(row,6);
-        LinearLayout prefs=stack(true);
-        prefs.setMinimumHeight(dp(46));prefs.setGravity(Gravity.CENTER);
-        prefs.setPadding(dp(12),dp(7),dp(10),dp(7));
-        TextView mine=compactLabel(Wire.display(language),14,FOREST,true);
-        mine.setMaxWidth(Math.min(dp(118),Math.round(getResources().getDisplayMetrics().widthPixels*.28f)));
-        add(prefs,mine,WRAP_CONTENT,WRAP_CONTENT,0);space(prefs,8);
-        add(prefs,art(Artwork.TUNE,TEAL),dp(18),dp(18),0);
-        prefs.setContentDescription(t("语言与离线包","Languages & packs")+" · "+Wire.display(language));
-        clickable(prefs,WHITE,23,LINE,this::openSettings);
-        add(row,prefs,WRAP_CONTENT,WRAP_CONTENT,0);add(l,row,MATCH_PARENT,WRAP_CONTENT,8);
-
-        packSummary=line(l,"",13,TEAL,true,7);
-        packSummary.setMinHeight(dp(42));
-        clickable(packSummary,LIGHT,14,0,this::openSettings);
-        packStatus();
-        flex(l,new Space(this));
-        LinearLayout panel=stack(false);
-        panel.setPadding(dp(14),dp(8),dp(14),dp(14));
-        panel.setBackground(shape(FOREST,26,0));
-        LinearLayout hero=stack(true), copy=stack(false);
-        copy.setPadding(dp(5),dp(16),0,dp(14));
-        copy.setGravity(Gravity.START);
-        TextView title=add(copy,label(t("双机聊天","Two phones"),zh?25:21,WHITE,true),MATCH_PARENT,WRAP_CONTENT,0);
-        title.setLetterSpacing(-.025f);
-        add(copy,label(t("双方都有 NearTalk","Both have the app"),13,0xffc5ebdb,false),MATCH_PARENT,WRAP_CONTENT,8);
-        flex(hero,copy);
-        boolean shortScreen=getResources().getConfiguration().screenHeightDp<630;
-        hero.addView(art(Artwork.HERO,WHITE),new LinearLayout.LayoutParams(0,dp(shortScreen?112:142),1.14f));
-        add(panel,hero,MATCH_PARENT,WRAP_CONTENT,0);
-        LinearLayout actions=stack(true);
-        actions.setGravity(Gravity.CENTER);
-        View code=smallAction(t("出示连接码","Show code"),Artwork.QR,0xffcbfaa4,0xff0c4439,0,()->start(true));
-        View scan=smallAction(t("扫一扫","Scan code"),Artwork.SCAN,0xff216e63,WHITE,0xff43897d,()->start(false));
-        code.setMinimumHeight(dp(52));scan.setMinimumHeight(dp(52));
-        flex(actions,code);space(actions,10);flex(actions,scan);
-        actions.setMinimumHeight(dp(52));
-        add(panel,actions,MATCH_PARENT,WRAP_CONTENT,5);
-        add(l,panel,MATCH_PARENT,WRAP_CONTENT,20);
-        add(l,routeRow(Artwork.GUEST,0xffdef4e9,TEAL,t("邀请访客","Invite a guest"),
-                t("对方扫码，无需安装","Join in a browser"),()->start(true,true)),MATCH_PARENT,WRAP_CONTENT,15);
-        add(l,routeRow(Artwork.LOCAL,0xffeee9ff,0xff655699,t("同机互译","One phone"),
-                t("两人共用这部手机","Take turns speaking"),this::sharedPage),MATCH_PARENT,WRAP_CONTENT,12);
-        flex(l,new Space(this));
-        LinearLayout tools=stack(true);
-        flex(tools,smallAction(t("旅行短句","Phrases"),Artwork.BOOK,Color.TRANSPARENT,TEAL,0,
-                ()->showPhrases(language,defaultPartner())));
-        add(tools,new View(this),dp(1),dp(19),0).setBackgroundColor(LINE);
-        flex(tools,smallAction(t("分享下载码","Share app"),Artwork.SHARE,Color.TRANSPARENT,TEAL,0,this::downloadCode));
-        add(l,tools,MATCH_PARENT,WRAP_CONTENT,15);
-        flex(l,new Space(this));
-    }
-    private String defaultPartner(){
-        for(String tag:trips)if(canUseOpus(language,tag) || packs.canTranslate(language,tag))return tag;
-        return "en".equals(language)?"zh-Hans":"en";
-    }
-    private ImageView codeView(String value,String description) throws Exception {
-        ImageView qr=new ImageView(this);
-        qr.setMaxWidth(dp(306));qr.setMaxHeight(dp(306));
-        qr.setContentDescription(description);
-        qr.setBackground(shape(WHITE,24,LINE));
-        qr.setPadding(dp(9),dp(9),dp(9),dp(9));qr.setAdjustViewBounds(true);
-        qr.setImageBitmap(QrCamera.draw(value));
-        return qr;
-    }
-    private void downloadCode(){
-        inside=true;
-        LinearLayout l=page(true);root.setKeepScreenOn(false);
-        top(l,t("分享下载码","Share app"));flex(l,new Space(this));
-        line(l,t("扫码下载 NearTalk","NearTalk for Android"),23,INK,true,14);
-        line(l,t("适用于安卓手机","Scan to download"),14,SUB,false,7);
-        try {add(l,codeView(GuestLink.DOWNLOAD,t("安卓下载码","Android download code")),WRAP_CONTENT,WRAP_CONTENT,22);}
-        catch(Exception e){line(l,t("二维码不可用，请分享链接","Share the link instead"),15,WARN,true,10);}
-        TextView address=line(l,GuestLink.DOWNLOAD,13,TEAL,false,16);
-        address.setTextIsSelectable(true);
-        flex(l,new Space(this));
-        add(l,action(t("分享下载链接","Share download link"),Artwork.SHARE,true,()->{
-            Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain");
-            share.putExtra(Intent.EXTRA_TEXT,"NearTalk · Android\n"+GuestLink.DOWNLOAD);
-            try{startActivity(Intent.createChooser(share,t("分享下载链接","Share download link")));}
-            catch(ActivityNotFoundException e){Toast.makeText(this,t("长按地址复制","Long press the link to copy"),Toast.LENGTH_SHORT).show();}
-        }),MATCH_PARENT,WRAP_CONTENT,20);
-    }
-
-    private final LinkedHashSet<String> trips=new LinkedHashSet<>();
-    private final LinkedHashSet<String> editingTrips=new LinkedHashSet<>();
-    private final LinkedHashMap<String,String[]> countries=new LinkedHashMap<>();
-    private final Map<String,TextView> packLabels=new LinkedHashMap<>();
-    private String editingLanguage;
     private OfflinePacks packs;
     private ModelPack opus;
     private OpusEngine opusEngine;
     private ProgressBar opusProgress;
-    private TextView opusStatus,saveChoice,alternateChoice;
-    private final Runnable opusListener=this::packStatus;
-    private TextView packSummary, settingsStatus;
-    private boolean settings,saveRequested,modelsChecked;
-    private void loadSettings(){
-        SharedPreferences prefs=getPreferences(MODE_PRIVATE);
-        Set<String> savedTrips=prefs.getStringSet("trips",Collections.emptySet());
-        for(String tag:Wire.LANGS) if(savedTrips.contains(tag) && !Wire.model(tag).equals(Wire.model(language))) trips.add(tag);
-        saveRequested=prefs.getBoolean("prepare",false);
-        try(java.io.BufferedReader r=new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("destinations.txt"),java.nio.charset.StandardCharsets.UTF_8))) {
-            String row;
-            while((row=r.readLine())!=null){
-                String[] fields=row.split(" ");
-                countries.put(fields[0],Arrays.copyOfRange(fields,1,fields.length));
+    private final Runnable opusListener = this::packStatus;
+    private SharedConversation shared;
+
+    // Invite XML view refs (active when on invite screen)
+    private View inviteLoadingBox, inviteQrCard, inviteRefreshBtn;
+    private TextView inviteLoadingText, inviteQrHeading, inviteQrSub, inviteTimerText, inviteNoticeText, inviteAltBtn;
+    private TextView inviteTabOnline, inviteTabBleGuest, inviteTabBleApp;
+    private ImageView inviteQrImage;
+
+    @Override protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppPrefs.applyOverrides(newBase));
+    }
+
+    private int c(int colorRes) { return getColor(colorRes); }
+    private String s(int strRes) { return getString(strRes); }
+    private String s(int strRes, Object... args) { return getString(strRes, args); }
+    private String t(String cn, String en) { return zh ? cn : en; }
+    private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        String uiTag = AppPrefs.uiLanguage(this);
+        zh = uiTag.startsWith("zh");
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        String code = locale.getLanguage();
+        if ("zh".equals(code)) {
+            code = ("Hant".equals(locale.getScript()) || "TW".equals(locale.getCountry()) || "HK".equals(locale.getCountry()))
+                    ? "zh-Hant" : "zh-Hans";
+        }
+        if ("in".equals(code)) code = "id";
+        language = getPreferences(MODE_PRIVATE).getString("language", Arrays.asList(Wire.LANGS).contains(code) ? code : "en");
+        if (!Arrays.asList(Wire.LANGS).contains(language)) language = "en";
+        onlineTranslator = new OnlineTranslator();
+
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        root = new FrameLayout(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int available = MeasureSpec.getSize(width) - getPaddingLeft() - getPaddingRight();
+                if (getChildCount() > 0) getChildAt(0).getLayoutParams().width = Math.min(dp(540), Math.max(0, available));
+                fitConversation(MeasureSpec.getSize(height) - getPaddingTop() - getPaddingBottom());
+                super.onMeasure(width, height);
             }
-        } catch(java.io.IOException ignored){}
-        opus=ModelPack.get(this,ModelFiles.Type.OPUS);
-        opusEngine=new OpusEngine(this,opus);
-        opus.watch(opusListener);
-        packs=new OfflinePacks(this);
-        packs.observe(this::packStatus);
-        home();
-        packs.refresh(()->{
-            modelsChecked=true;
-            if(saveRequested)packs.enqueue(selected(language,trips),false,false);
+        };
+        root.setBackgroundColor(c(R.color.nt_page));
+        setContentView(root);
+        boolean dark = AppPrefs.isDark(this);
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), root);
+        controller.setAppearanceLightStatusBars(!dark);
+        controller.setAppearanceLightNavigationBars(!dark);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets edges = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            int window = v.getRootView().getHeight();
+            if (window > 0 && keyboard >= window - edges.top) keyboard = 0;
+            v.setPadding(edges.left, edges.top, edges.right, Math.max(edges.bottom, keyboard));
+            return insets;
         });
+
+        permissions = registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+            asking = false;
+            for (String perm : required()) {
+                if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+                    ended(BleLink.Problem.PERMISSION, 0);
+                    return;
+                }
+            }
+            prepare();
+        });
+        enable = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            asking = false;
+            if (result.getResultCode() == RESULT_OK) prepare();
+            else ended(BleLink.Problem.OFF, 0);
+        });
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() { back(); }
+        });
+
+        voice = new VoicePanel(this, zh, () -> { if (opusEngine != null) opusEngine.trim(); });
+        loadSettings();
     }
-    private static LinkedHashSet<String> selected(String main,Collection<String> chosen) {
-        LinkedHashSet<String> result=new LinkedHashSet<>();
-        result.add(main);result.addAll(chosen);
-        return result;
+
+    private GradientDrawable shape(int color, int radius, int border) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        if (border != 0) g.setStroke(dp(1), border);
+        return g;
     }
-    private String modelName(String tag){return modelName(tag,Wire.display(tag));}
-    private String modelName(String tag,String nativeName){
-        if(tag.equals("zh-Hans"))return t("简体中文","Chinese (简体)");
-        if(tag.equals("zh-Hant"))return t("繁体中文","Chinese (繁體)");
-        String localized=Locale.forLanguageTag(tag).getDisplayLanguage(zh?Locale.SIMPLIFIED_CHINESE:Locale.ENGLISH);
-        return localized.equalsIgnoreCase(nativeName)?nativeName:localized+" · "+nativeName;
+
+    private void clickable(View v, int bg, int radius, int border, Runnable r) {
+        v.setBackground(new RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x244C7DF7),
+                shape(bg, radius, border), null));
+        v.setOnClickListener(x -> r.run());
+        v.setFocusable(true);
+        v.setClickable(true);
     }
-    private String stateText(String tag){
-        return switch(packs.status(tag)){
-            case BUILTIN->t("已内置","Built in");
-            case READY->t("离线可用","Ready");
-            case FETCHING->t("下载中…","Downloading…");
-            case QUEUED->t("排队中","Queued");
-            case WAITING->packs.waitsForWifi(tag)?t("等待 Wi-Fi","Waiting for Wi-Fi"):t("等待网络","Waiting for network");
-            case REMOVING->t("删除中…","Deleting…");
-            case FAILED->t("失败，请重试","Retry needed");
-            case MISSING->t("未下载","Not installed");
-        };
+
+    private TextView label(String text, int size, int color, boolean bold) {
+        TextView l = new TextView(this);
+        l.setText(text);
+        l.setTextColor(color);
+        l.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        l.setIncludeFontPadding(false);
+        l.setLineSpacing(dp(2), 1f);
+        return l;
     }
-    private void opusCard(LinearLayout panel) {
-        LinearLayout box=stack(true);
-        box.setPadding(dp(14),dp(9),dp(12),dp(9));
-        box.setMinimumHeight(dp(56));
-        add(box,art(Artwork.LANGUAGE,TEAL),dp(21),dp(21),0);space(box,10);
-        flex(box,label(t("中英互译","Chinese ↔ English"),15,INK,true));space(box,5);
-        LinearLayout copy=stack(false);
-        opusStatus=label("",13,TEAL,false);
-        opusStatus.setGravity(Gravity.END);
-        opusStatus.setMaxWidth(dp(118));
-        add(copy,opusStatus,WRAP_CONTENT,WRAP_CONTENT,0);
-        opusProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        opusProgress.setMax(100);
-        add(copy,opusProgress,MATCH_PARENT,dp(5),3);
-        add(box,copy,WRAP_CONTENT,WRAP_CONTENT,0);space(box,6);
-        add(box,art(Artwork.NEXT,SUB),dp(17),dp(17),0);
-        clickable(box,WHITE,18,0,this::manageOpus);
-        add(panel,box,MATCH_PARENT,WRAP_CONTENT,9);
+
+    private LinearLayout stack(boolean row) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        l.setGravity(row ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+        l.setBaselineAligned(false);
+        return l;
     }
-    private String opusInfo(){
-        return switch(opus.state()) {
-            case CHECKING->t("校验中…","Checking…");
-            case PREPARING->t("准备中 ","Preparing ")+opus.progress()+"%";
-            case READY->t("已启用","Ready");
-            case DISABLED->t("已停用","Off");
-            case REMOVING->t("移除中…","Removing…");
-            case ABSENT->opus.bundled()?t("恢复","Restore"):"226 MB";
-            case SPACE->t("空间不足","Low storage");
-            case OFFLINE->t("等待联网","Offline");
-            case CANCELLED->t("已暂停","Paused");
-            case FAILED->t("点按重试","Retry");
-        };
+
+    private <T extends View> T add(LinearLayout l, T v, int w, int h, int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
+        p.topMargin = dp(top);
+        l.addView(v, p);
+        return v;
     }
-    private void manageOpus(){
-        if(opus.busy()){
-            if(opus.state()==ModelPack.State.PREPARING)opus.stop();
+
+    private void flex(LinearLayout l, View v) {
+        boolean row = l.getOrientation() == LinearLayout.HORIZONTAL;
+        l.addView(v, new LinearLayout.LayoutParams(row ? 0 : MATCH_PARENT, row ? WRAP_CONTENT : 0, 1));
+    }
+
+    private void space(LinearLayout l, int size) {
+        if (l.getOrientation() == LinearLayout.HORIZONTAL) add(l, new Space(this), dp(size), 1, 0);
+        else add(l, new Space(this), 1, dp(size), 0);
+    }
+
+    private TextView line(LinearLayout l, String text, int size, int color, boolean bold, int top) {
+        TextView v = label(text, size, color, bold);
+        v.setGravity(Gravity.CENTER);
+        return add(l, v, MATCH_PARENT, WRAP_CONTENT, top);
+    }
+
+    private Artwork art(int type, int color) { return new Artwork(this, type, color); }
+
+    private View action(String text, int icon, boolean primary, Runnable click) {
+        LinearLayout b = stack(true);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(12), dp(14), dp(12), dp(14));
+        b.setMinimumHeight(dp(54));
+        clickable(b, primary ? c(R.color.nt_primary) : c(R.color.nt_surface), 17, primary ? 0 : c(R.color.nt_line), click);
+        int fg = primary ? c(R.color.nt_primary_on) : c(R.color.nt_active);
+        if (icon >= 0) { add(b, art(icon, fg), dp(22), dp(22), 0); space(b, 10); }
+        add(b, label(text, 16, fg, true), WRAP_CONTENT, WRAP_CONTENT, 0);
+        b.setContentDescription(text);
+        return b;
+    }
+
+    private View iconButton(int kind, String desc, Runnable click) {
+        FrameLayout b = new FrameLayout(this);
+        b.addView(art(kind, c(R.color.nt_ink)), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        b.setContentDescription(desc);
+        clickable(b, Color.TRANSPARENT, 24, 0, click);
+        return b;
+    }
+
+    private void stopCamera() {
+        if (camera != null) camera.close();
+        camera = null;
+    }
+
+    private void clear() {
+        voice.detach();
+        page++;
+        stopCamera();
+        shared = null;
+        if (onlineTranslator != null) onlineTranslator.cancelAll();
+        if (languagePicker != null) { languagePicker.dismiss(); languagePicker = null; }
+        if (dialog != null) { dialog.dismiss(); dialog = null; }
+        if (input != null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+        receipts.clear();
+        times.clear();
+        outgoing.clear();
+        incoming.clear();
+        timeouts.removeCallbacksAndMessages(null);
+        if (packs != null) packs.releaseTranslator();
+        if (opusEngine != null) opusEngine.release();
+        opusStatus = null; opusProgress = null; saveChoice = null; alternateChoice = null;
+        packLabels.clear(); packSummary = null; settingsStatus = null;
+        homeHeroBadge = null; chatBanner = null; chatOnlineToggleBtn = null;
+        inviteLoadingBox = null; inviteQrCard = null; inviteRefreshBtn = null;
+        inviteLoadingText = null; inviteQrHeading = null; inviteQrSub = null; inviteTimerText = null;
+        inviteNoticeText = null; inviteAltBtn = null; inviteQrImage = null;
+        inviteTabOnline = null; inviteTabBleGuest = null; inviteTabBleApp = null;
+        thread = null; input = null; send = null; speakButton = null; emptyState = null; chatScroll = null;
+        scanHint = null; heading = null; detail = null; chatTitle = null; languageBar = null; packNotice = null;
+        root.removeAllViews();
+        root.setKeepScreenOn(inside);
+    }
+
+    private View inflateScreen(int layoutRes) {
+        clear();
+        View v = getLayoutInflater().inflate(layoutRes, root, false);
+        root.addView(v, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
+        return v;
+    }
+
+    private LinearLayout page(boolean scrollable) {
+        clear();
+        LinearLayout content = stack(false);
+        FrameLayout.LayoutParams frame = new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
+        if (scrollable) {
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+            root.addView(scroll, frame);
+        } else root.addView(content, frame);
+        int margin = dp(scrollable ? 20 : 14);
+        content.setPadding(margin, dp(scrollable ? 12 : 6), margin, dp(scrollable ? 18 : 10));
+        return content;
+    }
+
+    private void top(LinearLayout l, String title) {
+        LinearLayout r = stack(true);
+        add(r, iconButton(Artwork.BACK, s(R.string.nt_settings_back), this::back), dp(46), dp(46), 0);
+        TextView v = label(title, 17, c(R.color.nt_ink), true);
+        v.setGravity(Gravity.CENTER);
+        flex(r, v);
+        space(r, 46);
+        add(l, r, MATCH_PARENT, WRAP_CONTENT, 0);
+    }
+
+    private TextView compactLabel(String text, int size, int color, boolean bold) {
+        TextView value = label(text, size, color, bold);
+        value.setMaxLines(1);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return value;
+    }
+
+    private View smallAction(String caption, int icon, int bg, int ink, int border, Runnable run) {
+        LinearLayout row = stack(true);
+        row.setMinimumHeight(dp(48));
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(dp(8), dp(10), dp(8), dp(10));
+        clickable(row, bg, 15, border, run);
+        if (icon >= 0) { add(row, art(icon, ink), dp(19), dp(19), 0); space(row, 6); }
+        TextView title = label(caption, getResources().getConfiguration().screenWidthDp < 345 ? 13 : 14, ink, true);
+        title.setGravity(Gravity.CENTER);
+        add(row, title, WRAP_CONTENT, WRAP_CONTENT, 0);
+        row.setContentDescription(caption);
+        return row;
+    }
+
+    private void probeServer() {
+        if (!AppPrefs.relayEnabled(this)) {
+            serverReachable = false;
+            serverTransAvailable = false;
+            updateHomeBadge();
             return;
         }
-        boolean installed=opus.ready() || opus.state()==ModelPack.State.DISABLED;
-        boolean metered=!opus.bundled() && !packs.onWifi();
-        String description=t("OPUS-MT · Helsinki-NLP\n支持简体中文与英语双向离线翻译。","OPUS-MT · Helsinki-NLP\nOffline English and Simplified Chinese translation.");
-        AlertDialog.Builder sheet=new AlertDialog.Builder(this).setTitle(t("中英高质量翻译","OPUS-MT offline translation"));
-        if(installed){
-            sheet.setPositiveButton(opus.ready()?t("停用","Turn off"):t("启用","Turn on"),(d,w)->opus.enable(!opus.ready()));
-        }else{
-            if(opus.bundled()) description+="\n\n"+t("从安装包离线解压，约占 218 MiB。","Restore 218 MiB from this APK without internet.");
-            else description+="\n\n"+t("从 Hugging Face 下载约 226 MB。保留应用在前台。下载成功后自动启用。",
-                    "Download about 226 MB from Hugging Face. Keep the app open. Enables automatically after verification.");
-            if(metered)description+="\n"+t("当前网络可能计费。","Your network might be metered.");
-            sheet.setPositiveButton(opus.bundled()?t("恢复","Restore"):(metered?t("允许流量下载","Use mobile data"):t("下载并启用","Download")),
-                    (d,w)->opus.prepare(metered));
-        }
-        if(opus.hasFiles())sheet.setNeutralButton(t("删除文件","Remove files"),(d,w)->
-                dialog=new AlertDialog.Builder(this).setTitle(t("删除 OPUS-MT 离线包？","Remove the OPUS-MT files?"))
-                    .setMessage(t("标准语言包不受影响。","Standard language packs are unaffected."))
-                    .setPositiveButton(t("删除","Remove"),(q,v)->{opusEngine.release();opus.erase();})
-                    .setNegativeButton(t("取消","Cancel"),null).show());
-        dialog=sheet.setMessage(description).setNegativeButton(t("关闭","Close"),null).show();
+        onlineTranslator.fetchCapabilities(AppPrefs.apiBase(this), (relayOk, transOk, langs) -> {
+            serverReachable = relayOk;
+            serverTransAvailable = transOk;
+            updateHomeBadge();
+        });
     }
-    private void updateOpusCard(){
-        if(opusStatus==null)return;
+
+    private void updateHomeBadge() {
+        if (homeHeroBadge == null) return;
+        boolean localReady = canUseOpus(language, partnerLanguage()) || (packs != null && packs.canTranslate(language, partnerLanguage()));
+        if (serverReachable && serverTransAvailable) {
+            homeHeroBadge.setText(s(R.string.nt_home_online_ready));
+            homeHeroBadge.setTextColor(c(R.color.nt_brand));
+        } else if (localReady) {
+            homeHeroBadge.setText(s(R.string.nt_home_pack_ready));
+            homeHeroBadge.setTextColor(c(R.color.nt_brand));
+        } else {
+            homeHeroBadge.setText(s(R.string.nt_home_offline_only));
+            homeHeroBadge.setTextColor(c(R.color.nt_honey));
+        }
+    }
+
+    private String partnerLanguage() {
+        if (homePartner != null && !Wire.model(homePartner).equals(Wire.model(language))) return homePartner;
+        return defaultPartner();
+    }
+
+    private void home() {
+        if (link != null) link.close();
+        link = null;
+        inside = false;
+        chatting = false;
+        settings = false;
+        guestInvite = false;
+        relayDisconnected = false;
+        afterChatLanguage = null;
+
+        View v = inflateScreen(R.layout.screen_home);
+        TextView themeBtn = v.findViewById(R.id.home_theme_btn);
+        TextView langBtn = v.findViewById(R.id.home_lang_btn);
+        packSummary = v.findViewById(R.id.home_status_bar);
+        homeHeroBadge = v.findViewById(R.id.home_hero_badge);
+        TextView myLangChip = v.findViewById(R.id.home_my_lang);
+        TextView swapBtn = v.findViewById(R.id.home_swap_lang);
+        TextView partnerChip = v.findViewById(R.id.home_partner_lang);
+
+        boolean dark = AppPrefs.isDark(this);
+        themeBtn.setText(dark ? "☀ " + s(R.string.nt_settings_theme_light) : "🌙 " + s(R.string.nt_settings_theme_dark));
+        themeBtn.setOnClickListener(x -> {
+            AppPrefs.setThemeMode(this, dark ? "light" : "dark");
+            recreate();
+        });
+
+        langBtn.setText(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)));
+        langBtn.setOnClickListener(x -> showUiLanguageDialog());
+
+        packSummary.setOnClickListener(x -> openSettings());
+        packStatus();
+
+        myLangChip.setText(Wire.display(language));
+        partnerChip.setText(Wire.display(partnerLanguage()));
+        myLangChip.setOnClickListener(x -> openSettings());
+        partnerChip.setOnClickListener(x -> pickPartnerForHome());
+        swapBtn.setOnClickListener(x -> {
+            String prevMy = language;
+            String prevPartner = partnerLanguage();
+            language = prevPartner;
+            homePartner = prevMy;
+            getPreferences(MODE_PRIVATE).edit().putString("language", language).apply();
+            home();
+        });
+
+        v.findViewById(R.id.home_face_btn).setOnClickListener(x -> sharedPage());
+        v.findViewById(R.id.home_invite_tile).setOnClickListener(x -> openInviteScreen(
+                AppPrefs.relayEnabled(this) ? InviteMode.ONLINE : InviteMode.BLE_APP
+        ));
+        v.findViewById(R.id.home_scan_tile).setOnClickListener(x -> startScan());
+        v.findViewById(R.id.home_phrases_card).setOnClickListener(x -> showPhrases(language, partnerLanguage()));
+        v.findViewById(R.id.home_share_btn).setOnClickListener(x -> downloadCode());
+        v.findViewById(R.id.home_settings_btn).setOnClickListener(x -> openSettings());
+
+        updateHomeBadge();
+        probeServer();
+    }
+
+    private void pickPartnerForHome() {
+        List<String> options = new ArrayList<>();
+        for (String tag : Wire.LANGS) {
+            if (!Wire.model(tag).equals(Wire.model(language))) options.add(tag);
+        }
+        String[] names = new String[options.size()];
+        for (int i = 0; i < options.size(); i++) names[i] = modelName(options.get(i));
+        dialog = new AlertDialog.Builder(this)
+                .setTitle(s(R.string.nt_settings_travel_langs))
+                .setItems(names, (d, idx) -> {
+                    homePartner = options.get(idx);
+                    home();
+                })
+                .setNegativeButton(s(R.string.nt_settings_cancel), null)
+                .show();
+    }
+
+    private void showUiLanguageDialog() {
+        String current = AppPrefs.uiLanguage(this);
+        int checked = Arrays.asList(AppPrefs.UI_LANGS).indexOf(current);
+        dialog = new AlertDialog.Builder(this)
+                .setTitle(s(R.string.nt_settings_ui_lang))
+                .setSingleChoiceItems(AppPrefs.UI_LANG_NAMES, checked, (d, which) -> {
+                    AppPrefs.setUiLanguage(this, AppPrefs.UI_LANGS[which]);
+                    d.dismiss();
+                    recreate();
+                })
+                .setNegativeButton(s(R.string.nt_settings_cancel), null)
+                .show();
+    }
+
+    private void showLargeDisplay(String primary, String secondary, String langLabelText) {
+        boolean wasInChat = chatting;
+        View sheet = getLayoutInflater().inflate(R.layout.screen_large_display, null, false);
+        TextView backBtn = sheet.findViewById(R.id.large_back_btn);
+        LinearLayout rotateZone = sheet.findViewById(R.id.large_rotate_zone);
+        TextView langChip = sheet.findViewById(R.id.large_lang_label);
+        TextView primaryTv = sheet.findViewById(R.id.large_primary_text);
+        TextView secondaryTv = sheet.findViewById(R.id.large_secondary_text);
+        TextView rotateBtn = sheet.findViewById(R.id.large_rotate_btn);
+        TextView smallerBtn = sheet.findViewById(R.id.large_smaller_btn);
+        TextView largerBtn = sheet.findViewById(R.id.large_larger_btn);
+
+        langChip.setText(langLabelText == null || langLabelText.isEmpty() ? Wire.display(language) : langLabelText);
+        primaryTv.setText(primary);
+        primaryTv.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        if (secondary == null || secondary.isEmpty()) {
+            secondaryTv.setVisibility(View.GONE);
+        } else {
+            secondaryTv.setText(secondary);
+            secondaryTv.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        }
+
+        final float[] spSize = {40f};
+        primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, spSize[0]);
+        rotateBtn.setOnClickListener(v -> rotateZone.setRotation(rotateZone.getRotation() == 0f ? 180f : 0f));
+        smallerBtn.setOnClickListener(v -> {
+            spSize[0] = Math.max(25f, spSize[0] - 5f);
+            primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, spSize[0]);
+        });
+        largerBtn.setOnClickListener(v -> {
+            spSize[0] = Math.min(60f, spSize[0] + 5f);
+            primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, spSize[0]);
+        });
+
+        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
+                .setView(sheet)
+                .create();
+        backBtn.setOnClickListener(v -> d.dismiss());
+        dialog = d;
+        d.show();
+        if (wasInChat && d.getWindow() != null) {
+            d.getWindow().setBackgroundDrawable(new ColorDrawable(c(R.color.nt_page)));
+        }
+    }
+
+    // ====================== INVITE SCREEN (Online / BLE Guest / BLE App) ======================
+
+    private void openInviteScreen(InviteMode mode) {
+        if (link != null) { link.close(); link = null; }
+        inside = true;
+        chatting = false;
+        host = true;
+        inviteMode = mode;
+        guestInvite = (mode == InviteMode.BLE_GUEST);
+
+        View v = inflateScreen(R.layout.screen_invite);
+        root.setKeepScreenOn(true);
+        inviteTabOnline = v.findViewById(R.id.invite_tab_online);
+        inviteTabBleGuest = v.findViewById(R.id.invite_tab_ble_guest);
+        inviteTabBleApp = v.findViewById(R.id.invite_tab_ble_app);
+        inviteLoadingBox = v.findViewById(R.id.invite_loading_box);
+        inviteLoadingText = v.findViewById(R.id.invite_loading_text);
+        inviteQrCard = v.findViewById(R.id.invite_qr_card);
+        inviteQrHeading = v.findViewById(R.id.invite_qr_heading);
+        inviteQrSub = v.findViewById(R.id.invite_qr_sub);
+        inviteQrImage = v.findViewById(R.id.invite_qr_image);
+        inviteTimerText = v.findViewById(R.id.invite_timer_text);
+        inviteRefreshBtn = v.findViewById(R.id.invite_refresh_btn);
+        inviteNoticeText = v.findViewById(R.id.invite_notice_text);
+        inviteAltBtn = v.findViewById(R.id.invite_alt_btn);
+
+        v.findViewById(R.id.invite_back_btn).setOnClickListener(x -> back());
+        inviteTabOnline.setOnClickListener(x -> openInviteScreen(InviteMode.ONLINE));
+        inviteTabBleGuest.setOnClickListener(x -> openInviteScreen(InviteMode.BLE_GUEST));
+        inviteTabBleApp.setOnClickListener(x -> openInviteScreen(InviteMode.BLE_APP));
+        inviteRefreshBtn.setOnClickListener(x -> openInviteScreen(inviteMode));
+
+        styleInviteTabs();
+
+        if (mode == InviteMode.ONLINE) {
+            inviteQrHeading.setText(s(R.string.nt_invite_tab_online));
+            inviteQrSub.setText(s(R.string.nt_invite_online_hint));
+            inviteNoticeText.setText(s(R.string.nt_invite_online_consent));
+            inviteAltBtn.setText(s(R.string.nt_invite_switch_ble));
+            inviteAltBtn.setOnClickListener(x -> openInviteScreen(InviteMode.BLE_APP));
+
+            if (!AppPrefs.relayEnabled(this)) {
+                inviteLoadingBox.setVisibility(View.GONE);
+                inviteQrCard.setVisibility(View.GONE);
+                inviteNoticeText.setText(s(R.string.nt_invite_relay_disabled));
+                return;
+            }
+            inviteLoadingBox.setVisibility(View.VISIBLE);
+            inviteLoadingText.setText(s(R.string.nt_invite_creating));
+            inviteQrCard.setVisibility(View.GONE);
+
+            RelayLink relay = new RelayLink(AppPrefs.serverWebBase(this), this, true, language);
+            link = relay;
+            relay.beginHost();
+        } else {
+            inviteQrHeading.setText(s(mode == InviteMode.BLE_GUEST ? R.string.nt_invite_tab_ble_guest : R.string.nt_invite_tab_ble_app));
+            inviteQrSub.setText(s(mode == InviteMode.BLE_GUEST ? R.string.nt_invite_ble_guest_hint : R.string.nt_invite_ble_hint));
+            inviteNoticeText.setText(s(R.string.nt_invite_in_person_only));
+            inviteAltBtn.setText(s(R.string.nt_invite_switch_local));
+            inviteAltBtn.setOnClickListener(x -> {
+                if (link != null) { link.close(); link = null; }
+                sharedPage();
+            });
+            inviteLoadingBox.setVisibility(View.VISIBLE);
+            inviteLoadingText.setText(s(R.string.nt_invite_creating));
+            inviteQrCard.setVisibility(View.GONE);
+            prepare();
+        }
+    }
+
+    private void styleInviteTabs() {
+        TextView[] tabs = {inviteTabOnline, inviteTabBleGuest, inviteTabBleApp};
+        InviteMode[] modes = {InviteMode.ONLINE, InviteMode.BLE_GUEST, InviteMode.BLE_APP};
+        for (int i = 0; i < tabs.length; i++) {
+            boolean sel = modes[i] == inviteMode;
+            tabs[i].setBackgroundResource(sel ? R.drawable.bg_segment_selected : 0);
+            tabs[i].setTextColor(c(sel ? R.color.nt_primary : R.color.nt_soft));
+            tabs[i].setTypeface(Typeface.create("sans-serif", sel ? Typeface.BOLD : Typeface.NORMAL));
+        }
+    }
+
+    private void renderInviteQr(String content, int ttlSec) {
+        if (inviteQrImage == null || inviteQrCard == null) return;
+        inviteLoadingBox.setVisibility(View.GONE);
+        inviteQrCard.setVisibility(View.VISIBLE);
+        inviteRefreshBtn.setVisibility(View.GONE);
+        try {
+            inviteQrImage.setImageBitmap(QrCamera.draw(content));
+            inviteQrImage.setAlpha(1f);
+        } catch (Exception ex) {
+            inviteNoticeText.setText(s(R.string.nt_invite_server_fail));
+            return;
+        }
+        long token = page;
+        long until = SystemClock.elapsedRealtime() + ttlSec * 1000L;
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (page != token || inviteTimerText == null) return;
+                long seconds = Math.max(0, (until - SystemClock.elapsedRealtime() + 999) / 1000);
+                if (seconds > 0) {
+                    inviteTimerText.setText(s(R.string.nt_invite_waiting_sec, seconds));
+                    main.postDelayed(this, 500);
+                } else {
+                    inviteTimerText.setText(s(R.string.nt_invite_expired));
+                    if (inviteQrImage != null) inviteQrImage.setAlpha(0.18f);
+                    if (inviteRefreshBtn != null) inviteRefreshBtn.setVisibility(View.VISIBLE);
+                }
+            }
+        });
+    }
+
+    // ====================== RELAY CALLBACKS ======================
+
+    @Override public void onRelayStage(String stage) {
+        if (inviteLoadingText != null && inviteLoadingBox != null) {
+            inviteLoadingBox.setVisibility(View.VISIBLE);
+            if ("handshake".equals(stage)) {
+                inviteLoadingText.setText(s(R.string.nt_scan_joining_online));
+            } else {
+                inviteLoadingText.setText(s(R.string.nt_invite_creating));
+            }
+        } else if (heading != null) {
+            heading.setText(s(R.string.nt_scan_joining_online));
+        }
+    }
+
+    @Override public void onRelayInvite(String url, int ttlSec) {
+        renderInviteQr(url, ttlSec);
+    }
+
+    @Override public void onRelayReady(String peer, long elapsedMs, boolean asHost, boolean transAvailable) {
+        serverTransAvailable = transAvailable;
+        onlineTransInSession = AppPrefs.onlineTranslationEnabled(this);
+        relayDisconnected = false;
+        ready(peer, elapsedMs, asHost);
+    }
+
+    @Override public void onRelayIncoming(int id, String message) {
+        incoming(id, message);
+    }
+
+    @Override public void onRelayTranslation(int id, String value, boolean opusUsed) {
+        translation(id, value, opusUsed);
+    }
+
+    @Override public void onRelayBackup(int id) {
+        backup(id);
+    }
+
+    @Override public void onRelayReceipt(int id) {
+        receipt(id);
+    }
+
+    @Override public void onRelayClosed(boolean wasReady, String reason, String code) {
+        if ("local".equals(reason)) {
+            if (link != null) { link.close(); link = null; }
+            chatting = false;
+            String wanted = afterChatLanguage;
+            afterChatLanguage = null;
+            if (wanted == null) { home(); return; }
+            editingLanguage = language;
+            editingTrips.clear();
+            editingTrips.addAll(trips);
+            if (!Wire.model(language).equals(Wire.model(wanted))) editingTrips.add(wanted);
+            languagePage();
+            return;
+        }
+        if (wasReady && !"left".equals(reason)) {
+            // RED LINE: WSS disconnected mid-chat -> keep history & draft, mark unconfirmed as unknown!
+            if (link != null) { link.close(); link = null; }
+            onlineTranslator.cancelAll();
+            relayDisconnected = true;
+            for (TextView tv : receipts.values()) {
+                tv.setText(s(R.string.nt_chat_delivery_unknown));
+                tv.setTextColor(c(R.color.nt_rust));
+            }
+            receipts.clear();
+            times.clear();
+            showDisconnectBanner();
+            updateControls();
+            return;
+        }
+        if (!wasReady && inviteQrCard != null) {
+            // Stay on invite screen with clear fallback
+            if (link != null) { link.close(); link = null; }
+            inviteLoadingBox.setVisibility(View.GONE);
+            inviteQrCard.setVisibility(View.VISIBLE);
+            if (inviteQrImage != null) inviteQrImage.setAlpha(0.18f);
+            if (inviteTimerText != null) {
+                inviteTimerText.setText("ROOM_EXPIRED".equals(code) ? s(R.string.nt_invite_expired) : s(R.string.nt_invite_server_fail));
+            }
+            if (inviteRefreshBtn != null) inviteRefreshBtn.setVisibility(View.VISIBLE);
+            return;
+        }
+        ended("left".equals(reason) ? BleLink.Problem.LEFT : BleLink.Problem.LOST, 0);
+    }
+
+    private void showDisconnectBanner() {
+        if (chatBanner == null) return;
+        chatBanner.setVisibility(View.VISIBLE);
+        chatBanner.setText(s(R.string.nt_chat_disconnected_banner));
+        chatBanner.setBackgroundResource(R.drawable.bg_banner);
+        chatBanner.setTextColor(c(R.color.nt_rust));
+        chatBanner.setOnClickListener(v -> {
+            dialog = new AlertDialog.Builder(this)
+                    .setTitle(s(R.string.nt_chat_reconnect_new_code))
+                    .setMessage(s(R.string.nt_chat_disconnected_banner))
+                    .setPositiveButton(s(R.string.nt_invite_tab_online), (d, w) -> {
+                        chatting = false;
+                        openInviteScreen(InviteMode.ONLINE);
+                    })
+                    .setNeutralButton(s(R.string.nt_home_face_to_face), (d, w) -> {
+                        chatting = false;
+                        sharedPage();
+                    })
+                    .setNegativeButton(s(R.string.nt_invite_switch_ble), (d, w) -> {
+                        chatting = false;
+                        openInviteScreen(InviteMode.BLE_APP);
+                    })
+                    .show();
+        });
+    }
+
+    // ====================== DOWNLOAD CODE & SETTINGS ======================
+
+    private String defaultPartner() {
+        for (String tag : trips) if (canUseOpus(language, tag) || (packs != null && packs.canTranslate(language, tag))) return tag;
+        return "en".equals(language) ? "zh-Hans" : "en";
+    }
+
+    private ImageView codeView(String value, String description) throws Exception {
+        ImageView qr = new ImageView(this);
+        qr.setMaxWidth(dp(290));
+        qr.setMaxHeight(dp(290));
+        qr.setContentDescription(description);
+        qr.setBackgroundResource(R.drawable.bg_qr_surface);
+        qr.setPadding(dp(10), dp(10), dp(10), dp(10));
+        qr.setAdjustViewBounds(true);
+        qr.setImageBitmap(QrCamera.draw(value));
+        return qr;
+    }
+
+    private void downloadCode() {
+        inside = true;
+        LinearLayout l = page(true);
+        root.setKeepScreenOn(false);
+        top(l, s(R.string.nt_home_share_app));
+        flex(l, new Space(this));
+        line(l, t("扫码下载 NearTalk", "NearTalk for Android"), 22, c(R.color.nt_ink), true, 12);
+        line(l, t("适用于安卓与鸿蒙手机", "Scan to download APK"), 14, c(R.color.nt_soft), false, 6);
+        try { add(l, codeView(GuestLink.DOWNLOAD, "NearTalk APK"), WRAP_CONTENT, WRAP_CONTENT, 20); }
+        catch (Exception e) { line(l, t("二维码不可用，请分享链接", "Share the link instead"), 15, c(R.color.nt_rust), true, 10); }
+        TextView address = line(l, GuestLink.DOWNLOAD, 13, c(R.color.nt_brand), false, 14);
+        address.setTextIsSelectable(true);
+        flex(l, new Space(this));
+        add(l, action(s(R.string.nt_home_share_app), Artwork.SHARE, true, () -> {
+            Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain");
+            share.putExtra(Intent.EXTRA_TEXT, "NearTalk · Android\n" + GuestLink.DOWNLOAD);
+            try { startActivity(Intent.createChooser(share, s(R.string.nt_home_share_app))); }
+            catch (ActivityNotFoundException e) { Toast.makeText(this, GuestLink.DOWNLOAD, Toast.LENGTH_SHORT).show(); }
+        }), MATCH_PARENT, WRAP_CONTENT, 18);
+    }
+
+    private void loadSettings() {
+        SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        Set<String> savedTrips = prefs.getStringSet("trips", Collections.emptySet());
+        for (String tag : Wire.LANGS) {
+            if (savedTrips.contains(tag) && !Wire.model(tag).equals(Wire.model(language))) trips.add(tag);
+        }
+        saveRequested = prefs.getBoolean("prepare", false);
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                getAssets().open("destinations.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
+            String row;
+            while ((row = r.readLine()) != null) {
+                String[] fields = row.split(" ");
+                countries.put(fields[0], Arrays.copyOfRange(fields, 1, fields.length));
+            }
+        } catch (java.io.IOException ignored) {}
+        opus = ModelPack.get(this, ModelFiles.Type.OPUS);
+        opusEngine = new OpusEngine(this, opus);
+        opus.watch(opusListener);
+        packs = new OfflinePacks(this);
+        packs.observe(this::packStatus);
+        home();
+        packs.refresh(() -> {
+            modelsChecked = true;
+            if (saveRequested) packs.enqueue(selected(language, trips), false, false);
+            updateHomeBadge();
+        });
+    }
+
+    private static LinkedHashSet<String> selected(String main, Collection<String> chosen) {
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        result.add(main);
+        result.addAll(chosen);
+        return result;
+    }
+
+    private String modelName(String tag) { return modelName(tag, Wire.display(tag)); }
+    private String modelName(String tag, String nativeName) {
+        if (tag.equals("zh-Hans")) return t("简体中文", "Chinese (简体)");
+        if (tag.equals("zh-Hant")) return t("繁体中文", "Chinese (繁體)");
+        String localized = Locale.forLanguageTag(tag).getDisplayLanguage(zh ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH);
+        return localized.equalsIgnoreCase(nativeName) ? nativeName : localized + " · " + nativeName;
+    }
+
+    private String stateText(String tag) {
+        return switch (packs.status(tag)) {
+            case BUILTIN -> t("已内置", "Built in");
+            case READY -> t("离线可用", "Ready");
+            case FETCHING -> t("下载中…", "Downloading…");
+            case QUEUED -> t("排队中", "Queued");
+            case WAITING -> packs.waitsForWifi(tag) ? t("等待 Wi-Fi", "Waiting for Wi-Fi") : t("等待网络", "Waiting for network");
+            case REMOVING -> t("删除中…", "Deleting…");
+            case FAILED -> t("失败，请重试", "Retry needed");
+            case MISSING -> t("未下载", "Not installed");
+        };
+    }
+
+    private void opusCard(LinearLayout panel) {
+        LinearLayout box = stack(true);
+        box.setPadding(dp(14), dp(10), dp(12), dp(10));
+        box.setMinimumHeight(dp(56));
+        add(box, art(Artwork.LANGUAGE, c(R.color.nt_brand)), dp(21), dp(21), 0);
+        space(box, 10);
+        flex(box, label(t("中英互译 · OPUS-MT", "EN ↔ ZH · OPUS-MT"), 15, c(R.color.nt_ink), true));
+        space(box, 5);
+        LinearLayout copy = stack(false);
+        opusStatus = label("", 13, c(R.color.nt_brand), false);
+        opusStatus.setGravity(Gravity.END);
+        opusStatus.setMaxWidth(dp(118));
+        add(copy, opusStatus, WRAP_CONTENT, WRAP_CONTENT, 0);
+        opusProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        opusProgress.setMax(100);
+        add(copy, opusProgress, MATCH_PARENT, dp(5), 3);
+        add(box, copy, WRAP_CONTENT, WRAP_CONTENT, 0);
+        space(box, 6);
+        add(box, art(Artwork.NEXT, c(R.color.nt_soft)), dp(17), dp(17), 0);
+        clickable(box, c(R.color.nt_surface), 18, c(R.color.nt_line), this::manageOpus);
+        add(panel, box, MATCH_PARENT, WRAP_CONTENT, 9);
+    }
+
+    private String opusInfo() {
+        return switch (opus.state()) {
+            case CHECKING -> t("校验中…", "Checking…");
+            case PREPARING -> t("准备中 ", "Preparing ") + opus.progress() + "%";
+            case READY -> t("已启用", "Ready");
+            case DISABLED -> t("已停用", "Off");
+            case REMOVING -> t("移除中…", "Removing…");
+            case ABSENT -> opus.bundled() ? t("恢复", "Restore") : "226 MB";
+            case SPACE -> t("空间不足", "Low storage");
+            case OFFLINE -> t("等待联网", "Offline");
+            case CANCELLED -> t("已暂停", "Paused");
+            case FAILED -> t("点按重试", "Retry");
+        };
+    }
+
+    private void manageOpus() {
+        if (opus.busy()) {
+            if (opus.state() == ModelPack.State.PREPARING) opus.stop();
+            return;
+        }
+        boolean installed = opus.ready() || opus.state() == ModelPack.State.DISABLED;
+        boolean metered = !opus.bundled() && !packs.onWifi();
+        String description = t("OPUS-MT · Helsinki-NLP\n支持简体中文与英语双向离线翻译。", "OPUS-MT · Helsinki-NLP\nOffline English and Simplified Chinese translation.");
+        AlertDialog.Builder sheet = new AlertDialog.Builder(this).setTitle(t("中英高质量离线翻译", "OPUS-MT offline translation"));
+        if (installed) {
+            sheet.setPositiveButton(opus.ready() ? t("停用", "Turn off") : t("启用", "Turn on"), (d, w) -> opus.enable(!opus.ready()));
+        } else {
+            if (opus.bundled()) description += "\n\n" + t("从安装包离线解压，约占 218 MiB。", "Restore 218 MiB from this APK without internet.");
+            else description += "\n\n" + t("从 Hugging Face 下载约 226 MB。", "Download about 226 MB from Hugging Face.");
+            sheet.setPositiveButton(opus.bundled() ? t("恢复", "Restore") : (metered ? t("允许流量下载", "Use mobile data") : t("下载并启用", "Download")),
+                    (d, w) -> opus.prepare(metered));
+        }
+        if (opus.hasFiles()) {
+            sheet.setNeutralButton(t("删除文件", "Remove files"), (d, w) ->
+                    dialog = new AlertDialog.Builder(this).setTitle(t("删除 OPUS-MT 离线包？", "Remove OPUS-MT files?"))
+                            .setPositiveButton(t("删除", "Remove"), (q, v) -> { opusEngine.release(); opus.erase(); })
+                            .setNegativeButton(s(R.string.nt_settings_cancel), null).show());
+        }
+        dialog = sheet.setMessage(description).setNegativeButton(s(R.string.nt_settings_close), null).show();
+    }
+
+    private void updateOpusCard() {
+        if (opusStatus == null) return;
         opusStatus.setText(opusInfo());
-        opusProgress.setVisibility(opus.state()==ModelPack.State.PREPARING?View.VISIBLE:View.GONE);
+        opusProgress.setVisibility(opus.state() == ModelPack.State.PREPARING ? View.VISIBLE : View.GONE);
         opusProgress.setProgress(opus.progress());
     }
-    private void packStatus(){
+
+    private void packStatus() {
         updateOpusCard();
-        if(shared!=null)shared.refresh();
-        if(packSummary!=null){
-            String status="";
-            boolean failed=false,busy=false,waiting=false;
-            for(String tag:selected(language,trips)){
-                OfflinePacks.Status state=packs.status(tag);
-                if(state==OfflinePacks.Status.FAILED)failed=true;
-                if(state==OfflinePacks.Status.FETCHING || state==OfflinePacks.Status.QUEUED)busy=true;
-                if(state==OfflinePacks.Status.WAITING)waiting=true;
+        updateHomeBadge();
+        if (shared != null) shared.refresh();
+        if (packSummary != null) {
+            String status = "";
+            boolean failed = false, busy = false, waiting = false;
+            for (String tag : selected(language, trips)) {
+                OfflinePacks.Status state = packs.status(tag);
+                if (state == OfflinePacks.Status.FAILED) failed = true;
+                if (state == OfflinePacks.Status.FETCHING || state == OfflinePacks.Status.QUEUED) busy = true;
+                if (state == OfflinePacks.Status.WAITING) waiting = true;
             }
-            if(busy)status=t("离线包下载中","Downloading packs…");
-            else if(waiting)status=t("离线包等待联网","Packs waiting for a connection");
-            else if(failed && saveRequested)status=t("下载失败 · 点按重试","Download failed · View packs");
-            else if(opus.state()==ModelPack.State.PREPARING)
-                status=t("准备中英翻译  ","Preparing translation  ")+opus.progress()+"%";
-            else if(modelsChecked && !opus.busy() && !packs.ready(language)
-                    && !(opus.ready() && language.equals("zh-Hans")))
-                status=t("设置离线翻译","Set up offline translation");
-            packSummary.setVisibility(status.isEmpty()?View.GONE:View.VISIBLE);
+            if (busy) status = t("离线包下载中…", "Downloading packs…");
+            else if (waiting) status = t("离线包等待联网", "Packs waiting for network");
+            else if (failed && saveRequested) status = t("下载失败 · 点按重试", "Download failed · Retry");
+            else if (opus.state() == ModelPack.State.PREPARING)
+                status = t("准备中英离线模型 ", "Preparing OPUS-MT ") + opus.progress() + "%";
+            else if (modelsChecked && !opus.busy() && !packs.ready(language) && !(opus.ready() && language.equals("zh-Hans")))
+                status = s(R.string.nt_home_pack_missing);
+            packSummary.setVisibility(status.isEmpty() ? View.GONE : View.VISIBLE);
             packSummary.setText(status);
-            packSummary.setTextColor(failed && saveRequested ?WARN:TEAL);
+            packSummary.setTextColor(failed && saveRequested ? c(R.color.nt_rust) : c(R.color.nt_banner_ink));
         }
-        for(Map.Entry<String,TextView> row:packLabels.entrySet()) {
-            String tag=row.getKey();
-            boolean enhanced=opus.ready() && tag.equals("zh-Hans") && usesEnglishPair();
-            row.getValue().setText(enhanced?t("中英可用","EN–ZH ready"):stateText(tag));
-            row.getValue().setTextColor(!enhanced && packs.status(tag)==OfflinePacks.Status.FAILED?WARN:TEAL);
+        for (Map.Entry<String, TextView> row : packLabels.entrySet()) {
+            String tag = row.getKey();
+            boolean enhanced = opus.ready() && tag.equals("zh-Hans") && usesEnglishPair();
+            row.getValue().setText(enhanced ? t("中英可用", "EN–ZH ready") : stateText(tag));
+            row.getValue().setTextColor(!enhanced && packs.status(tag) == OfflinePacks.Status.FAILED ? c(R.color.nt_rust) : c(R.color.nt_brand));
         }
-        if(settingsStatus!=null) {
-            int n=missing();
-            boolean optional=opus.ready() && usesEnglishPair();
-            boolean retry=false;
-            for(String tag:selected(editingLanguage,editingTrips))
-                if(packs.status(tag)==OfflinePacks.Status.FAILED)retry=true;
-            boolean havePacks=n==0 || optional;
-            String download=(retry?t("重试下载","Try again"):t("下载标准包","Get standard packs"))+" · "+(30*n)+" MB";
-            String primary=t("保存","Save");
-            if(!havePacks)primary=t("保存并下载","Save & download")+" · "+n*30+" MB";
+        if (settingsStatus != null) {
+            int n = missing();
+            boolean optional = opus.ready() && usesEnglishPair();
+            boolean retry = false;
+            for (String tag : selected(editingLanguage, editingTrips))
+                if (packs.status(tag) == OfflinePacks.Status.FAILED) retry = true;
+            boolean havePacks = n == 0 || optional;
+            String download = (retry ? t("重试下载", "Try again") : t("下载标准包", "Get standard packs")) + " · " + (30 * n) + " MB";
+            String primary = s(R.string.nt_settings_save);
+            if (!havePacks) primary = t("保存并下载", "Save & download") + " · " + n * 30 + " MB";
             saveChoice.setText(primary);
-            saveChoice.setOnClickListener(v->{
-                if(havePacks)persist(n==0 && saveRequested,false);
+            saveChoice.setOnClickListener(v -> {
+                if (havePacks) persist(n == 0 && saveRequested, false);
                 else saveLanguages();
             });
-            alternateChoice.setVisibility(n==0?View.GONE:View.VISIBLE);
-            alternateChoice.setText(havePacks?download:t("仅保存语言","Save without downloading"));
-            alternateChoice.setOnClickListener(v->{if(havePacks)saveLanguages();else persist(false,false);});
-            settingsStatus.setVisibility(retry && !optional?View.VISIBLE:View.GONE);
-            settingsStatus.setText(t("部分语言包未下载成功","Some downloads failed"));
+            alternateChoice.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+            alternateChoice.setText(havePacks ? download : t("仅保存语言", "Save without downloading"));
+            alternateChoice.setOnClickListener(v -> { if (havePacks) saveLanguages(); else persist(false, false); });
+            settingsStatus.setVisibility(retry && !optional ? View.VISIBLE : View.GONE);
+            settingsStatus.setText(t("部分语言包未下载成功", "Some downloads failed"));
         }
     }
-    private boolean usesEnglishPair(){
-        if(!editingLanguage.equals("zh-Hans") && !editingLanguage.equals("en"))return false;
-        for(String tag:editingTrips)if(!Conversation.opusPair(editingLanguage,tag))return false;
+
+    private boolean usesEnglishPair() {
+        if (!editingLanguage.equals("zh-Hans") && !editingLanguage.equals("en")) return false;
+        for (String tag : editingTrips) if (!Conversation.opusPair(editingLanguage, tag)) return false;
         return true;
     }
-    private int missing(){
-        Set<String> needed=new HashSet<>();
-        for(String tag:selected(editingLanguage,editingTrips))if(!packs.ready(tag))needed.add(Wire.model(tag));
+
+    private int missing() {
+        Set<String> needed = new HashSet<>();
+        for (String tag : selected(editingLanguage, editingTrips)) if (!packs.ready(tag)) needed.add(Wire.model(tag));
         return needed.size();
     }
+
     private void openSettings() {
-        editingLanguage=language;editingTrips.clear();editingTrips.addAll(trips);
+        editingLanguage = language;
+        editingTrips.clear();
+        editingTrips.addAll(trips);
         languagePage();
     }
-    private LinearLayout languageRow(String tag,boolean preferred){
-        LinearLayout row=stack(true);
-        row.setPadding(dp(14),dp(9),dp(6),dp(9));row.setMinimumHeight(dp(60));
-        LinearLayout text=stack(false);text.setGravity(Gravity.START);
-        add(text,label(modelName(tag),16,INK,true),MATCH_PARENT,WRAP_CONTENT,0);
-        TextView state=label(stateText(tag),12,TEAL,false);
-        packLabels.put(tag,state);add(text,state,MATCH_PARENT,WRAP_CONTENT,4);flex(row,text);
-        if(preferred){
-            add(row,art(Artwork.NEXT,TEAL),dp(21),dp(21),0);space(row,10);
-            clickable(row,WHITE,16,LINE,()->pick(false));
-        }else{
-            add(row,iconButton(Artwork.CLOSE,t("取消选择 ","Remove ")+Wire.display(tag),()->{
-                editingTrips.remove(tag);languagePage();
-            }),dp(44),dp(44),0);
-            row.setBackground(shape(WHITE,16,LINE));
+
+    private LinearLayout languageRow(String tag, boolean preferred) {
+        LinearLayout row = stack(true);
+        row.setPadding(dp(14), dp(10), dp(8), dp(10));
+        row.setMinimumHeight(dp(58));
+        LinearLayout text = stack(false);
+        text.setGravity(Gravity.START);
+        add(text, label(modelName(tag), 16, c(R.color.nt_ink), true), MATCH_PARENT, WRAP_CONTENT, 0);
+        TextView state = label(stateText(tag), 12, c(R.color.nt_brand), false);
+        packLabels.put(tag, state);
+        add(text, state, MATCH_PARENT, WRAP_CONTENT, 4);
+        flex(row, text);
+        if (preferred) {
+            add(row, art(Artwork.NEXT, c(R.color.nt_brand)), dp(20), dp(20), 0);
+            space(row, 8);
+            clickable(row, c(R.color.nt_surface), 16, c(R.color.nt_line), () -> pick(false));
+        } else {
+            add(row, iconButton(Artwork.CLOSE, "Remove", () -> {
+                editingTrips.remove(tag);
+                languagePage();
+            }), dp(42), dp(42), 0);
+            row.setBackground(shape(c(R.color.nt_surface), 16, c(R.color.nt_line)));
         }
         return row;
     }
-    private void languagePage(){
-        settings=true;inside=true;
-        LinearLayout l=page(false);root.setKeepScreenOn(false);
-        top(l,t("语言与离线包","Languages & packs"));
-        ScrollView list=new ScrollView(this);
+
+    private View settingToggleRow(String title, String subtitle, boolean checked, Runnable onToggle) {
+        LinearLayout row = stack(true);
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout copy = stack(false);
+        copy.setGravity(Gravity.START);
+        add(copy, label(title, 15, c(R.color.nt_ink), true), MATCH_PARENT, WRAP_CONTENT, 0);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            add(copy, label(subtitle, 12, c(R.color.nt_soft), false), MATCH_PARENT, WRAP_CONTENT, 4);
+        }
+        flex(row, copy);
+        space(row, 10);
+        TextView pill = label(checked ? "ON" : "OFF", 12, checked ? c(R.color.nt_primary_on) : c(R.color.nt_soft), true);
+        pill.setPadding(dp(12), dp(6), dp(12), dp(6));
+        pill.setBackground(shape(checked ? c(R.color.nt_primary) : c(R.color.nt_surface_variant), 14, 0));
+        add(row, pill, WRAP_CONTENT, WRAP_CONTENT, 0);
+        clickable(row, c(R.color.nt_surface), 16, c(R.color.nt_line), onToggle);
+        return row;
+    }
+
+    private void languagePage() {
+        settings = true;
+        inside = true;
+        LinearLayout l = page(false);
+        root.setKeepScreenOn(false);
+        top(l, s(R.string.nt_settings_title));
+        ScrollView list = new ScrollView(this);
         list.setVerticalScrollBarEnabled(false);
-        LinearLayout panel=stack(false);panel.setPadding(dp(1),0,dp(1),dp(8));
-        list.addView(panel,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));flex(l,list);
-        add(panel,label(t("我的语言","My language"),15,INK,true),MATCH_PARENT,WRAP_CONTENT,13);
-        add(panel,languageRow(editingLanguage,true),MATCH_PARENT,WRAP_CONTENT,9);
-        add(panel,label(t("出行语言","Travel languages"),15,INK,true),MATCH_PARENT,WRAP_CONTENT,21);
-        for(String tag:editingTrips)add(panel,languageRow(tag,false),MATCH_PARENT,WRAP_CONTENT,8);
-        LinearLayout addTrip=stack(true);
-        flex(addTrip,smallAction(t("选目的地","Destination"),Artwork.CASE,LIGHT,FOREST,0,()->pick(true)));
-        space(addTrip,9);
-        flex(addTrip,smallAction(t("添加语言","Add languages"),Artwork.ADD,LIGHT,FOREST,0,
-                ()->multi(t("出行语言","Travel languages"),Wire.LANGS,false)));
-        add(panel,addTrip,MATCH_PARENT,WRAP_CONTENT,9);
-        add(panel,label(t("离线包","Offline packs"),15,INK,true),MATCH_PARENT,WRAP_CONTENT,21);
+        LinearLayout panel = stack(false);
+        panel.setPadding(dp(1), 0, dp(1), dp(12));
+        list.addView(panel, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        flex(l, list);
+
+        // UI Language & Theme section
+        add(panel, label(s(R.string.nt_settings_ui_lang) + " & " + s(R.string.nt_settings_theme), 14, c(R.color.nt_soft), true), MATCH_PARENT, WRAP_CONTENT, 10);
+        LinearLayout uiRow = stack(true);
+        flex(uiRow, smallAction(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)), Artwork.LANGUAGE,
+                c(R.color.nt_surface), c(R.color.nt_ink), c(R.color.nt_line), this::showUiLanguageDialog));
+        space(uiRow, 8);
+        String themeLabel = switch (AppPrefs.themeMode(this)) {
+            case "light" -> s(R.string.nt_settings_theme_light);
+            case "dark" -> s(R.string.nt_settings_theme_dark);
+            default -> s(R.string.nt_settings_theme_system);
+        };
+        flex(uiRow, smallAction(themeLabel, -1, c(R.color.nt_surface), c(R.color.nt_ink), c(R.color.nt_line), this::showThemeDialog));
+        add(panel, uiRow, MATCH_PARENT, WRAP_CONTENT, 8);
+
+        // Online Relay & Translation section
+        add(panel, label(s(R.string.nt_settings_relay_section), 14, c(R.color.nt_soft), true), MATCH_PARENT, WRAP_CONTENT, 18);
+        boolean relayOn = AppPrefs.relayEnabled(this);
+        add(panel, settingToggleRow(s(R.string.nt_settings_relay_enable), AppPrefs.serverWebBase(this), relayOn, () -> {
+            AppPrefs.setRelayEnabled(this, !relayOn);
+            languagePage();
+        }), MATCH_PARENT, WRAP_CONTENT, 8);
+
+        boolean onlineTrOn = AppPrefs.onlineTranslationEnabled(this);
+        add(panel, settingToggleRow(s(R.string.nt_settings_online_trans), s(R.string.nt_settings_online_privacy), onlineTrOn, () -> {
+            AppPrefs.setOnlineTranslationEnabled(this, !onlineTrOn);
+            languagePage();
+        }), MATCH_PARENT, WRAP_CONTENT, 8);
+
+        add(panel, smallAction(s(R.string.nt_settings_relay_url), -1, c(R.color.nt_surface), c(R.color.nt_brand), c(R.color.nt_line), this::editServerUrlDialog),
+                MATCH_PARENT, WRAP_CONTENT, 8);
+
+        // Chat languages & offline packs
+        add(panel, label(s(R.string.nt_settings_my_lang), 14, c(R.color.nt_soft), true), MATCH_PARENT, WRAP_CONTENT, 18);
+        add(panel, languageRow(editingLanguage, true), MATCH_PARENT, WRAP_CONTENT, 8);
+        add(panel, label(s(R.string.nt_settings_travel_langs), 14, c(R.color.nt_soft), true), MATCH_PARENT, WRAP_CONTENT, 18);
+        for (String tag : editingTrips) add(panel, languageRow(tag, false), MATCH_PARENT, WRAP_CONTENT, 8);
+        LinearLayout addTrip = stack(true);
+        flex(addTrip, smallAction(t("选目的地", "Destination"), Artwork.CASE, c(R.color.nt_rail), c(R.color.nt_active), 0, () -> pick(true)));
+        space(addTrip, 8);
+        flex(addTrip, smallAction(t("添加语言", "Add languages"), Artwork.ADD, c(R.color.nt_rail), c(R.color.nt_active), 0,
+                () -> multi(s(R.string.nt_settings_travel_langs), Wire.LANGS, false)));
+        add(panel, addTrip, MATCH_PARENT, WRAP_CONTENT, 8);
+
+        add(panel, label(s(R.string.nt_settings_offline_packs), 14, c(R.color.nt_soft), true), MATCH_PARENT, WRAP_CONTENT, 18);
         opusCard(panel);
-        add(panel,voice.settingsCard(),MATCH_PARENT,WRAP_CONTENT,8);
-        LinearLayout tools=stack(true);
-        flex(tools,smallAction(t("已下载","My packs"),-1,Color.TRANSPARENT,TEAL,0,this::installed));
-        add(tools,new View(this),dp(1),dp(16),0).setBackgroundColor(LINE);
-        flex(tools,smallAction(t("翻译说明","About"),-1,Color.TRANSPARENT,TEAL,0,this::aboutTranslation));
-        add(panel,tools,MATCH_PARENT,WRAP_CONTENT,5);
-        settingsStatus=line(l,"",13,WARN,false,5);
-        saveChoice=line(l,"",16,WHITE,true,8);
-        saveChoice.setMinimumHeight(dp(52));
-        saveChoice.setPadding(dp(8),dp(9),dp(8),dp(9));
-        clickable(saveChoice,TEAL,17,0,this::saveLanguages);
-        alternateChoice=line(l,"",14,TEAL,true,2);
-        alternateChoice.setMinimumHeight(dp(46));
-        clickable(alternateChoice,Color.TRANSPARENT,17,0,()->persist(false,false));
+        add(panel, voice.settingsCard(), MATCH_PARENT, WRAP_CONTENT, 8);
+        LinearLayout tools = stack(true);
+        flex(tools, smallAction(t("已下载", "My packs"), -1, Color.TRANSPARENT, c(R.color.nt_brand), 0, this::installed));
+        add(tools, new View(this), dp(1), dp(16), 0).setBackgroundColor(c(R.color.nt_line));
+        flex(tools, smallAction(t("翻译说明", "About"), -1, Color.TRANSPARENT, c(R.color.nt_brand), 0, this::aboutTranslation));
+        add(panel, tools, MATCH_PARENT, WRAP_CONTENT, 6);
+
+        settingsStatus = line(l, "", 13, c(R.color.nt_rust), false, 4);
+        saveChoice = line(l, "", 16, c(R.color.nt_primary_on), true, 8);
+        saveChoice.setMinimumHeight(dp(50));
+        saveChoice.setPadding(dp(8), dp(10), dp(8), dp(10));
+        clickable(saveChoice, c(R.color.nt_primary), 17, 0, this::saveLanguages);
+        alternateChoice = line(l, "", 14, c(R.color.nt_brand), true, 2);
+        alternateChoice.setMinimumHeight(dp(44));
+        clickable(alternateChoice, Color.TRANSPARENT, 17, 0, () -> persist(false, false));
         packStatus();
     }
-    private void saveLanguages(){
-        if(missing()>0 && !packs.onWifi() && packs.online()){
-            dialog=new AlertDialog.Builder(this).setTitle(t("当前网络可能计费","No unmetered Wi-Fi"))
-                    .setMessage(t("本次下载约使用 "+30*missing()+" MB 流量。","These packs may use about "+30*missing()+" MB of data."))
-                    .setPositiveButton(t("允许本次使用流量","Use mobile data"),(d,w)->persist(true,true))
-                    .setNegativeButton(t("等 Wi-Fi","Wait for Wi-Fi"),(d,w)->persist(true,false)).show();
-        }else persist(true,false);
+
+    private void showThemeDialog() {
+        String[] labels = {s(R.string.nt_settings_theme_system), s(R.string.nt_settings_theme_light), s(R.string.nt_settings_theme_dark)};
+        String[] values = {"system", "light", "dark"};
+        int checked = Arrays.asList(values).indexOf(AppPrefs.themeMode(this));
+        dialog = new AlertDialog.Builder(this)
+                .setTitle(s(R.string.nt_settings_theme))
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    AppPrefs.setThemeMode(this, values[which]);
+                    d.dismiss();
+                    recreate();
+                })
+                .setNegativeButton(s(R.string.nt_settings_cancel), null)
+                .show();
     }
-    private void persist(boolean download,boolean cellular){
-        language=editingLanguage;trips.clear();trips.addAll(editingTrips);
-        saveRequested=download;
-        getPreferences(MODE_PRIVATE).edit().putString("language",language).putStringSet("trips",new LinkedHashSet<>(trips))
-                .putBoolean("configured",true).putBoolean("prepare",download).apply();
+
+    private void editServerUrlDialog() {
+        EditText edit = new EditText(this);
+        edit.setText(AppPrefs.serverWebBase(this));
+        edit.setSingleLine(true);
+        edit.setPadding(dp(18), dp(14), dp(18), dp(14));
+        dialog = new AlertDialog.Builder(this)
+                .setTitle(s(R.string.nt_settings_relay_url))
+                .setView(edit)
+                .setPositiveButton(s(R.string.nt_settings_save), (d, w) -> {
+                    AppPrefs.setServerWebBase(this, edit.getText().toString());
+                    languagePage();
+                })
+                .setNegativeButton(s(R.string.nt_settings_cancel), null)
+                .show();
+    }
+
+    private void saveLanguages() {
+        if (missing() > 0 && !packs.onWifi() && packs.online()) {
+            dialog = new AlertDialog.Builder(this).setTitle(t("当前网络可能计费", "No unmetered Wi-Fi"))
+                    .setMessage(t("本次下载约使用 " + 30 * missing() + " MB 流量。", "These packs may use about " + 30 * missing() + " MB."))
+                    .setPositiveButton(t("允许流量", "Use data"), (d, w) -> persist(true, true))
+                    .setNegativeButton(t("等 Wi-Fi", "Wait for Wi-Fi"), (d, w) -> persist(true, false)).show();
+        } else persist(true, false);
+    }
+
+    private void persist(boolean download, boolean cellular) {
+        language = editingLanguage;
+        trips.clear();
+        trips.addAll(editingTrips);
+        saveRequested = download;
+        getPreferences(MODE_PRIVATE).edit().putString("language", language)
+                .putStringSet("trips", new LinkedHashSet<>(trips))
+                .putBoolean("configured", true).putBoolean("prepare", download).apply();
         home();
-        packs.prepare(download?selected(language,trips):Collections.emptyList(),cellular,true);
+        packs.prepare(download ? selected(language, trips) : Collections.emptyList(), cellular, true);
     }
-    private void pick(boolean byCountry){pick(byCountry,-1);}
-    private void pick(boolean byCountry,int side){pick(byCountry,side,null);}
-    private void pick(boolean byCountry,int side,PhraseSheet phrases){
-        List<String> options=new ArrayList<>();
-        if(byCountry)options.addAll(countries.keySet());
-        else options.addAll(Arrays.asList(phrases==null?Wire.LANGS:phrases.book.tags()));
-        Map<String,String> display=new LinkedHashMap<>(),search=new HashMap<>();
-        for(String key:options) {
-            Locale region=byCountry?new Locale("",key):Locale.forLanguageTag(key);
-            String name=byCountry?region.getDisplayCountry(zh?Locale.SIMPLIFIED_CHINESE:Locale.ENGLISH)
-                    :phrases==null?modelName(key):modelName(key,phrases.book.name(key));
-            display.put(key,name);
-            search.put(key,(key+" "+name+" "+(byCountry?region.getDisplayCountry(Locale.ENGLISH)+" "+region.getDisplayCountry(Locale.SIMPLIFIED_CHINESE):region.getDisplayLanguage(Locale.ENGLISH)+" "+region.getDisplayLanguage(Locale.SIMPLIFIED_CHINESE))).toLowerCase(Locale.ROOT));
+
+    private void pick(boolean byCountry) { pick(byCountry, -1, null); }
+    private void pick(boolean byCountry, int side) { pick(byCountry, side, null); }
+    private void pick(boolean byCountry, int side, PhraseSheet phrases) {
+        List<String> options = new ArrayList<>();
+        if (byCountry) options.addAll(countries.keySet());
+        else options.addAll(Arrays.asList(phrases == null ? Wire.LANGS : phrases.book.tags()));
+        Map<String, String> display = new LinkedHashMap<>(), search = new HashMap<>();
+        for (String key : options) {
+            Locale region = byCountry ? new Locale("", key) : Locale.forLanguageTag(key);
+            String name = byCountry ? region.getDisplayCountry(zh ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH)
+                    : phrases == null ? modelName(key) : modelName(key, phrases.book.name(key));
+            display.put(key, name);
+            search.put(key, (key + " " + name + " " + (byCountry ? region.getDisplayCountry(Locale.ENGLISH) + " " + region.getDisplayCountry(Locale.SIMPLIFIED_CHINESE) : region.getDisplayLanguage(Locale.ENGLISH) + " " + region.getDisplayLanguage(Locale.SIMPLIFIED_CHINESE))).toLowerCase(Locale.ROOT));
         }
-        if(byCountry){
-            java.text.Collator order=java.text.Collator.getInstance(zh?Locale.SIMPLIFIED_CHINESE:Locale.ENGLISH);
-            options.sort((x,y)->order.compare(display.get(x),display.get(y)));
+        if (byCountry) {
+            java.text.Collator order = java.text.Collator.getInstance(zh ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH);
+            options.sort((x, y) -> order.compare(display.get(x), display.get(y)));
         }
-        List<String> shown=new ArrayList<>(options);
-        LinearLayout container=stack(false);
-        EditText field=new EditText(this);field.setHint(byCountry?t("搜索国家或地区","Find a country or region"):t("搜索语言","Search languages"));
-        field.setSingleLine();field.setTextSize(16);field.setPadding(dp(14),dp(11),dp(14),dp(11));
-        field.setBackground(shape(PAPER,15,LINE));field.setTextColor(INK);field.setHintTextColor(SUB);
-        field.setImeOptions(EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        LinearLayout.LayoutParams searchBox=new LinearLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT);
-        searchBox.setMargins(dp(18),dp(14),dp(18),dp(5));container.addView(field,searchBox);
-        ListView list=new ListView(this);
-        ArrayAdapter<String> items=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>());
-        for(String key:shown)items.add(display.get(key));
-        list.setAdapter(items);list.setDividerHeight(0);
-        add(container,list,MATCH_PARENT,dp(330),0);
-        TextView noResults=line(container,t("未找到匹配项","No results"),15,SUB,false,10);
-        noResults.setMinHeight(dp(64));
-        list.setEmptyView(noResults);
-        field.addTextChangedListener(new android.text.TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void afterTextChanged(android.text.Editable text){}
-            public void onTextChanged(CharSequence value,int start,int before,int count){
-                String query=value.toString().toLowerCase(Locale.ROOT).trim();
-                shown.clear();items.setNotifyOnChange(false);items.clear();
-                for(String key:options) if(search.get(key).contains(query)){shown.add(key);items.add(display.get(key));}
+        List<String> shown = new ArrayList<>(options);
+        LinearLayout container = stack(false);
+        EditText field = new EditText(this);
+        field.setHint(byCountry ? t("搜索国家或地区", "Find a country or region") : t("搜索语言", "Search languages"));
+        field.setSingleLine();
+        field.setTextSize(16);
+        field.setPadding(dp(14), dp(11), dp(14), dp(11));
+        field.setBackground(shape(c(R.color.nt_page), 15, c(R.color.nt_line)));
+        field.setTextColor(c(R.color.nt_ink));
+        field.setHintTextColor(c(R.color.nt_soft));
+        LinearLayout.LayoutParams searchBox = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        searchBox.setMargins(dp(16), dp(12), dp(16), dp(6));
+        container.addView(field, searchBox);
+        ListView list = new ListView(this);
+        ArrayAdapter<String> items = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<>());
+        for (String key : shown) items.add(display.get(key));
+        list.setAdapter(items);
+        list.setDividerHeight(0);
+        add(container, list, MATCH_PARENT, dp(320), 0);
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void afterTextChanged(android.text.Editable text) {}
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                String query = value.toString().toLowerCase(Locale.ROOT).trim();
+                shown.clear(); items.setNotifyOnChange(false); items.clear();
+                for (String key : options) if (search.get(key).contains(query)) { shown.add(key); items.add(display.get(key)); }
                 items.notifyDataSetChanged();
             }
         });
-        AlertDialog picker=new AlertDialog.Builder(this).setTitle(byCountry?t("选择目的地","Destination"):
-                side<0?t("我的语言","My language"):t("选择语言","Choose a language"))
-                .setView(container).setNegativeButton(t("取消","Cancel"),null).create();
-        languagePicker=picker;
-        picker.setOnDismissListener(d->{if(languagePicker==picker)languagePicker=null;});
-        if(picker.getWindow()!=null)picker.getWindow().setSoftInputMode(
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        AlertDialog picker = new AlertDialog.Builder(this)
+                .setTitle(byCountry ? t("选择目的地", "Destination") : side < 0 ? s(R.string.nt_settings_my_lang) : t("选择语言", "Choose language"))
+                .setView(container).setNegativeButton(s(R.string.nt_settings_cancel), null).create();
+        languagePicker = picker;
+        picker.setOnDismissListener(d -> { if (languagePicker == picker) languagePicker = null; });
         picker.show();
-        list.setOnItemClickListener((v,row,index,id)->{
-            if(index<0 || index>=shown.size() || languagePicker!=picker)return;
-            String key=shown.get(index);picker.dismiss();
-            if(phrases!=null)phrases.set(side,key);
-            else if(side>=0 && shared!=null)shared.choose(side,key);
-            else if(byCountry) destination(key,display.get(key));
-            else{editingLanguage=key;editingTrips.removeIf(tag->Wire.model(tag).equals(Wire.model(key)));languagePage();}
+        list.setOnItemClickListener((v, row, index, id) -> {
+            if (index < 0 || index >= shown.size() || languagePicker != picker) return;
+            String key = shown.get(index);
+            picker.dismiss();
+            if (phrases != null) phrases.set(side, key);
+            else if (side >= 0 && shared != null) shared.choose(side, key);
+            else if (byCountry) destination(key, display.get(key));
+            else { editingLanguage = key; editingTrips.removeIf(tag -> Wire.model(tag).equals(Wire.model(key))); languagePage(); }
         });
     }
+
     private TravelPhrases readBook() throws java.io.IOException {
-        try(java.io.InputStream general=getAssets().open("travel.tsv");
-            java.io.InputStream extra=getAssets().open("phrase-only.tsv")){
-            return new TravelPhrases(general,extra);
+        try (java.io.InputStream general = getAssets().open("travel.tsv");
+             java.io.InputStream extra = getAssets().open("phrase-only.tsv")) {
+            return new TravelPhrases(general, extra);
         }
     }
-    private void destination(String key,String name){
-        String[] choices=countries.get(key);
-        try{
-            TravelPhrases book=readBook();
-            String local=book.forRegion(key);
-            if(local!=null){
-                String display=Locale.forLanguageTag(local).getDisplayLanguage(zh?Locale.SIMPLIFIED_CHINESE:Locale.ENGLISH);
-                dialog=new AlertDialog.Builder(this).setTitle(name)
-                        .setMessage(display+" · "+book.name(local)+"\n"+t("本应用仅提供这门语言的固定短句，暂不支持自由输入翻译。",
-                                "Fixed phrases are available for this language. Free text translation is unavailable."))
-                        .setPositiveButton(t("查看短句","Phrases"),(d,w)->new PhraseSheet(book,editingLanguage,local).open())
-                        .setNeutralButton(t("其他语言","Other languages"),(d,w)->{
-                            if(choices.length==0)multi(t("出行语言","Travel languages"),Wire.LANGS,false);
-                            else multi(name,choices,true);
-                        }).setNegativeButton(t("取消","Cancel"),null).show();
+
+    private void destination(String key, String name) {
+        String[] choices = countries.get(key);
+        try {
+            TravelPhrases book = readBook();
+            String local = book.forRegion(key);
+            if (local != null) {
+                dialog = new AlertDialog.Builder(this).setTitle(name)
+                        .setMessage(book.name(local) + "\n" + t("仅提供这门语言的固定短句。", "Fixed phrases only."))
+                        .setPositiveButton(s(R.string.nt_phrases_title), (d, w) -> new PhraseSheet(book, editingLanguage, local).open())
+                        .setNeutralButton(t("其他语言", "Other"), (d, w) -> multi(name, choices.length == 0 ? Wire.LANGS : choices, choices.length > 0))
+                        .setNegativeButton(s(R.string.nt_settings_cancel), null).show();
                 return;
             }
-        }catch(java.io.IOException ignored){}
-        multi(name,choices,true);
+        } catch (java.io.IOException ignored) {}
+        multi(name, choices, true);
     }
-    private void multi(String title,String[] candidates,boolean suggest){
-        List<String> options=new ArrayList<>();
-        if(candidates!=null)for(String tag:candidates)
-            if(Arrays.asList(Wire.LANGS).contains(tag) && !Wire.model(tag).equals(Wire.model(editingLanguage)))options.add(tag);
-        if(options.isEmpty()){
-            dialog=new AlertDialog.Builder(this).setTitle(title).setMessage(t("没有额外的推荐语言。你可以直接从列表选择。","No additional suggestions. Choose languages manually."))
-                    .setPositiveButton(t("选择语言","Languages"),(d,w)->multi(t("出行语言","Travel languages"),Wire.LANGS,false))
-                    .setNegativeButton(t("取消","Cancel"),null).show();return;
+
+    private void multi(String title, String[] candidates, boolean suggest) {
+        List<String> options = new ArrayList<>();
+        if (candidates != null) for (String tag : candidates)
+            if (Arrays.asList(Wire.LANGS).contains(tag) && !Wire.model(tag).equals(Wire.model(editingLanguage))) options.add(tag);
+        if (options.isEmpty()) {
+            multi(title, Wire.LANGS, false);
+            return;
         }
-        String[] names=new String[options.size()];boolean[] checks=new boolean[names.length];
-        for(int j=0;j<names.length;j++){String tag=options.get(j);names[j]=modelName(tag);checks[j]=suggest || editingTrips.contains(tag);}
-        dialog=new AlertDialog.Builder(this).setTitle(title).setMultiChoiceItems(names,checks,(d,n,set)->checks[n]=set)
-                .setPositiveButton(t("确定","Done"),(d,w)->{
-                    for(int j=0;j<checks.length;j++){if(checks[j])editingTrips.add(options.get(j));else editingTrips.remove(options.get(j));}
+        String[] names = new String[options.size()];
+        boolean[] checks = new boolean[names.length];
+        for (int j = 0; j < names.length; j++) {
+            String tag = options.get(j);
+            names[j] = modelName(tag);
+            checks[j] = suggest || editingTrips.contains(tag);
+        }
+        dialog = new AlertDialog.Builder(this).setTitle(title)
+                .setMultiChoiceItems(names, checks, (d, n, set) -> checks[n] = set)
+                .setPositiveButton(s(R.string.nt_settings_ok), (d, w) -> {
+                    for (int j = 0; j < checks.length; j++) {
+                        if (checks[j]) editingTrips.add(options.get(j));
+                        else editingTrips.remove(options.get(j));
+                    }
                     languagePage();
-                }).setNegativeButton(t("取消","Cancel"),null).show();
+                }).setNegativeButton(s(R.string.nt_settings_cancel), null).show();
     }
-    private void installed(){
-        List<String> tags=packs.localTags();
-        String[] names=new String[tags.size()];
-        for(int i=0;i<tags.size();i++)names[i]=modelName(tags.get(i));
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(t("已下载的标准包","Downloaded packs"));
-        if(tags.isEmpty())b.setMessage(t("暂无可删除的语言包。英语已内置。","No packs to remove. English is built in."));
-        else b.setItems(names,(d,index)->{
-            String tag=tags.get(index);
-            dialog=new AlertDialog.Builder(this).setTitle(t("删除 ","Remove ")+names[index]+"?")
-                    .setMessage(t("离线翻译将暂时不可用。再次保存所选语言可以重新下载。","This affects offline translation. Save your choices again to download another copy."))
-                    .setNegativeButton(t("取消","Cancel"),null)
-                    .setPositiveButton(t("删除","Remove"),(a,w)->packs.delete(tag,()->{
-                        saveRequested=false;getPreferences(MODE_PRIVATE).edit().putBoolean("prepare",false).apply();
-                        if(settings)languagePage();
-                    },()->Toast.makeText(this,t("删除失败","Unable to delete"),Toast.LENGTH_SHORT).show())).show();
+
+    private void installed() {
+        List<String> tags = packs.localTags();
+        String[] names = new String[tags.size()];
+        for (int i = 0; i < tags.size(); i++) names[i] = modelName(tags.get(i));
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(t("已下载的标准包", "Downloaded packs"));
+        if (tags.isEmpty()) b.setMessage(t("暂无可删除的语言包。英语已内置。", "No packs to remove. English is built in."));
+        else b.setItems(names, (d, index) -> {
+            String tag = tags.get(index);
+            dialog = new AlertDialog.Builder(this).setTitle(t("删除 ", "Remove ") + names[index] + "?")
+                    .setNegativeButton(s(R.string.nt_settings_cancel), null)
+                    .setPositiveButton(t("删除", "Remove"), (a, w) -> packs.delete(tag, () -> {
+                        saveRequested = false;
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("prepare", false).apply();
+                        if (settings) languagePage();
+                    }, () -> Toast.makeText(this, t("删除失败", "Unable to delete"), Toast.LENGTH_SHORT).show())).show();
         });
-        dialog=b.setNegativeButton(t("关闭","Close"),null).show();
+        dialog = b.setNegativeButton(s(R.string.nt_settings_close), null).show();
     }
-    private void aboutTranslation(){
-        String copy=t("中英高质量翻译由 Helsinki-NLP 的 OPUS-MT 提供。标准翻译由 Google Translate 提供。译文可能出错，非英语语言之间的翻译可能经英语中转。请核对原文。聊天文字不会发送至翻译服务器。","English–Chinese translations can use Helsinki-NLP OPUS-MT. Standard translations by Google Translate can be incorrect. Translation between non-English languages may use English as an intermediate. Check the original. Chat text stays on the two phones.");
-        copy+="\n\n"+t("标准翻译的简繁中文共用模型，译文可能为简体。下载与 SDK 统计需要联网。","Standard Chinese packs share a model and may output Simplified Chinese. Downloads and SDK metrics use the network.");
-        String disclaimer=t("Google 不对译文的准确性、可靠性、适销性、特定用途适用性或不侵权作任何明示或默示保证。","Google makes no express or implied warranties of accuracy, reliability, merchantability, suitability, or non-infringement for translated text.");
-        TextView content=label(copy+"\n\n"+disclaimer+"\n\nhttps://cloud.google.com/translate\n\nhttps://cloud.google.com/translate/attribution#disclaimer\n\nhttps://developers.google.com/ml-kit/terms",15,INK,false);
-        try(java.io.BufferedReader source=new java.io.BufferedReader(new java.io.InputStreamReader(
-                getAssets().open("OPUS-NOTICES.txt"),java.nio.charset.StandardCharsets.UTF_8))){
-            StringBuilder details=new StringBuilder(content.getText());
-            details.append("\n\n");
-            String line;while((line=source.readLine())!=null)details.append(line).append('\n');
-            content.setText(details.toString());
-        }catch(java.io.IOException ignored){}
-        content.setTextColor(new TextView(this).getCurrentTextColor());
-        content.setPadding(dp(24),dp(16),dp(24),dp(10));
-        android.text.util.Linkify.addLinks(content,android.text.util.Linkify.WEB_URLS);
-        ScrollView scroll=new ScrollView(this);scroll.addView(content);
-        dialog=new AlertDialog.Builder(this).setTitle(t("翻译说明","About translation"))
-            .setView(scroll).setPositiveButton(t("知道了","OK"),null).show();
+
+    private void aboutTranslation() {
+        String copy = t(
+                "在线翻译由自托管的 NearTalk 服务器（M2M100 418M INT8）提供，仅在联网且开启在线翻译时发送待译单句。\n\n中英离线翻译由 Helsinki-NLP OPUS-MT 提供；多语种离线标准翻译由 Google ML Kit 提供。译文可能出错，请核对原文尤其是数字、时间和否定词。",
+                "Online translations run on our self-hosted NearTalk M2M100 418M INT8 server when enabled.\n\nOffline EN-ZH uses Helsinki-NLP OPUS-MT. Standard offline packs use Google ML Kit. Always verify numbers, times, and negations against the original."
+        );
+        TextView content = label(copy + "\n\nhttps://cloud.google.com/translate/attribution#disclaimer", 14, c(R.color.nt_ink), false);
+        content.setPadding(dp(22), dp(14), dp(22), dp(10));
+        android.text.util.Linkify.addLinks(content, android.text.util.Linkify.WEB_URLS);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        dialog = new AlertDialog.Builder(this).setTitle(t("翻译说明", "About translation"))
+                .setView(scroll).setPositiveButton(s(R.string.nt_settings_ok), null).show();
     }
-    private String[] required(){
-        List<String> p=new ArrayList<>();
-        if(Build.VERSION.SDK_INT>=31) {
-            p.add(Manifest.permission.BLUETOOTH_CONNECT);
-            p.add(host?Manifest.permission.BLUETOOTH_ADVERTISE:Manifest.permission.BLUETOOTH_SCAN);
-        } else if(!host) p.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        if(!host) p.add(Manifest.permission.CAMERA);
+
+    // ====================== BLE & SCANNING ======================
+
+    private String[] required() {
+        List<String> p = new ArrayList<>();
+        if (host) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                p.add(Manifest.permission.BLUETOOTH_CONNECT);
+                p.add(Manifest.permission.BLUETOOTH_ADVERTISE);
+            }
+        } else {
+            p.add(Manifest.permission.CAMERA);
+            if (Build.VERSION.SDK_INT >= 31) {
+                p.add(Manifest.permission.BLUETOOTH_CONNECT);
+                p.add(Manifest.permission.BLUETOOTH_SCAN);
+            } else {
+                p.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            }
+        }
         return p.toArray(new String[0]);
     }
-    private void start(boolean asHost){start(asHost,false);}
-    private void start(boolean asHost,boolean guest) {
-        if(asking) return;
-        guestInvite=asHost && guest;
-        host=asHost;
-        prepare();
+
+    private void startScan() {
+        if (asking) return;
+        host = false;
+        guestInvite = false;
+        // Request camera first (also request BLE permissions if available; if Bluetooth is off, camera can still scan #R1 online codes!)
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            asking = true;
+            permissions.launch(required());
+            return;
+        }
+        beginScanSession();
     }
+
+    private void beginScanSession() {
+        inside = true;
+        BluetoothManager m = getSystemService(BluetoothManager.class);
+        BluetoothAdapter a = m == null ? null : m.getAdapter();
+        boolean blePermOk = Build.VERSION.SDK_INT < 31
+                ? checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                : (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+                   && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED);
+        if (a != null && a.isEnabled() && blePermOk) {
+            BleLink ble = new BleLink(this, this, false, language);
+            link = ble;
+            ble.begin();
+        }
+        scanning();
+    }
+
     @SuppressWarnings("deprecation")
     @android.annotation.SuppressLint("MissingPermission")
     private void prepare() {
-        ArrayList<String> missing=new ArrayList<>();
-        for(String p:required()) if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED) missing.add(p);
-        if(!missing.isEmpty()){
-            asking=true;
-            permissions.launch(missing.toArray(new String[0]));return;
+        if (!host) {
+            beginScanSession();
+            return;
         }
-        BluetoothManager m=getSystemService(BluetoothManager.class);
-        BluetoothAdapter adapter=m==null?null:m.getAdapter();
-        if(adapter==null){ended(BleLink.Problem.NO_BLE,0);return;}
-        try {
-            if(!adapter.isEnabled()) {
-                asking=true;enable.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));return;
-            }
-            if(!host && Build.VERSION.SDK_INT<31){
-                LocationManager lm=getSystemService(LocationManager.class);
-                if(lm!=null && !androidx.core.location.LocationManagerCompat.isLocationEnabled(lm)) {
-                    ended(BleLink.Problem.LOCATION,0);return;
-                }
-            }
-            inside=true;
-            link=new BleLink(this,this,host,language);
-            if(!host) scanning();
-            if(link!=null)link.begin();
-        }catch(SecurityException ex){asking=false;ended(BleLink.Problem.PERMISSION,0);}
-        catch(ActivityNotFoundException ex){asking=false;ended(BleLink.Problem.OFF,0);}
-    }
-    @Override public void invite(String code){
-        LinearLayout l=page(true);
-        top(l,guestInvite?t("邀请访客","Invite a guest"):t("出示连接码","Show code"));
-        flex(l,new Space(this));
-        line(l,guestInvite?t("用相机扫码","Scan with the camera"):t("用 NearTalk 扫码","Scan in NearTalk"),23,INK,true,12);
-        if(guestInvite)line(l,t("在安卓浏览器打开，选择「蓝牙连接」","Open in an Android browser and connect by Bluetooth."),14,SUB,false,8);
-        ImageView qr;
-        try {qr=codeView(guestInvite?GuestLink.invitation(code):code,t("一次性连接码","One-time connection code"));}
-        catch(Exception ex){ended(BleLink.Problem.GATT,0);return;}
-        add(l,qr,WRAP_CONTENT,WRAP_CONTENT,22);
-        LinearLayout wait=stack(true);
-        wait.setGravity(Gravity.CENTER);
-        wait.setBackground(shape(LIGHT,24,0));
-        wait.setPadding(dp(15),dp(9),dp(15),dp(9));
-        add(wait,art(Artwork.BLUETOOTH,TEAL),dp(17),dp(17),0);space(wait,6);
-        TextView count=label("",14,TEAL,true);
-        add(wait,count,WRAP_CONTENT,WRAP_CONTENT,0);
-        add(l,wait,WRAP_CONTENT,WRAP_CONTENT,18);
-        long token=page,until=SystemClock.elapsedRealtime()+90000;
-        main.post(new Runnable() {
-            public void run() {
-                if(page!=token)return;
-                long seconds=Math.max(0,(until-SystemClock.elapsedRealtime()+999)/1000);
-                count.setText(String.format(java.util.Locale.ROOT,t("等待扫码  ·  %d 秒","Waiting  ·  %d s"),seconds));
-                if(seconds>0) main.postDelayed(this,500);
-            }
-        });
-        line(l,t("仅当面出示，请勿转发","Only show this code in person"),13,SUB,false,14);
-        flex(l,new Space(this));
-        if(guestInvite){
-            add(l,smallAction(t("改用同机互译","Share this phone instead"),Artwork.LOCAL,Color.TRANSPARENT,TEAL,0,()->{
-                if(link!=null){link.close();link=null;}
-                guestInvite=false;
-                sharedPage();
-            }),MATCH_PARENT,WRAP_CONTENT,12);
-        }else{
-            add(l,smallAction(t("对方没装？邀请访客","No app? Invite a guest"),Artwork.GUEST,Color.TRANSPARENT,TEAL,0,()->{
-                if(link!=null){link.close();link=null;}
-                start(true,true);
-            }),MATCH_PARENT,WRAP_CONTENT,12);
+        ArrayList<String> missing = new ArrayList<>();
+        for (String p : required()) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
+        if (!missing.isEmpty()) {
+            asking = true;
+            permissions.launch(missing.toArray(new String[0]));
+            return;
         }
+        BluetoothManager m = getSystemService(BluetoothManager.class);
+        BluetoothAdapter a = m == null ? null : m.getAdapter();
+        if (a == null) { ended(BleLink.Problem.NO_BLE, 0); return; }
+        if (!a.isEnabled()) {
+            asking = true;
+            try { enable.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); }
+            catch (RuntimeException ex) { asking = false; ended(BleLink.Problem.OFF, 0); }
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 28 && Build.VERSION.SDK_INT < 31) {
+            LocationManager lm = getSystemService(LocationManager.class);
+            if (lm != null && !lm.isLocationEnabled()) { ended(BleLink.Problem.LOCATION, 0); return; }
+        }
+        inside = true;
+        BleLink ble = new BleLink(this, this, true, language);
+        link = ble;
+        ble.begin();
     }
-    private void scanning(){
-        LinearLayout l=page(true);top(l,t("扫一扫","Scan code"));flex(l,new Space(this));
-        FrameLayout card=new FrameLayout(this){
-            @Override protected void onMeasure(int width,int height){
-                int side=Math.min(MeasureSpec.getSize(width),dp(350));
-                int exact=MeasureSpec.makeMeasureSpec(side,MeasureSpec.EXACTLY);
-                super.onMeasure(exact,exact);
+
+    @Override public void invite(String code) {
+        String qrContent = guestInvite ? GuestLink.invitation(code) : code;
+        if (inviteQrImage != null) {
+            renderInviteQr(qrContent, 90);
+            return;
+        }
+        openInviteScreen(guestInvite ? InviteMode.BLE_GUEST : InviteMode.BLE_APP);
+        renderInviteQr(qrContent, 90);
+    }
+
+    private void scanning() {
+        LinearLayout l = page(true);
+        top(l, s(R.string.nt_scan_title));
+        flex(l, new Space(this));
+        FrameLayout card = new FrameLayout(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int side = Math.min(MeasureSpec.getSize(width), dp(340));
+                int exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY);
+                super.onMeasure(exact, exact);
             }
         };
-        card.setBackground(shape(INK,24,0));card.setClipToOutline(true);
-        PreviewView preview=new PreviewView(this);
+        card.setBackground(shape(0xff131b30, 24, 0));
+        card.setClipToOutline(true);
+        PreviewView preview = new PreviewView(this);
         preview.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
-        card.addView(preview,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
-        card.addView(art(Artwork.GUIDE,0xffc5ff9d),new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
-        add(l,card,MATCH_PARENT,WRAP_CONTENT,18);
-        scanHint=line(l,t("对准对方的 NearTalk 连接码","Scan the other phone’s NearTalk code"),16,INK,true,19);
-        flex(l,new Space(this));
-        add(l,smallAction(t("换我出示连接码","Show my code instead"),Artwork.QR,WHITE,TEAL,LINE,()->{
+        card.addView(preview, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        card.addView(art(Artwork.GUIDE, c(R.color.nt_brand)), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        add(l, card, MATCH_PARENT, WRAP_CONTENT, 16);
+        scanHint = line(l, s(R.string.nt_scan_hint), 15, c(R.color.nt_ink), true, 16);
+        flex(l, new Space(this));
+        add(l, smallAction(s(R.string.nt_home_invite), Artwork.QR, c(R.color.nt_surface), c(R.color.nt_brand), c(R.color.nt_line), () -> {
             stopCamera();
-            if(link!=null){link.close();link=null;}
-            start(true);
-        }),MATCH_PARENT,WRAP_CONTENT,17);
-        camera=new QrCamera(this,this::decoded);
-        try{camera.start(preview,()->ended(BleLink.Problem.CAMERA,0));}
-        catch(RuntimeException ex){ended(BleLink.Problem.CAMERA,0);}
+            if (link != null) { link.close(); link = null; }
+            openInviteScreen(AppPrefs.relayEnabled(this) ? InviteMode.ONLINE : InviteMode.BLE_APP);
+        }), MATCH_PARENT, WRAP_CONTENT, 16);
+        camera = new QrCamera(this, this::decoded);
+        try { camera.start(preview, () -> ended(BleLink.Problem.CAMERA, 0)); }
+        catch (RuntimeException ex) { ended(BleLink.Problem.CAMERA, 0); }
     }
+
     private void decoded(String raw) {
-        if(camera==null || link==null) return;
-        Wire.Invitation invitation=GuestLink.parse(raw);
-        if(invitation==null) {
-            long time=SystemClock.elapsedRealtime();
-            if(time-lastForeign>2000 && scanHint!=null){
-                lastForeign=time;
-                String hint=GuestLink.DOWNLOAD.equals(raw)?t("这是下载码，请改扫连接码","This is a download link. Scan a chat code."):
-                        raw.startsWith("NT1:")?t("请先更新两部手机的 NearTalk","Update NearTalk on both phones"):
-                        t("请扫描 NearTalk 连接码","Scan a NearTalk chat code");
-                scanHint.setText(hint);
+        if (camera == null) return;
+        // 1. Check #R1 online relay invite first
+        RelayInvite relayInvite = RelayInvite.parse(raw);
+        if (relayInvite != null) {
+            stopCamera();
+            if (link != null) { link.close(); link = null; }
+            LinearLayout l = page(true);
+            top(l, s(R.string.nt_invite_tab_online));
+            flex(l, new Space(this));
+            add(l, new ProgressBar(this), dp(38), dp(38), 20);
+            heading = line(l, s(R.string.nt_scan_joining_online), 19, c(R.color.nt_ink), true, 18);
+            flex(l, new Space(this));
+            String webBase = raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : AppPrefs.serverWebBase(this);
+            RelayLink relay = new RelayLink(webBase, this, false, language);
+            link = relay;
+            relay.beginGuest(relayInvite);
+            return;
+        }
+        // 2. Check legacy BLE NT2/NT3 invite
+        Wire.Invitation invitation = GuestLink.parse(raw);
+        if (invitation == null) {
+            long time = SystemClock.elapsedRealtime();
+            if (time - lastForeign > 2000 && scanHint != null) {
+                lastForeign = time;
+                scanHint.setText(s(R.string.nt_scan_invalid));
             }
             return;
         }
-        link.found(invitation);
-    }
-    @Override public void stage(BleLink.Stage s){
-        if(heading==null){
-            LinearLayout l=page(true);top(l,t("蓝牙直连","Bluetooth"));flex(l,new Space(this));
-            ProgressBar spinner=new ProgressBar(this);add(l,spinner,dp(38),dp(38),22);
-            heading=line(l,"",21,INK,true,20);
-            detail=line(l,"",14,SUB,false,12);
-            flex(l,new Space(this));
-            long token=page;
-            main.postDelayed(()->{
-                if(token==page && detail!=null)detail.setText(t("请靠近两部手机，保持页面打开","Keep both phones close and the chat open."));
-            },5000);
+        if (link instanceof BleLink ble) {
+            ble.found(invitation);
+        } else {
+            ended(BleLink.Problem.OFF, 0);
         }
-        heading.setText(switch(s) {
-            case START->t("正在生成连接码…","Creating code…");
-            case LOOK->t("正在寻找对方…","Finding phone…");
-            case CLOSING->t("正在结束聊天…","Ending chat…");
-            default->t("正在连接…","Connecting…");
+    }
+
+    @Override public void stage(BleLink.Stage st) {
+        if (inviteLoadingText != null && st == BleLink.Stage.START) {
+            inviteLoadingText.setText(s(R.string.nt_invite_creating));
+            return;
+        }
+        if (heading == null) {
+            LinearLayout l = page(true);
+            top(l, s(R.string.nt_chat_connected_ble));
+            flex(l, new Space(this));
+            add(l, new ProgressBar(this), dp(38), dp(38), 20);
+            heading = line(l, "", 20, c(R.color.nt_ink), true, 18);
+            detail = line(l, "", 14, c(R.color.nt_soft), false, 10);
+            flex(l, new Space(this));
+        }
+        heading.setText(switch (st) {
+            case START -> s(R.string.nt_invite_creating);
+            case LOOK -> t("正在寻找对方…", "Finding phone…");
+            case CLOSING -> t("正在结束聊天…", "Ending chat…");
+            default -> t("正在连接…", "Connecting…");
         });
     }
-    // On short displays the keyboard can take over half the screen. Keep the draft
-    // and both direction controls reachable without scrolling the transcript.
-    private void fitConversation(int height){
-        if(input==null || chatTitle==null)return;
-        float scale=Math.max(1f,getResources().getConfiguration().fontScale);
-        int room=(int)(height/Math.min(1.45f,scale));
-        chatTitle.setVisibility(room<dp(204)?View.GONE:View.VISIBLE);
-        if(languageBar!=null)languageBar.setVisibility(room<dp(273)?View.GONE:View.VISIBLE);
-        if(packNotice!=null)packNotice.setVisibility(room<dp(158)?View.GONE:View.VISIBLE);
-        int lines=room<dp(283)?1:room<dp(360)?2:3;
-        if(input.getMaxLines()!=lines)input.setMaxLines(lines);
+
+    // ====================== CHAT SCREEN (BLE + ONLINE RELAY) ======================
+
+    private void fitConversation(int height) {
+        if (input == null || chatTitle == null) return;
+        float scale = Math.max(1f, getResources().getConfiguration().fontScale);
+        int room = (int) (height / Math.min(1.45f, scale));
+        chatTitle.setVisibility(room < dp(200) ? View.GONE : View.VISIBLE);
+        if (languageBar != null) languageBar.setVisibility(room < dp(268) ? View.GONE : View.VISIBLE);
+        if (packNotice != null) packNotice.setVisibility(room < dp(158) ? View.GONE : View.VISIBLE);
+        int lines = room < dp(280) ? 1 : room < dp(360) ? 2 : 3;
+        if (input.getMaxLines() != lines) input.setMaxLines(lines);
     }
-    private void emptyVisibility(){
-        if(emptyState==null || chatScroll==null || thread==null)return;
-        boolean blank=input==null || Wire.blank(input.getText().toString());
-        emptyState.setVisibility(blank && thread.getChildCount()==0 && chatScroll.getHeight()>dp(155)?View.VISIBLE:View.GONE);
+
+    private void emptyVisibility() {
+        if (emptyState == null || chatScroll == null || thread == null) return;
+        boolean blank = input == null || Wire.blank(input.getText().toString());
+        emptyState.setVisibility(blank && thread.getChildCount() == 0 && chatScroll.getHeight() > dp(145) ? View.VISIBLE : View.GONE);
     }
-    private void conversationArea(LinearLayout parent,String hint){
-        FrameLayout area=new FrameLayout(this);
-        chatScroll=new ScrollView(this);
+
+    private void conversationArea(LinearLayout parent, String hint) {
+        FrameLayout area = new FrameLayout(this);
+        chatScroll = new ScrollView(this);
         chatScroll.setVerticalScrollBarEnabled(false);
-        thread=stack(false);
-        thread.setPadding(0,dp(5),0,dp(10));
-        chatScroll.addView(thread,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
-        area.addView(chatScroll,MATCH_PARENT,MATCH_PARENT);
-        LinearLayout blank=stack(false);
-        add(blank,art(Artwork.CHAT,TEAL),dp(102),dp(74),0);
-        line(blank,hint,14,SUB,false,10);
-        area.addView(blank,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT,Gravity.CENTER));
-        emptyState=blank;
-        flex(parent,area);
-        chatScroll.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,old)->{
-            if(v!=chatScroll || thread==null)return;
-            if(d!=old && old-f>0 && thread.getHeight()-chatScroll.getScrollY()<=old-f+dp(48))bottom();
+        thread = stack(false);
+        thread.setPadding(0, dp(6), 0, dp(10));
+        chatScroll.addView(thread, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        area.addView(chatScroll, MATCH_PARENT, MATCH_PARENT);
+        LinearLayout blank = stack(false);
+        add(blank, art(Artwork.CHAT, c(R.color.nt_brand)), dp(96), dp(70), 0);
+        line(blank, hint, 14, c(R.color.nt_soft), false, 10);
+        area.addView(blank, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
+        emptyState = blank;
+        flex(parent, area);
+        chatScroll.addOnLayoutChangeListener((v, a, b, cc, d, e, f, g, old) -> {
+            if (v != chatScroll || thread == null) return;
+            if (d != old && old - f > 0 && thread.getHeight() - chatScroll.getScrollY() <= old - f + dp(48)) bottom();
             emptyVisibility();
         });
     }
-    private void showConnection(String peer,long ms,boolean asHost,boolean same){
-        if(link==null || !chatting)return;
+
+    private void showConnection(String peer, long ms, boolean asHost, boolean same) {
+        if (link == null || !chatting) return;
         voice.cancel();
-        String role=switch(link.node()){
-            case LOCAL->t("本机翻译","Translated on this phone");
-            case PEER->t("对方翻译","Translated on the other phone");
-            case NONE->same?t("相同语言","Same language"):t("仅发送原文","Originals only");
-        };
-        String engine=link.prefersOpus()?"\nOPUS-MT · Helsinki-NLP":
-                link.node()==Conversation.Node.NONE?"":"\nGoogle Translate · ML Kit";
-        String timing=asHost?t("连接验证","Verification"):t("扫码连接","Connection");
-        String info=t("我用 ","Me · ")+Wire.display(language)+"\n"+t("对方用 ","Peer · ")+Wire.display(peer)
-                +"\n\n"+role+engine+(link.hasBackup()?t("\n有备用翻译","\nBackup available"):"")
-                +"\n\n"+timing+"  "+ms+" ms"
-                +(lastRoundTrip>=0?t("\n最近往返  ","\nLast receipt  ")+lastRoundTrip+" ms":"")
-                +(link.legacy()?t("\n旧版连接","\nLegacy connection"):"")
-                +"\n\n"+t("蓝牙加密传输，结束后清空消息。","Encrypted Bluetooth chat. Messages clear on exit.");
-        dialog=new AlertDialog.Builder(this).setTitle(t("连接详情","Connection details")).setMessage(info)
-                .setPositiveButton(t("完成","Done"),null)
-                .setNeutralButton(t("翻译说明","About translation"),(d,w)->aboutTranslation()).show();
+        String modeStr = link.isOnlineRelay() ? s(R.string.nt_chat_connected_online) : s(R.string.nt_chat_connected_ble);
+        String transInfo = link.isOnlineRelay() && onlineTransInSession
+                ? s(R.string.nt_chat_source_online)
+                : switch (link.node()) {
+                    case LOCAL -> link.prefersOpus() ? s(R.string.nt_chat_source_opus) : s(R.string.nt_chat_source_standard);
+                    case PEER -> s(R.string.nt_chat_source_host);
+                    case NONE -> same ? t("相同语言", "Same language") : t("仅显示原文", "Originals only");
+                };
+        String info = modeStr + "\n" + Wire.display(language) + " ⇄ " + Wire.display(peer)
+                + "\n\n" + transInfo
+                + "\n" + t("握手耗时 ", "Handshake ") + ms + " ms"
+                + (lastRoundTrip >= 0 ? "\n" + t("最近回执 ", "Last receipt ") + lastRoundTrip + " ms" : "")
+                + "\n\n" + (link.isOnlineRelay() ? s(R.string.nt_invite_online_consent) : t("蓝牙端侧加密传输，结束后清空。", "Encrypted Bluetooth chat. Cleared on exit."));
+        dialog = new AlertDialog.Builder(this).setTitle(s(R.string.nt_chat_details)).setMessage(info)
+                .setPositiveButton(s(R.string.nt_settings_ok), null)
+                .setNeutralButton(t("翻译说明", "About"), (d, w) -> aboutTranslation()).show();
     }
-    @Override public void ready(String peer,long ms,boolean asHost) {
-        chatting=true;peerLanguage=peer;lastRoundTrip=-1;
-        boolean same=Wire.model(language).equals(Wire.model(peer));
-        LinearLayout l=page(false);
-        LinearLayout h=stack(true);
-        LinearLayout pair=stack(false);
-        pair.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        pair.setPadding(dp(3),dp(5),dp(4),dp(5));pair.setMinimumHeight(dp(54));
-        LinearLayout title=stack(true);
-        TextView both=compactLabel(Wire.display(language)+" ⇄ "+Wire.display(peer),16,INK,true);
-        both.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+
+    @Override public void ready(String peer, long ms, boolean asHost) {
+        chatting = true;
+        peerLanguage = peer;
+        lastRoundTrip = -1;
+        boolean same = Wire.model(language).equals(Wire.model(peer));
+        boolean isRelay = link != null && link.isOnlineRelay();
+
+        LinearLayout l = page(false);
+        LinearLayout h = stack(true);
+        LinearLayout pair = stack(false);
+        pair.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        pair.setPadding(dp(4), dp(4), dp(4), dp(4));
+        pair.setMinimumHeight(dp(52));
+        TextView both = compactLabel(Wire.display(language) + " ⇄ " + Wire.display(peer), 16, c(R.color.nt_ink), true);
         both.setTextDirection(View.TEXT_DIRECTION_LTR);
-        title.addView(both,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
-        add(title,art(Artwork.DOWN,SUB),dp(16),dp(16),0);
-        add(pair,title,MATCH_PARENT,WRAP_CONTENT,0);
-        LinearLayout state=stack(true);
-        View dot=new View(this);dot.setBackground(shape(0xff238451,8,0));add(state,dot,dp(7),dp(7),0);
-        space(state,6);add(state,label(t("已连接","Connected"),12,TEAL,false),WRAP_CONTENT,WRAP_CONTENT,0);
-        add(pair,state,WRAP_CONTENT,WRAP_CONTENT,4);
-        pair.setContentDescription(both.getText()+t("，已连接，查看连接详情",", connected, connection details"));
-        clickable(pair,Color.TRANSPARENT,14,0,()->showConnection(peer,ms,asHost,same));
-        flex(h,pair);
-        add(h,voice.options(),dp(48),dp(48),0);space(h,3);
-        TextView leave=label(t("结束","End"),15,TEAL,true);leave.setGravity(Gravity.CENTER);
-        clickable(leave,WHITE,24,LINE,this::back);
-        leave.setPadding(dp(14),dp(8),dp(14),dp(8));leave.setMinHeight(dp(46));
-        add(h,leave,WRAP_CONTENT,WRAP_CONTENT,0);
-        LinearLayout topBar=stack(false);
-        add(topBar,h,MATCH_PARENT,WRAP_CONTENT,1);
-        add(topBar,new View(this),MATCH_PARENT,dp(1),7).setBackgroundColor(LINE);
-        chatTitle=add(l,topBar,MATCH_PARENT,WRAP_CONTENT,0);
-        if(!same && link.node()==Conversation.Node.NONE){
-            TextView missing=line(l,t("缺少语言包，当前仅显示原文","Missing packs · Originals only"),13,WARN,true,8);
-            packNotice=missing;
-            missing.setPadding(dp(10),dp(8),dp(10),dp(8));missing.setMinHeight(dp(42));
-            clickable(missing,0xffffefe7,13,0,()->{
-                if(link==null)return;
-                dialog=new AlertDialog.Builder(this).setTitle(t("如何开启翻译","Enable translation"))
-                    .setMessage(t("一部手机备齐双方的语言包后，重新扫码连接。","Prepare both languages on one phone, then reconnect."))
-                    .setPositiveButton(t("继续聊天","Keep chatting"),null)
-                    .setNeutralButton(t("结束并设置","End & set up"),(d,w)->endForSettings(peer)).show();
+        add(pair, both, MATCH_PARENT, WRAP_CONTENT, 0);
+        LinearLayout state = stack(true);
+        View dot = new View(this);
+        dot.setBackground(shape(c(R.color.nt_led_online), 8, 0));
+        add(state, dot, dp(7), dp(7), 0);
+        space(state, 6);
+        add(state, label(isRelay ? s(R.string.nt_chat_connected_online) : s(R.string.nt_chat_connected_ble), 12, c(R.color.nt_brand), false), WRAP_CONTENT, WRAP_CONTENT, 0);
+        add(pair, state, WRAP_CONTENT, WRAP_CONTENT, 3);
+        clickable(pair, Color.TRANSPARENT, 14, 0, () -> showConnection(peer, ms, asHost, same));
+        flex(h, pair);
+
+        if (isRelay) {
+            chatOnlineToggleBtn = label(onlineTransInSession ? "🌐" : "📱", 14, c(R.color.nt_brand), true);
+            chatOnlineToggleBtn.setGravity(Gravity.CENTER);
+            chatOnlineToggleBtn.setPadding(dp(10), dp(7), dp(10), dp(7));
+            clickable(chatOnlineToggleBtn, c(R.color.nt_rail), 18, c(R.color.nt_line), () -> {
+                onlineTransInSession = !onlineTransInSession;
+                if (!onlineTransInSession) onlineTranslator.cancelAll();
+                chatOnlineToggleBtn.setText(onlineTransInSession ? "🌐" : "📱");
+                Toast.makeText(this, onlineTransInSession ? s(R.string.nt_chat_source_online) : s(R.string.nt_local_offline_mode), Toast.LENGTH_SHORT).show();
             });
+            add(h, chatOnlineToggleBtn, WRAP_CONTENT, WRAP_CONTENT, 0);
+            space(h, 4);
         }
-        conversationArea(l,t("聊天结束后消息将清空","Messages clear when you leave"));
-        LinearLayout compose=stack(true);
-        input=messageInput(t("输入消息","Message"));
-        input.setOnEditorActionListener((v,action,e)->{if(action==EditorInfo.IME_ACTION_SEND){submit();return true;}return false;});
-        voice.bind(input,this::updateControls);
-        View wrapped=voice.wrap(input);
-        speakButton=voice.key(false,true,()->language,()->{
-            if(link!=null && link.canSend())return true;
-            Toast.makeText(this,t("请等待消息送达","Wait for delivery"),Toast.LENGTH_SHORT).show();
+
+        add(h, voice.options(), dp(44), dp(44), 0);
+        space(h, 4);
+        TextView leave = label(s(R.string.nt_chat_end), 14, c(R.color.nt_brand), true);
+        leave.setGravity(Gravity.CENTER);
+        clickable(leave, c(R.color.nt_surface), 20, c(R.color.nt_line), this::back);
+        leave.setPadding(dp(12), dp(8), dp(12), dp(8));
+        add(h, leave, WRAP_CONTENT, WRAP_CONTENT, 0);
+
+        LinearLayout topBar = stack(false);
+        add(topBar, h, MATCH_PARENT, WRAP_CONTENT, 1);
+        add(topBar, new View(this), MATCH_PARENT, dp(1), 6).setBackgroundColor(c(R.color.nt_line));
+        chatTitle = add(l, topBar, MATCH_PARENT, WRAP_CONTENT, 0);
+
+        chatBanner = line(l, "", 12, c(R.color.nt_banner_ink), true, 6);
+        chatBanner.setPadding(dp(12), dp(8), dp(12), dp(8));
+        chatBanner.setBackgroundResource(R.drawable.bg_banner);
+        chatBanner.setVisibility(View.GONE);
+        packNotice = chatBanner;
+
+        if (!same && !isRelay && link.node() == Conversation.Node.NONE) {
+            chatBanner.setText(t("缺少语言包，当前仅显示原文", "Missing packs · Originals only"));
+            chatBanner.setVisibility(View.VISIBLE);
+            chatBanner.setOnClickListener(v -> endForSettings(peer));
+        }
+
+        conversationArea(l, s(R.string.nt_chat_empty_hint));
+        LinearLayout compose = stack(true);
+        input = messageInput(s(R.string.nt_chat_input_hint));
+        input.setOnEditorActionListener((v, act, e) -> { if (act == EditorInfo.IME_ACTION_SEND) { submit(); return true; } return false; });
+        voice.bind(input, this::updateControls);
+        View wrapped = voice.wrap(input);
+        speakButton = voice.key(false, true, () -> language, () -> {
+            if (!relayDisconnected && link != null && link.canSend()) return true;
+            Toast.makeText(this, relayDisconnected ? s(R.string.nt_chat_draft_kept) : s(R.string.nt_chat_wait_delivery), Toast.LENGTH_SHORT).show();
             return false;
-        },text->sendMessage(text,false));
-        FrameLayout sendButton=new FrameLayout(this);
-        sendButton.setContentDescription(t("发送","Send"));
-        sendButton.addView(art(Artwork.SEND,WHITE),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));
-        clickable(sendButton,TEAL,26,0,this::submit);
-        send=sendButton;
-        flex(compose,wrapped);space(compose,8);
-        add(compose,send,dp(52),dp(52),0);
-        add(compose,speakButton,WRAP_CONTENT,WRAP_CONTENT,0);
-        add(l,compose,MATCH_PARENT,WRAP_CONTENT,8);
-        input.addTextChangedListener(new android.text.TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){updateControls();}
-            public void afterTextChanged(android.text.Editable text){}
+        }, text -> sendMessage(text, false));
+        FrameLayout sendButton = new FrameLayout(this);
+        sendButton.setContentDescription(s(R.string.nt_chat_send));
+        sendButton.addView(art(Artwork.SEND, c(R.color.nt_primary_on)), new FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER));
+        clickable(sendButton, c(R.color.nt_primary), 25, 0, this::submit);
+        send = sendButton;
+        flex(compose, wrapped);
+        space(compose, 8);
+        add(compose, send, dp(50), dp(50), 0);
+        add(compose, speakButton, WRAP_CONTENT, WRAP_CONTENT, 0);
+        add(l, compose, MATCH_PARENT, WRAP_CONTENT, 8);
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { updateControls(); }
+            public void afterTextChanged(android.text.Editable text) {}
         });
         updateControls();
     }
-    private void endForSettings(String peer){
-        if(link==null || !chatting)return;
-        dialog=new AlertDialog.Builder(this).setTitle(t("结束聊天并清空消息？","End chat and clear messages?"))
-            .setPositiveButton(t("结束并设置","End & set up"),(d,w)->{
-                if(link!=null && chatting){afterChatLanguage=peer;chatting=false;link.leave();}
-            }).setNegativeButton(t("取消","Cancel"),null).show();
+
+    private void endForSettings(String peer) {
+        if (link == null || !chatting) return;
+        dialog = new AlertDialog.Builder(this).setTitle(s(R.string.nt_chat_end_title))
+                .setPositiveButton(s(R.string.nt_chat_end), (d, w) -> {
+                    if (link != null && chatting) { afterChatLanguage = peer; chatting = false; link.leave(); }
+                }).setNegativeButton(s(R.string.nt_settings_cancel), null).show();
     }
-    private EditText messageInput(String hint){
-        EditText input=new EditText(this);
-        input.setHint(hint);input.setHintTextColor(0xff647a71);
-        input.setBackground(shape(WHITE,20,LINE));input.setTextColor(INK);input.setTextSize(16);
-        input.setPadding(dp(15),dp(12),dp(12),dp(12));input.setMinHeight(dp(52));input.setMaxLines(3);input.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        return input;
+
+    private EditText messageInput(String hint) {
+        EditText ed = new EditText(this);
+        ed.setHint(hint);
+        ed.setHintTextColor(c(R.color.nt_light));
+        ed.setBackgroundResource(R.drawable.bg_input);
+        ed.setTextColor(c(R.color.nt_ink));
+        ed.setTextSize(16);
+        ed.setPadding(dp(15), dp(11), dp(12), dp(11));
+        ed.setMinHeight(dp(50));
+        ed.setMaxLines(3);
+        ed.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        ed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        ed.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        return ed;
     }
-    /** A local display. Its language selectors, text and rotation never affect the conversation. */
+
+    // ====================== TRAVEL PHRASES SHEET ======================
+
     private final class PhraseSheet {
         final TravelPhrases book;
         final String[] pair;
-        final LinearLayout body=stack(false), picker=stack(true), list=stack(false);
-        final TextView[] buttons=new TextView[2];
-        final ScrollView scroll=new ScrollView(MainActivity.this);
-        int selected=-1,position;
-        PhraseSheet(TravelPhrases book,String a,String b){
-            this.book=book;
-            pair=book.initial(a,b);
+        final LinearLayout body = stack(false), picker = stack(true), list = stack(false);
+        final TextView[] buttons = new TextView[2];
+        final ScrollView scroll = new ScrollView(MainActivity.this);
+        String query = "";
+
+        PhraseSheet(TravelPhrases book, String a, String b) {
+            this.book = book;
+            pair = book.initial(a, b);
         }
-        void open(){
-            body.setBackground(shape(PAPER,24,0));
-            body.setPadding(dp(14),dp(6),dp(14),dp(14));
-            body.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            LinearLayout heading=stack(true);
-            add(heading,art(Artwork.BOOK,TEAL),dp(22),dp(22),0);space(heading,9);
-            flex(heading,label(t("旅行短句","Travel phrases"),19,INK,true));
-            add(heading,iconButton(Artwork.CLOSE,t("关闭","Close"),()->{
-                if(dialog!=null)dialog.dismiss();
-            }),dp(46),dp(46),0);
-            add(body,heading,MATCH_PARENT,WRAP_CONTENT,0);
-            add(body,picker,MATCH_PARENT,WRAP_CONTENT,6);
-            for(int i=0;i<2;i++){
-                int side=i;
-                TextView v=buttons[i]=chip("",()->choose(side));
-                flex(picker,v);
-                if(i==0){
-                    add(picker,iconButton(Artwork.SWAP,t("交换语言","Swap languages"),()->set(0,pair[1])),dp(46),dp(48),0);
-                }
+
+        void open() {
+            body.setBackground(shape(c(R.color.nt_page), 24, 0));
+            body.setPadding(dp(14), dp(8), dp(14), dp(14));
+            LinearLayout hdr = stack(true);
+            add(hdr, art(Artwork.BOOK, c(R.color.nt_brand)), dp(21), dp(21), 0);
+            space(hdr, 8);
+            flex(hdr, label(s(R.string.nt_phrases_title), 18, c(R.color.nt_ink), true));
+            add(hdr, iconButton(Artwork.CLOSE, s(R.string.nt_settings_close), () -> { if (dialog != null) dialog.dismiss(); }), dp(44), dp(44), 0);
+            add(body, hdr, MATCH_PARENT, WRAP_CONTENT, 0);
+            add(body, picker, MATCH_PARENT, WRAP_CONTENT, 6);
+            for (int i = 0; i < 2; i++) {
+                int side = i;
+                TextView v = buttons[i] = chip("", () -> pick(false, side, this));
+                flex(picker, v);
+                if (i == 0) add(picker, iconButton(Artwork.SWAP, s(R.string.nt_local_swap), () -> set(0, pair[1])), dp(44), dp(44), 0);
             }
-            scroll.setVerticalScrollBarEnabled(false);
-            scroll.addView(list,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
-            int size=Math.min(dp(470),Math.max(dp(110),root.getHeight()-root.getPaddingTop()-root.getPaddingBottom()-dp(200)));
-            add(body,scroll,MATCH_PARENT,size,9);
-            showList();
-            dialog=new AlertDialog.Builder(MainActivity.this)
-                    .setView(body).create();
-            dialog.setOnKeyListener((d,key,event)->{
-                if(key!=KeyEvent.KEYCODE_BACK || selected<0)return false;
-                if(event.getAction()==KeyEvent.ACTION_UP)showList();
-                return true;
+            EditText search = new EditText(MainActivity.this);
+            search.setHint(s(R.string.nt_phrases_search));
+            search.setHintTextColor(c(R.color.nt_light));
+            search.setTextColor(c(R.color.nt_ink));
+            search.setBackgroundResource(R.drawable.bg_input);
+            search.setPadding(dp(12), dp(9), dp(12), dp(9));
+            search.setSingleLine(true);
+            search.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                public void afterTextChanged(android.text.Editable e) {}
+                public void onTextChanged(CharSequence s, int start, int before, int count) { query = s.toString().toLowerCase(Locale.ROOT).trim(); showList(); }
             });
+            add(body, search, MATCH_PARENT, WRAP_CONTENT, 8);
+
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.addView(list, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+            int size = Math.min(dp(440), Math.max(dp(160), root.getHeight() - dp(240)));
+            add(body, scroll, MATCH_PARENT, size, 8);
+            showList();
+            dialog = new AlertDialog.Builder(MainActivity.this).setView(body).create();
             dialog.show();
         }
-        TextView chip(String text,Runnable action){
-            TextView v=label(text,15,FOREST,true);
-            v.setGravity(Gravity.CENTER);v.setMinimumHeight(dp(46));v.setPadding(dp(5),dp(6),dp(5),dp(6));
-            clickable(v,WHITE,15,LINE,action);
+
+        TextView chip(String text, Runnable act) {
+            TextView v = label(text, 14, c(R.color.nt_active), true);
+            v.setGravity(Gravity.CENTER);
+            v.setMinimumHeight(dp(44));
+            v.setPadding(dp(6), dp(6), dp(6), dp(6));
+            clickable(v, c(R.color.nt_surface), 14, c(R.color.nt_line), act);
             return v;
         }
-        void choose(int side){pick(false,side,this);}
-        void set(int side,String tag){
-            if(pair[1-side].equals(tag))pair[1-side]=pair[side];
-            pair[side]=tag;
-            position=0;
+
+        void set(int side, String tag) {
+            if (pair[1 - side].equals(tag)) pair[1 - side] = pair[side];
+            pair[side] = tag;
             showList();
         }
-        void showList(){
-            selected=-1;
-            picker.setVisibility(View.VISIBLE);
+
+        void showList() {
             list.removeAllViews();
-            for(int i=0;i<2;i++){
-                buttons[i].setText(book.name(pair[i]).concat("  ▾"));
-                buttons[i].setContentDescription((i==0?t("我用 ","From "):t("出示为 ","Show in "))+book.name(pair[i]));
+            for (int i = 0; i < 2; i++) buttons[i].setText(book.name(pair[i]) + " ▾");
+            for (int index = 0; index < TravelPhrases.COUNT; index++) {
+                String src = book.line(pair[0], index);
+                String tgt = book.line(pair[1], index);
+                if (!query.isEmpty() && !src.toLowerCase(Locale.ROOT).contains(query) && !tgt.toLowerCase(Locale.ROOT).contains(query)) continue;
+                LinearLayout row = stack(false);
+                row.setPadding(dp(14), dp(12), dp(14), dp(12));
+                clickable(row, c(R.color.nt_surface), 16, c(R.color.nt_line), () -> {
+                    if (dialog != null) dialog.dismiss();
+                    showLargeDisplay(tgt, src, book.name(pair[1]));
+                });
+                TextView a = line(row, src, 15, c(R.color.nt_ink), true, 0);
+                a.setGravity(Gravity.START);
+                a.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                TextView b = line(row, tgt, 15, c(R.color.nt_brand), false, 5);
+                b.setGravity(Gravity.START);
+                b.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                add(list, row, MATCH_PARENT, WRAP_CONTENT, 8);
             }
-            for(int index=0;index<TravelPhrases.COUNT;index++){
-                int n=index;
-                LinearLayout row=stack(false);
-                row.setPadding(dp(14),dp(12),dp(14),dp(12));
-                clickable(row,WHITE,14,LINE,()->{position=scroll.getScrollY();display(n);});
-                for(int side=0;side<2;side++){
-                    TextView value=line(row,book.line(pair[side],n),side==0?16:15,side==0?INK:FOREST,side==0,side*5);
-                    value.setTextLocale(Locale.forLanguageTag(pair[side]));
-                    value.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-                    value.setGravity(Gravity.START);
-                    value.setTextAlignment(View.TEXT_ALIGNMENT_TEXT_START);
-                }
-                add(list,row,MATCH_PARENT,WRAP_CONTENT,index==0?0:8);
-            }
-            scroll.post(()->scroll.scrollTo(0,position));
-        }
-        void display(int n){
-            selected=n;
-            picker.setVisibility(View.GONE);
-            list.removeAllViews();
-            LinearLayout controls=stack(true);
-            flex(controls,chip(t("全部短句","All phrases"),this::showList));
-            space(controls,8);
-            add(list,controls,MATCH_PARENT,WRAP_CONTENT,0);
-            LinearLayout card=stack(false);card.setPadding(dp(12),dp(17),dp(12),dp(19));
-            card.setBackground(shape(TEAL,18,0));
-            line(card,book.name(pair[1]),14,LIGHT,true,0);
-            TextView big=line(card,book.line(pair[1],n),27,WHITE,true,9);
-            big.setTextLocale(Locale.forLanguageTag(pair[1]));
-            add(list,card,MATCH_PARENT,WRAP_CONTENT,12);
-            TextView source=line(list,book.line(pair[0],n),19,INK,false,18);
-            source.setTextLocale(Locale.forLanguageTag(pair[0]));
-            flex(controls,chip(t("旋转译文","Rotate"),()->card.setRotation(card.getRotation()==0?180f:0f)));
-            scroll.post(()->scroll.scrollTo(0,0));
         }
     }
-    private void showPhrases(String a,String b){
-        if(input!=null)getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
-        try{
-            TravelPhrases book=readBook();
-            new PhraseSheet(book,a,b).open();
-        }catch(java.io.IOException e){
-            Toast.makeText(this,t("无法读取旅行短句。","Could not load travel phrases."),Toast.LENGTH_SHORT).show();
-        }
+
+    private void showPhrases(String a, String b) {
+        if (input != null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+        try { new PhraseSheet(readBook(), a, b).open(); }
+        catch (java.io.IOException e) { Toast.makeText(this, "Phrases unavailable", Toast.LENGTH_SHORT).show(); }
     }
-    private SharedConversation shared;
-    private void sharedPage(){
-        inside=true;
-        LinearLayout screen=page(false);
-        shared=new SharedConversation();
+
+    // ====================== SHARED PHONE (FACE-TO-FACE) ======================
+
+    private void sharedPage() {
+        inside = true;
+        LinearLayout screen = page(false);
+        shared = new SharedConversation();
         shared.create(screen);
     }
 
-    /** One input and two language buttons. No pairing, camera or radio permissions. */
     private final class SharedConversation {
-        final String[] tags={language,defaultPartner()};
-        final TextView[] choices=new TextView[2],buttons=new TextView[2];
-        TextView status;
+        final String[] tags = {language, partnerLanguage()};
+        final TextView[] choices = new TextView[2], buttons = new TextView[2];
+        TextView status, modePill;
         View clearAction;
         int count;
+        boolean useOnline = AppPrefs.onlineTranslationEnabled(MainActivity.this) && serverReachable && serverTransAvailable;
 
-        void create(LinearLayout l){
-            LinearLayout title=stack(true);
-            add(title,iconButton(Artwork.BACK,t("返回","Back"),MainActivity.this::back),dp(44),dp(48),0);
-            TextView name=compactLabel(t("同机互译","One phone"),18,INK,true);
-            name.setMinHeight(dp(48));name.setGravity(Gravity.CENTER_VERTICAL);
-            flex(title,name);
-            add(title,iconButton(Artwork.BOOK,t("旅行短句","Travel phrases"),()->{
-                voice.cancel();showPhrases(tags[0],tags[1]);
-            }),dp(46),dp(48),0);
-            add(title,voice.options(),dp(48),dp(48),0);
-            clearAction=iconButton(Artwork.TRASH,t("清空","Clear"),()->{
-                voice.cancel();
-                if(count==0 && input.length()==0)return;
-                dialog=new AlertDialog.Builder(MainActivity.this)
-                        .setTitle(t("清空本次对话？","Clear this conversation?"))
-                        .setPositiveButton(t("清空","Clear"),(d,w)->reset())
-                        .setNegativeButton(t("取消","Cancel"),null).show();
+        void create(LinearLayout l) {
+            LinearLayout title = stack(true);
+            add(title, iconButton(Artwork.BACK, s(R.string.nt_settings_back), MainActivity.this::back), dp(42), dp(46), 0);
+            TextView name = compactLabel(s(R.string.nt_local_title), 18, c(R.color.nt_ink), true);
+            name.setMinHeight(dp(46));
+            name.setGravity(Gravity.CENTER_VERTICAL);
+            flex(title, name);
+
+            modePill = label(useOnline ? s(R.string.nt_local_online_mode) : s(R.string.nt_local_offline_mode), 11, c(R.color.nt_brand), true);
+            modePill.setPadding(dp(10), dp(6), dp(10), dp(6));
+            clickable(modePill, c(R.color.nt_rail), 14, c(R.color.nt_line), () -> {
+                useOnline = !useOnline;
+                if (!useOnline) onlineTranslator.cancelAll();
+                refresh();
             });
-            add(title,clearAction,dp(46),dp(48),0);
+            add(title, modePill, WRAP_CONTENT, WRAP_CONTENT, 0);
+            space(title, 4);
+
+            add(title, iconButton(Artwork.BOOK, s(R.string.nt_phrases_title), () -> { voice.cancel(); showPhrases(tags[0], tags[1]); }), dp(42), dp(46), 0);
+            add(title, voice.options(), dp(44), dp(46), 0);
+            clearAction = iconButton(Artwork.TRASH, s(R.string.nt_local_clear), () -> {
+                voice.cancel();
+                if (count == 0 && input.length() == 0) return;
+                dialog = new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(s(R.string.nt_local_clear_title))
+                        .setPositiveButton(s(R.string.nt_local_clear), (d, w) -> reset())
+                        .setNegativeButton(s(R.string.nt_settings_cancel), null).show();
+            });
+            add(title, clearAction, dp(42), dp(46), 0);
             clearAction.setVisibility(View.GONE);
-            chatTitle=add(l,title,MATCH_PARENT,WRAP_CONTENT,0);
-            LinearLayout languages=stack(true);
-            for(int i=0;i<2;i++){
-                int side=i;
-                TextView choice=choices[i]=label("",15,FOREST,true);
-                choice.setGravity(Gravity.CENTER);choice.setMinimumHeight(dp(49));choice.setPadding(dp(5),dp(6),dp(5),dp(6));
-                choice.setMaxLines(2);choice.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                clickable(choice,WHITE,16,LINE,()->{voice.cancel();pick(false,side);});
-                flex(languages,choice);
-                if(i==0){
-                    View swap=iconButton(Artwork.SWAP,t("交换语言","Swap languages"),()->{voice.cancel();choose(0,tags[1]);});
-                    add(languages,swap,dp(48),dp(48),0);
-                }
+            chatTitle = add(l, title, MATCH_PARENT, WRAP_CONTENT, 0);
+
+            LinearLayout languages = stack(true);
+            for (int i = 0; i < 2; i++) {
+                int side = i;
+                TextView choice = choices[i] = label("", 15, c(R.color.nt_active), true);
+                choice.setGravity(Gravity.CENTER);
+                choice.setMinimumHeight(dp(46));
+                choice.setPadding(dp(6), dp(6), dp(6), dp(6));
+                clickable(choice, c(R.color.nt_surface), 15, c(R.color.nt_line), () -> { voice.cancel(); pick(false, side); });
+                flex(languages, choice);
+                if (i == 0) add(languages, iconButton(Artwork.SWAP, s(R.string.nt_local_swap), () -> { voice.cancel(); choose(0, tags[1]); }), dp(44), dp(44), 0);
             }
-            languageBar=add(l,languages,MATCH_PARENT,WRAP_CONTENT,8);
-            LinearLayout notice=stack(false);
-            packNotice=add(l,notice,MATCH_PARENT,WRAP_CONTENT,0);
-            status=line(notice,"",13,WARN,true,6);
-            status.setMinimumHeight(dp(42));status.setPadding(dp(6),dp(5),dp(6),dp(5));
-            clickable(status,0xffffefe7,13,0,this::offerPacks);
-            conversationArea(l,t("按住对应语言说话","Hold a language to speak"));
-            input=messageInput(t("输入原文","Type to translate"));
-            input.setImeOptions(EditorInfo.IME_ACTION_NONE|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            voice.bind(input,null);
-            add(l,voice.wrap(input),MATCH_PARENT,WRAP_CONTENT,7);
-            LinearLayout microphones=stack(true),actions=stack(true);
-            for(int i=0;i<2;i++){
-                int side=i;
-                flex(microphones,voice.key(true,i==0,()->tags[side],()->{
-                    if(!available()){offerPacks();return false;}
-                    return shared==this;
-                },text->submitLocal(side,text,false)));
-                if(i==0)space(microphones,10);
+            languageBar = add(l, languages, MATCH_PARENT, WRAP_CONTENT, 8);
+
+            LinearLayout notice = stack(false);
+            packNotice = add(l, notice, MATCH_PARENT, WRAP_CONTENT, 0);
+            status = line(notice, "", 13, c(R.color.nt_rust), true, 6);
+            status.setMinimumHeight(dp(40));
+            status.setPadding(dp(8), dp(6), dp(8), dp(6));
+            clickable(status, c(R.color.nt_banner_bg), 13, 0, this::offerPacks);
+
+            conversationArea(l, s(R.string.nt_local_hold_hint));
+            input = messageInput(s(R.string.nt_local_input_hint));
+            input.setImeOptions(EditorInfo.IME_ACTION_NONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+            voice.bind(input, null);
+            add(l, voice.wrap(input), MATCH_PARENT, WRAP_CONTENT, 6);
+
+            LinearLayout microphones = stack(true), actions = stack(true);
+            for (int i = 0; i < 2; i++) {
+                int side = i;
+                flex(microphones, voice.key(true, i == 0, () -> tags[side], () -> {
+                    if (!canTranslateCurrent()) { offerPacks(); return false; }
+                    return shared == this;
+                }, text -> submitLocal(side, text, false)));
+                if (i == 0) space(microphones, 10);
             }
-            add(l,microphones,MATCH_PARENT,WRAP_CONTENT,9);
-            for(int i=0;i<2;i++){
-                int side=i;
-                TextView button=buttons[i]=label("",15,i==0?WHITE:FOREST,true);
-                button.setGravity(Gravity.CENTER);button.setMinHeight(dp(52));button.setPadding(dp(7),dp(8),dp(7),dp(8));
-                button.setMaxLines(2);button.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                clickable(button,i==0?TEAL:LIGHT,17,0,()->submitLocal(side,input.getText().toString().trim(),true));
-                flex(actions,button);if(i==0)space(actions,10);
+            add(l, microphones, MATCH_PARENT, WRAP_CONTENT, 8);
+            for (int i = 0; i < 2; i++) {
+                int side = i;
+                TextView button = buttons[i] = label("", 15, i == 0 ? c(R.color.nt_primary_on) : c(R.color.nt_honey), true);
+                button.setGravity(Gravity.CENTER);
+                button.setMinHeight(dp(50));
+                button.setPadding(dp(8), dp(8), dp(8), dp(8));
+                clickable(button, i == 0 ? c(R.color.nt_primary) : c(R.color.nt_butter), 16, i == 0 ? 0 : c(R.color.nt_line),
+                        () -> submitLocal(side, input.getText().toString().trim(), true));
+                flex(actions, button);
+                if (i == 0) space(actions, 10);
             }
-            add(l,actions,MATCH_PARENT,WRAP_CONTENT,9);
+            add(l, actions, MATCH_PARENT, WRAP_CONTENT, 8);
             actions.setVisibility(View.GONE);
-            input.addTextChangedListener(new android.text.TextWatcher(){
-                public void beforeTextChanged(CharSequence value,int start,int count,int after){}
-                public void onTextChanged(CharSequence value,int start,int before,int after){
-                    boolean blank=Wire.blank(value.toString());
-                    actions.setVisibility(blank?View.GONE:View.VISIBLE);
-                    microphones.setVisibility(blank?View.VISIBLE:View.GONE);
-                    clearAction.setVisibility(count>0||!blank?View.VISIBLE:View.GONE);
+            input.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+                public void onTextChanged(CharSequence value, int start, int before, int after) {
+                    boolean blank = Wire.blank(value.toString());
+                    actions.setVisibility(blank ? View.GONE : View.VISIBLE);
+                    microphones.setVisibility(blank ? View.VISIBLE : View.GONE);
+                    clearAction.setVisibility(count > 0 || !blank ? View.VISIBLE : View.GONE);
                     emptyVisibility();
                 }
-                public void afterTextChanged(android.text.Editable value){}
+                public void afterTextChanged(android.text.Editable value) {}
             });
             refresh();
         }
-        private void reset(){
+
+        private void reset() {
             voice.cancel();
+            onlineTranslator.cancelAll();
             timeouts.removeCallbacksAndMessages(null);
-            opusEngine.release();packs.releaseTranslator();
+            opusEngine.release();
+            packs.releaseTranslator();
             thread.removeAllViews();
-            count=0;input.setText("");
-            clearAction.setVisibility(View.GONE);emptyVisibility();
-            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
+            count = 0;
+            input.setText("");
+            clearAction.setVisibility(View.GONE);
+            emptyVisibility();
         }
-        private boolean available(){
-            return canUseOpus(tags[0],tags[1]) || packs.canTranslate(tags[0],tags[1]);
+
+        private boolean localAvailable() { return canUseOpus(tags[0], tags[1]) || packs.canTranslate(tags[0], tags[1]); }
+        private boolean onlineAvailable() { return useOnline && AppPrefs.relayEnabled(MainActivity.this) && OnlineTranslator.supportsPair(tags[0], tags[1]); }
+        private boolean canTranslateCurrent() { return onlineAvailable() || localAvailable(); }
+
+        void choose(int side, String tag) {
+            if (Wire.model(tags[1 - side]).equals(Wire.model(tag))) tags[1 - side] = tags[side];
+            tags[side] = tag;
+            voice.refresh();
+            refresh();
         }
-        void choose(int side,String tag){
-            if(Wire.model(tags[1-side]).equals(Wire.model(tag)))tags[1-side]=tags[side];
-            tags[side]=tag;
-            voice.refresh();refresh();
-        }
-        private String direction(String tag){
-            if(zh)return Locale.forLanguageTag(tag).getDisplayLanguage(Locale.SIMPLIFIED_CHINESE);
-            if(tag.startsWith("zh-"))return "Chinese";
+
+        private String direction(String tag) {
+            if (zh) return Locale.forLanguageTag(tag).getDisplayLanguage(Locale.SIMPLIFIED_CHINESE);
+            if (tag.startsWith("zh-")) return "Chinese";
             return Locale.forLanguageTag(tag).getDisplayLanguage(Locale.ENGLISH);
         }
-        void refresh(){
-            if(status==null)return;
-            for(int side=0;side<2;side++){
-                String name=Wire.display(tags[side]);
-                choices[side].setText(name.concat("  ▾"));
-                choices[side].setContentDescription(t("选择语言 · ","Choose language · ")+name);
-                String to=direction(tags[1-side]);
-                buttons[side].setText(t("译成"+to,"To "+to));
-                buttons[side].setContentDescription(name+" → "+Wire.display(tags[1-side]));
+
+        void refresh() {
+            if (status == null) return;
+            modePill.setText(useOnline ? s(R.string.nt_local_online_mode) : s(R.string.nt_local_offline_mode));
+            for (int side = 0; side < 2; side++) {
+                choices[side].setText(Wire.display(tags[side]) + " ▾");
+                String to = direction(tags[1 - side]);
+                buttons[side].setText(t("译成 " + to, "To " + to));
             }
-            if(available()){status.setVisibility(View.GONE);return;}
-            boolean loading=!modelsChecked || (Conversation.opusPair(tags[0],tags[1]) && opus.busy());
-            boolean waiting=false,failed=false;
-            for(String tag:tags){
-                OfflinePacks.Status state=packs.status(tag);
-                loading|=state==OfflinePacks.Status.FETCHING || state==OfflinePacks.Status.QUEUED;
-                waiting|=state==OfflinePacks.Status.WAITING;
-                failed|=state==OfflinePacks.Status.FAILED;
-            }
-            String copy=loading?t("正在准备离线翻译…","Preparing offline translation…"):
-                    waiting?t("等待 Wi-Fi · 查看下载","Waiting for Wi-Fi · View download"):
-                    failed?t("下载失败 · 点按重试","Download failed · Retry"):
-                    t("下载所需语言包","Get language packs");
-            status.setText(copy);
+            if (canTranslateCurrent()) { status.setVisibility(View.GONE); return; }
+            status.setText(s(R.string.nt_home_pack_missing));
             status.setVisibility(View.VISIBLE);
-            status.setEnabled(!loading);
-            status.setTextColor(loading?SUB:WARN);
         }
-        private void offerPacks(){
-            if(shared!=this || !status.isEnabled() || available())return;
-            List<String> needed=new ArrayList<>();
-            for(String tag:tags)if(!packs.ready(tag))needed.add(tag);
-            if(needed.isEmpty())return;
-            boolean wifi=packs.onWifi(),metered=!wifi&&packs.online();
-            String names=Wire.display(needed.get(0));
-            if(needed.size()==2)names+=" + "+Wire.display(needed.get(1));
-            int mb=30*needed.size();
-            String note=names+t(" · 约 "," · About ")+mb+" MB";
-            if(metered)note+="\n"+t("当前网络可能计费。","This connection may be metered.");
-            if(!packs.online())note+="\n"+t("连上 Wi-Fi 后自动下载。","Download will start on Wi-Fi.");
-            AlertDialog.Builder sheet=new AlertDialog.Builder(MainActivity.this)
-                    .setTitle(t("下载离线语言包？","Get offline packs?"))
-                    .setMessage(note)
-                    .setPositiveButton(metered?t("使用流量","Use data"):wifi?t("下载","Download"):t("等 Wi-Fi","Wait for Wi-Fi"),
-                            (d,w)->packs.enqueue(needed,metered,true))
-                    .setNegativeButton(t("取消","Cancel"),null);
-            if(metered)sheet.setNeutralButton(t("等 Wi-Fi","Wait for Wi-Fi"),(d,w)->packs.enqueue(needed,false,true));
-            dialog=sheet.show();
+
+        private void offerPacks() {
+            if (shared != this || localAvailable()) return;
+            List<String> needed = new ArrayList<>();
+            for (String tag : tags) if (!packs.ready(tag)) needed.add(tag);
+            if (needed.isEmpty()) return;
+            dialog = new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(t("下载离线语言包？", "Get offline packs?"))
+                    .setMessage(t("离线包约 ", "About ") + (30 * needed.size()) + " MB")
+                    .setPositiveButton(t("下载", "Download"), (d, w) -> packs.enqueue(needed, !packs.onWifi(), true))
+                    .setNegativeButton(s(R.string.nt_settings_cancel), null).show();
         }
-        private boolean submitLocal(int side,String text,boolean typed){
-            if(shared!=this || voice.active())return false;
-            if(!available()){offerPacks();return false;}
-            if(Wire.blank(text)){input.requestFocus();return false;}
-            if(!fitsMessage(text))return false;
-            String from=tags[side],to=tags[1-side];
-            if(typed)input.setText("");
-            emptyState.setVisibility(View.GONE);clearAction.setVisibility(View.VISIBLE);
-            ChatLine row=new ChatLine(++count,text,side==0,from,to);
-            add(thread,row.group,MATCH_PARENT,WRAP_CONTENT,9);
-            if(thread.getChildCount()>Conversation.HISTORY)thread.removeViewAt(0);
+
+        private boolean submitLocal(int side, String text, boolean typed) {
+            if (shared != this || voice.active()) return false;
+            if (!canTranslateCurrent()) { offerPacks(); return false; }
+            if (Wire.blank(text)) { input.requestFocus(); return false; }
+            if (!fitsMessage(text)) return false;
+            String from = tags[side], to = tags[1 - side];
+            if (typed) input.setText("");
+            emptyState.setVisibility(View.GONE);
+            clearAction.setVisibility(View.VISIBLE);
+            ChatLine row = new ChatLine(++count, text, side == 0, from, to);
+            add(thread, row.group, MATCH_PARENT, WRAP_CONTENT, 9);
+            if (thread.getChildCount() > Conversation.HISTORY) thread.removeViewAt(0);
             bottom();
-            translateOnDevice(from,to,text,canUseOpus(from,to),()->shared==this && row.group.getParent()==thread,row::render);
+
+            if (onlineAvailable()) {
+                String reqId = "sp-" + page + "-" + row.id + "-" + (++transSeq);
+                long token = page;
+                onlineTranslator.translate(AppPrefs.apiBase(MainActivity.this), null, true, reqId, from, to, text,
+                        new OnlineTranslator.TranslationCallback() {
+                            @Override public void onSuccess(String rId, String translatedText, String engine, long elapsedMs) {
+                                if (token == page && shared == SharedConversation.this && row.group.getParent() == thread) {
+                                    row.render(translatedText, "online");
+                                }
+                            }
+                            @Override public void onFailure(String rId, String code, boolean retryable) {
+                                if (token != page || shared != SharedConversation.this || row.group.getParent() != thread) return;
+                                // Auto fallback to local OPUS / ML Kit on timeout or offline!
+                                if (localAvailable()) {
+                                    translateOnDevice(from, to, text, canUseOpus(from, to),
+                                            () -> shared == SharedConversation.this && row.group.getParent() == thread,
+                                            (val, isOpus) -> row.render(val, val == null ? "none" : (isOpus ? "opus" : "standard")));
+                                } else {
+                                    row.render(null, "none");
+                                }
+                            }
+                        });
+            } else {
+                translateOnDevice(from, to, text, canUseOpus(from, to),
+                        () -> shared == this && row.group.getParent() == thread,
+                        (val, isOpus) -> row.render(val, val == null ? "none" : (isOpus ? "opus" : "standard")));
+            }
             return true;
         }
     }
-    private boolean fitsMessage(String msg){
-        if(Wire.bytes(msg).length<=Wire.MAX_TEXT)return true;
-        Toast.makeText(this,t("这条消息超过 600 字节，请分开发送。","Please split messages above 600 UTF-8 bytes."),Toast.LENGTH_LONG).show();
+
+    // ====================== TRANSLATION & MESSAGING PIPELINE ======================
+
+    private boolean fitsMessage(String msg) {
+        if (Wire.bytes(msg).length <= Wire.MAX_TEXT) return true;
+        Toast.makeText(this, s(R.string.nt_chat_bytes_limit), Toast.LENGTH_LONG).show();
         return false;
     }
-    private interface LocalResult {void finish(String text,boolean opus);}
-    private void translateOnDevice(String from,String to,String text,boolean highQuality,
-                                    java.util.function.BooleanSupplier active,LocalResult callback){
-        long current=page;
-        class Task implements OfflinePacks.Result,Runnable{
+
+    private interface LocalResult { void finish(String text, boolean opus); }
+
+    private void translateOnDevice(String from, String to, String text, boolean highQuality,
+                                   java.util.function.BooleanSupplier active, LocalResult callback) {
+        long current = page;
+        class Task implements OfflinePacks.Result, Runnable {
             private boolean done;
-            boolean valid(){return !done && page==current && !isDestroyed() && active.getAsBoolean();}
-            @Override public void run(){complete(null);}
-            @Override public void complete(String value){finish(value,false);}
-            void finish(String value,boolean usedOpus){
-                if(done)return;
+            boolean valid() { return !done && page == current && !isDestroyed() && active.getAsBoolean(); }
+            @Override public void run() { complete(null); }
+            @Override public void complete(String value) { finish(value, false); }
+            void finish(String value, boolean usedOpus) {
+                if (done) return;
                 timeouts.removeCallbacks(this);
-                if(!valid())return;
-                done=true;
-                if(Wire.blank(value) || Wire.bytes(value).length>Wire.MAX_TRANSLATION)value=null;
-                callback.finish(value,usedOpus && value!=null);
+                if (!valid()) return;
+                done = true;
+                if (Wire.blank(value) || Wire.bytes(value).length > Wire.MAX_TRANSLATION) value = null;
+                callback.finish(value, usedOpus && value != null);
             }
         }
-        Task task=new Task();
-        timeouts.postDelayed(task,25000);
-        if(highQuality)opusEngine.translate(from,to,text,value->{
-            if(!task.valid())return;
-            if(value!=null)task.finish(value,true);
-            else packs.translate(from,to,text,task);
-        });else packs.translate(from,to,text,task);
+        Task task = new Task();
+        timeouts.postDelayed(task, 25000);
+        if (highQuality) opusEngine.translate(from, to, text, value -> {
+            if (!task.valid()) return;
+            if (value != null) task.finish(value, true);
+            else packs.translate(from, to, text, task);
+        });
+        else packs.translate(from, to, text, task);
     }
-    private void submit(){if(input!=null) sendMessage(input.getText().toString().trim(),true);}
-    private boolean sendMessage(String msg,boolean clearInput){
-        if(voice.active() || link==null || !link.canSend() || Wire.blank(msg))return false;
-        if(!fitsMessage(msg))return false;
-        long at=SystemClock.elapsedRealtime();
-        int id=link.post(msg);
-        if(id<0 || thread==null)return false;
-        if(clearInput) input.setText("");
-        times.put(id,at);append(msg,id,true);
+
+    private void submit() { if (input != null) sendMessage(input.getText().toString().trim(), true); }
+
+    private boolean sendMessage(String msg, boolean clearInput) {
+        if (relayDisconnected || voice.active() || link == null || !link.canSend() || Wire.blank(msg)) return false;
+        if (!fitsMessage(msg)) return false;
+        long at = SystemClock.elapsedRealtime();
+        int id = link.post(msg);
+        if (id < 0 || thread == null) return false;
+        if (clearInput) input.setText("");
+        times.put(id, at);
+        append(msg, id, true);
         updateControls();
         return true;
     }
-    private void updateControls(){
-        if(send==null || speakButton==null || input==null)return;
-        boolean blank=Wire.blank(input.getText().toString());
-        boolean enabled=!blank && !voice.active() && link!=null && link.canSend();
-        send.setVisibility(blank?View.GONE:View.VISIBLE);
-        speakButton.setVisibility(blank?View.VISIBLE:View.GONE);
+
+    private void updateControls() {
+        if (send == null || speakButton == null || input == null) return;
+        boolean blank = Wire.blank(input.getText().toString());
+        boolean enabled = !relayDisconnected && !blank && !voice.active() && link != null && link.canSend();
+        send.setVisibility(blank ? View.GONE : View.VISIBLE);
+        speakButton.setVisibility(blank ? View.VISIBLE : View.GONE);
         send.setEnabled(enabled);
-        send.setAlpha(enabled?1f:.4f);
+        send.setAlpha(enabled ? 1f : .4f);
         emptyVisibility();
     }
-    private void bottom(){
-        if(chatScroll!=null) chatScroll.post(()->{if(chatScroll!=null && thread!=null) chatScroll.scrollTo(0,thread.getHeight());});
+
+    private void bottom() {
+        if (chatScroll != null) chatScroll.post(() -> { if (chatScroll != null && thread != null) chatScroll.scrollTo(0, thread.getHeight()); });
     }
-    private final Map<Integer,ChatLine> outgoing=new HashMap<>(),incoming=new HashMap<>();
-    private final Handler timeouts=new Handler(Looper.getMainLooper());
-    private String peerLanguage;
+
     private final class ChatLine {
         final int id;
-        final boolean mine,samePhone,englishChinese;
-        final String original;
-        final LinearLayout group=stack(false),body=stack(false);
-        final TextView primary,second,note;
+        final boolean mine, samePhone, englishChinese;
+        final String original, fromLang, toLang;
+        final LinearLayout group = stack(false), body = stack(false);
+        final TextView primary, second, note, sourceLabel;
+        final LinearLayout actionRow = stack(true);
         boolean finished;
-        ChatLine(int id,String text,boolean mine){
-            this(id,text,mine,null,null);
+        String currentSource = "none";
+
+        ChatLine(int id, String text, boolean mine) {
+            this(id, text, mine, null, null);
         }
-        ChatLine(int id,String text,boolean mine,String from,String to){
-            this.id=id;this.mine=mine;original=text;
-            samePhone=from!=null;
-            englishChinese=samePhone?Conversation.opusPair(from,to):Conversation.opusPair(language,peerLanguage);
-            group.setGravity(mine?Gravity.END:Gravity.START);
+
+        ChatLine(int id, String text, boolean mine, String from, String to) {
+            this.id = id;
+            this.mine = mine;
+            this.original = text;
+            this.samePhone = from != null;
+            this.fromLang = samePhone ? from : (mine ? language : peerLanguage);
+            this.toLang = samePhone ? to : (mine ? peerLanguage : language);
+            this.englishChinese = Conversation.opusPair(fromLang, toLang);
+
+            group.setGravity(mine ? Gravity.END : Gravity.START);
             body.setGravity(Gravity.START);
-            GradientDrawable bubble=shape(mine?TEAL:WHITE,18,mine?0:LINE);
-            float r=dp(18),tip=dp(5);
-            bubble.setCornerRadii(new float[]{r,r,r,r,mine?tip:r,mine?tip:r,mine?r:tip,mine?r:tip});
+            int bg = samePhone ? (mine ? c(R.color.nt_surface) : c(R.color.nt_rail))
+                    : (mine ? c(R.color.nt_bubble_out) : c(R.color.nt_bubble_in));
+            int border = (mine && !samePhone) ? 0 : c(R.color.nt_line);
+            GradientDrawable bubble = shape(bg, 18, border);
+            float r = dp(18), tip = dp(5);
+            bubble.setCornerRadii(new float[]{r, r, r, r, mine ? tip : r, mine ? tip : r, mine ? r : tip, mine ? r : tip});
             body.setBackground(bubble);
-            body.setPadding(dp(14),dp(11),dp(14),dp(11));
-            primary=label(text,17,mine?WHITE:INK,false);
-            second=label("",15,mine?0xffdef4ec:SUB,false);
-            int w=Math.min(dp(355),(int)(getResources().getDisplayMetrics().widthPixels*.72));
-            for(TextView view:new TextView[]{primary,second}){
+            body.setPadding(dp(14), dp(11), dp(14), dp(11));
+
+            int mainColor = (mine && !samePhone) ? Color.WHITE : c(R.color.nt_ink);
+            int subColor = (mine && !samePhone) ? 0xddffffff : c(R.color.nt_soft);
+            primary = label(text, 17, mainColor, false);
+            second = label("", 14, subColor, false);
+            int w = Math.min(dp(355), (int) (getResources().getDisplayMetrics().widthPixels * .76));
+            for (TextView view : new TextView[]{primary, second}) {
                 view.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
                 view.setMaxWidth(w);
             }
-            add(body,primary,WRAP_CONTENT,WRAP_CONTENT,0);
-            add(body,second,WRAP_CONTENT,WRAP_CONTENT,5);second.setVisibility(View.GONE);
-            boolean waits=samePhone || link.node()==Conversation.Node.LOCAL || (!mine && link.node()==Conversation.Node.PEER);
-            note=label(t("翻译中…","Translating…"),12,mine?0xffdcf9e8:SUB,false);
-            add(body,note,WRAP_CONTENT,WRAP_CONTENT,6);
-            if(!waits)note.setVisibility(View.GONE);
-            add(group,body,WRAP_CONTENT,WRAP_CONTENT,0);
-            if(!samePhone && mine) receipts.put(id,add(group,label(t("发送中…","Sending…"),12,SUB,false),WRAP_CONTENT,WRAP_CONTENT,4));
+            add(body, primary, WRAP_CONTENT, WRAP_CONTENT, 0);
+            add(body, second, WRAP_CONTENT, WRAP_CONTENT, 6);
+            second.setVisibility(View.GONE);
+
+            boolean waits = samePhone
+                    || (link != null && link.isOnlineRelay() && !mine && onlineTransInSession)
+                    || (link != null && (link.node() == Conversation.Node.LOCAL || (!mine && link.node() == Conversation.Node.PEER)));
+            note = label(s(R.string.nt_chat_translating), 12, subColor, false);
+            add(body, note, WRAP_CONTENT, WRAP_CONTENT, 6);
+            if (!waits) note.setVisibility(View.GONE);
+
+            sourceLabel = label("", 11, (mine && !samePhone) ? 0xddffffff : c(R.color.nt_brand), true);
+            actionRow.setVisibility(View.GONE);
+            add(actionRow, sourceLabel, WRAP_CONTENT, WRAP_CONTENT, 0);
+            add(body, actionRow, WRAP_CONTENT, WRAP_CONTENT, 6);
+
+            add(group, body, WRAP_CONTENT, WRAP_CONTENT, 0);
+            if (!samePhone && mine) {
+                receipts.put(id, add(group, label(s(R.string.nt_chat_sending), 12, c(R.color.nt_soft), false), WRAP_CONTENT, WRAP_CONTENT, 4));
+            }
             group.setTag(this);
         }
-        void render(String result,boolean isOpus){
-            if(finished)return;
-            finished=true;
-            if(result==null){
-                note.setText(t("未能翻译 · 保留原文","Translation unavailable"));
+
+        void render(String result, String source) {
+            if (finished && "online".equals(currentSource)) return;
+            finished = true;
+            currentSource = source;
+            if (result == null) {
+                note.setText(s(R.string.nt_chat_trans_unavailable));
                 note.setVisibility(View.VISIBLE);
-            }else{
+                if (!samePhone && !mine && link != null && link.isOnlineRelay() && !relayDisconnected) {
+                    note.setText(s(R.string.nt_chat_trans_unavailable) + " · " + s(R.string.nt_chat_trans_retry));
+                    note.setTextColor(c(R.color.nt_brand));
+                    note.setOnClickListener(v -> {
+                        finished = false;
+                        translateIncomingOnline(this);
+                    });
+                }
+            } else {
                 note.setVisibility(View.GONE);
-                primary.setText(mine && !samePhone?original:result);
-                second.setText(mine && !samePhone?result:original);
+                boolean showResultFirst = samePhone || !mine;
+                primary.setText(showResultFirst ? result : original);
+                primary.setTypeface(Typeface.create("sans-serif", showResultFirst ? Typeface.BOLD : Typeface.NORMAL));
+                second.setText(showResultFirst ? original : result);
                 second.setVisibility(View.VISIBLE);
-                if(!isOpus){
-                    ImageView logo=new ImageView(MainActivity.this);
-                    logo.setImageResource(R.drawable.powered_by_google_translate);
-                    logo.setContentDescription("Powered by Google Translate");
-                    logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    logo.setPadding(dp(5),dp(4),dp(5),dp(4));
-                    logo.setBackground(shape(WHITE,5,0));
-                    add(body,logo,dp(186),dp(24),7);
+
+                String srcText = switch (source) {
+                    case "online" -> s(R.string.nt_chat_source_online);
+                    case "opus" -> s(R.string.nt_chat_source_opus);
+                    case "standard" -> s(R.string.nt_chat_source_standard);
+                    case "host" -> s(R.string.nt_chat_source_host);
+                    default -> "";
+                };
+                if (!srcText.isEmpty() || showResultFirst) {
+                    sourceLabel.setText(srcText);
+                    actionRow.removeAllViews();
+                    if (!srcText.isEmpty()) {
+                        add(actionRow, sourceLabel, WRAP_CONTENT, WRAP_CONTENT, 0);
+                        space(actionRow, 10);
+                    }
+                    if (showResultFirst) {
+                        TextView bigBtn = label(s(R.string.nt_local_enlarge), 11, c(R.color.nt_brand), true);
+                        bigBtn.setPadding(dp(8), dp(3), dp(8), dp(3));
+                        clickable(bigBtn, c(R.color.nt_rail), 10, 0, () -> showLargeDisplay(result, original, Wire.display(toLang)));
+                        add(actionRow, bigBtn, WRAP_CONTENT, WRAP_CONTENT, 0);
+                    }
+                    actionRow.setVisibility(View.VISIBLE);
                 }
-                String missing=MessageChecks.missingDetails(original,result);
-                if(!missing.isEmpty()){
-                    TextView hint=label(t("请与原文核对  ","Check against the original  ")+missing,13,mine?0xffffebbd:WARN,true);
+
+                String missing = MessageChecks.missingDetails(original, result);
+                if (!missing.isEmpty()) {
+                    TextView hint = label(t("请与原文核对 ", "Check original ") + missing, 12, (mine && !samePhone) ? 0xffffebbd : c(R.color.nt_rust), true);
                     hint.setMaxWidth(primary.getMaxWidth());
-                    add(body,hint,WRAP_CONTENT,WRAP_CONTENT,6);
+                    add(body, hint, WRAP_CONTENT, WRAP_CONTENT, 5);
                 }
-                if(englishChinese){
-                    String hint=switch(MessageChecks.warning(original,result)){
-                        case AMBIGUOUS->t("可能是在请人重复、借过或搭话。","Ambiguous. Consider rephrasing.");
-                        case AMOUNT->t("金额或数量可能有误，请核对原文。","Check the amounts and quantities.");
-                        case CURRENCY->t("币种可能有误，请核对原文。","Check the currency against the original.");
-                        case TONE->t("语气可能较强，请核对原意。","This may sound offensive. Check the original.");
-                        case NONE->null;
+                if (englishChinese) {
+                    String warn = switch (MessageChecks.warning(original, result)) {
+                        case AMBIGUOUS -> t("可能是在请人重复或借过。", "Ambiguous. Check original.");
+                        case AMOUNT -> t("金额或数量可能有误，请核对原文。", "Check amounts against original.");
+                        case CURRENCY -> t("币种可能有误，请核对原文。", "Check currency against original.");
+                        case TONE -> t("语气可能较强，请核对原意。", "Tone may be strong. Check original.");
+                        case NONE -> null;
                     };
-                    if(hint!=null){
-                        TextView warning=label(hint,12,mine?0xffffebbd:WARN,false);
-                        warning.setMaxWidth(primary.getMaxWidth());
-                        add(body,warning,WRAP_CONTENT,WRAP_CONTENT,6);
+                    if (warn != null) {
+                        TextView wv = label(warn, 12, (mine && !samePhone) ? 0xffffebbd : c(R.color.nt_rust), false);
+                        wv.setMaxWidth(primary.getMaxWidth());
+                        add(body, wv, WRAP_CONTENT, WRAP_CONTENT, 5);
                     }
                 }
             }
-            if(chatScroll!=null && !chatScroll.canScrollVertically(1)) bottom();
+            if (chatScroll != null && !chatScroll.canScrollVertically(1)) bottom();
         }
     }
-    private void append(String message,int id,boolean mine){
-        if(thread==null || link==null)return;
-        boolean follow=mine || thread.getHeight()-chatScroll.getScrollY()-chatScroll.getHeight()<dp(60);
+
+    private void append(String message, int id, boolean mine) {
+        if (thread == null || link == null) return;
+        boolean follow = mine || thread.getHeight() - chatScroll.getScrollY() - chatScroll.getHeight() < dp(60);
         emptyState.setVisibility(View.GONE);
-        ChatLine row=new ChatLine(id,message,mine);
-        (mine?outgoing:incoming).put(id,row);
-        add(thread,row.group,MATCH_PARENT,WRAP_CONTENT,10);
-        if(thread.getChildCount()>Conversation.HISTORY){
-            ChatLine old=(ChatLine)thread.getChildAt(0).getTag();
-            (old.mine?outgoing:incoming).remove(old.id);
+        ChatLine row = new ChatLine(id, message, mine);
+        (mine ? outgoing : incoming).put(id, row);
+        add(thread, row.group, MATCH_PARENT, WRAP_CONTENT, 10);
+        if (thread.getChildCount() > Conversation.HISTORY) {
+            ChatLine old = (ChatLine) thread.getChildAt(0).getTag();
+            (old.mine ? outgoing : incoming).remove(old.id);
             thread.removeViewAt(0);
         }
-        if(follow)bottom();
-        if(link.node()==Conversation.Node.LOCAL) translate(row,false);
-        else if(!mine && link.node()==Conversation.Node.PEER) {
-            long current=page;
-            timeouts.postDelayed(()->{
-                if(current==page && !row.finished && row.note.getVisibility()==View.VISIBLE)
-                    row.note.setText(t("等待对方译文 · 可先查看原文","Waiting for translation"));
-            },12000);
-        }
-        // The primary may ask the peer to take over. Bound either kind of remote wait.
-        if(!mine && link!=null && (link.node()==Conversation.Node.PEER || link.hasBackup())){
-            long current=page;
-            timeouts.postDelayed(()->{
-                if(current==page && !row.finished && incoming.get(id)==row)row.render(null,false);
-            },60000);
+        if (follow) bottom();
+
+        boolean isRelay = link.isOnlineRelay();
+        if (isRelay && !mine && onlineTransInSession && OnlineTranslator.supportsPair(peerLanguage, language)) {
+            translateIncomingOnline(row);
+        } else if (link.node() == Conversation.Node.LOCAL) {
+            translateLocalForChat(row, false);
+        } else if (!mine && link.node() == Conversation.Node.PEER) {
+            long current = page;
+            timeouts.postDelayed(() -> {
+                if (current == page && !row.finished && incoming.get(id) == row) row.render(null, "none");
+            }, 60000);
         }
     }
-    private void translate(ChatLine row,boolean fallback){
-        BleLink session=link;
-        String from=row.mine?language:peerLanguage,to=row.mine?peerLanguage:language;
-        row.note.setText(t("翻译中…","Translating…"));row.note.setVisibility(View.VISIBLE);
-        translateOnDevice(from,to,row.original,session.localOpus(),()->chatting && link==session,(value,isOpus)->{
-            if(row.mine){
-                if(!session.attach(row.id,value,isOpus))value=null;
-            }else if(value==null && !fallback && session.hasBackup() && session.askBackup(row.id)){
-                row.note.setText(t("正在使用对方的离线包…","Using peer’s packs…"));
+
+    private void translateIncomingOnline(ChatLine row) {
+        ChatLink session = link;
+        if (session == null || !session.isOnlineRelay() || relayDisconnected) return;
+        String reqId = "c-" + page + "-" + row.id + "-" + (++transSeq);
+        long token = page;
+        row.note.setText(s(R.string.nt_chat_translating));
+        row.note.setVisibility(View.VISIBLE);
+        onlineTranslator.translate(AppPrefs.apiBase(this), session.serviceToken(), false, reqId, peerLanguage, language, row.original,
+                new OnlineTranslator.TranslationCallback() {
+                    @Override public void onSuccess(String rId, String translatedText, String engine, long elapsedMs) {
+                        if (token != page || link != session || !chatting || !onlineTransInSession) return;
+                        if (chatBanner != null && !relayDisconnected) chatBanner.setVisibility(View.GONE);
+                        row.render(translatedText, "online");
+                    }
+                    @Override public void onFailure(String rId, String code, boolean retryable) {
+                        if (token != page || link != session || !chatting) return;
+                        if (chatBanner != null && !relayDisconnected) {
+                            chatBanner.setText(s(R.string.nt_chat_online_banner_timeout));
+                            chatBanner.setVisibility(View.VISIBLE);
+                        }
+                        // Fallback to local OPUS-MT / ML Kit if available on this phone
+                        if (canUseOpus(peerLanguage, language) || packs.canTranslate(peerLanguage, language)) {
+                            translateLocalForChat(row, false);
+                        } else {
+                            row.render(null, "none");
+                        }
+                    }
+                });
+    }
+
+    private void translateLocalForChat(ChatLine row, boolean fallback) {
+        ChatLink session = link;
+        if (session == null) return;
+        String from = row.mine ? language : peerLanguage;
+        String to = row.mine ? peerLanguage : language;
+        row.note.setText(s(R.string.nt_chat_translating));
+        row.note.setVisibility(View.VISIBLE);
+        translateOnDevice(from, to, row.original, session.localOpus(), () -> chatting && link == session, (value, isOpus) -> {
+            if (row.mine) {
+                if (!session.attach(row.id, value, isOpus)) value = null;
+            } else if (value == null && !fallback && session.hasBackup() && session.askBackup(row.id)) {
                 return;
             }
-            if(session==link && chatting)row.render(value,isOpus);
+            if (session == link && chatting) {
+                row.render(value, value == null ? "none" : (isOpus ? "opus" : "standard"));
+            }
         });
     }
-    @Override public boolean canTranslate(String from,String to){return packs.canTranslate(from,to);}
-    @Override public boolean canUseOpus(String from,String to){return opus.ready() && Conversation.opusPair(from,to);}
-    @Override public void incoming(int id,String message){append(message,id,false);}
-    @Override public void translation(int id,String result,boolean isOpus){
-        ChatLine row=incoming.get(id);
-        if(row==null || row.finished || link==null)return;
-        if(result==null && link.hasBackup() && link.node()==Conversation.Node.PEER) translate(row,true);
-        else row.render(result,isOpus);
+
+    @Override public boolean canTranslate(String from, String to) { return packs != null && packs.canTranslate(from, to); }
+    @Override public boolean canUseOpus(String from, String to) { return opus != null && opus.ready() && Conversation.opusPair(from, to); }
+    @Override public void incoming(int id, String message) { append(message, id, false); }
+    @Override public void translation(int id, String result, boolean isOpus) {
+        ChatLine row = incoming.get(id);
+        if (row == null || link == null) return;
+        if (row.finished && "online".equals(row.currentSource)) return;
+        if (result == null && link.hasBackup() && link.node() == Conversation.Node.PEER) translateLocalForChat(row, true);
+        else row.render(result, result == null ? "none" : (link.isOnlineRelay() ? "host" : (isOpus ? "opus" : "standard")));
     }
-    @Override public void backup(int id){
-        ChatLine row=outgoing.get(id);
-        if(row!=null)translate(row,true);else if(link!=null)link.attach(id,null);
+    @Override public void backup(int id) {
+        ChatLine row = outgoing.get(id);
+        if (row != null) translateLocalForChat(row, true);
+        else if (link != null) link.attach(id, null);
     }
-    @Override public void receipt(int id){
-        TextView state=receipts.remove(id);Long time=times.remove(id);
-        if(state!=null && time!=null){
-            lastRoundTrip=SystemClock.elapsedRealtime()-time;
-            state.setText(t("已送达","Delivered"));
+    @Override public void receipt(int id) {
+        TextView state = receipts.remove(id);
+        Long time = times.remove(id);
+        if (state != null && time != null) {
+            lastRoundTrip = SystemClock.elapsedRealtime() - time;
+            state.setText(s(R.string.nt_chat_delivered));
+            state.setTextColor(c(R.color.nt_brand));
         }
         updateControls();
     }
-    private void back(){
-        if(voice.active()){voice.cancel();return;}
-        if(chatting && link!=null){
-            dialog=new AlertDialog.Builder(this).setTitle(t("结束这次聊天？","End this chat?"))
-                .setMessage(t("断开连接并清空本机聊天内容。","Disconnect and clear messages on this phone."))
-                .setPositiveButton(t("结束","End"),(d,w)->{chatting=false;if(link!=null)link.leave();})
-                .setNegativeButton(t("取消","Cancel"),null).show();
-        } else if(shared!=null && (shared.count>0 || (input!=null && input.length()>0))){
-            dialog=new AlertDialog.Builder(this).setTitle(t("退出同机互译？","End shared chat?"))
-                    .setMessage(t("对话和未发送的文字会清空。","All messages and drafts will be cleared."))
-                    .setPositiveButton(t("退出","End"),(d,w)->home())
-                    .setNegativeButton(t("取消","Cancel"),null).show();
-        } else if(settings && (!editingLanguage.equals(language) || !editingTrips.equals(trips))){
-            dialog=new AlertDialog.Builder(this).setTitle(t("放弃语言更改？","Discard language changes?"))
-                    .setPositiveButton(t("放弃","Discard"),(d,w)->home())
-                    .setNegativeButton(t("继续编辑","Keep editing"),null).show();
-        } else if(inside) home();
+
+    private void back() {
+        if (voice.active()) { voice.cancel(); return; }
+        if (chatting && (link != null || relayDisconnected)) {
+            dialog = new AlertDialog.Builder(this).setTitle(s(R.string.nt_chat_end_title))
+                    .setMessage(s(R.string.nt_chat_end_msg))
+                    .setPositiveButton(s(R.string.nt_chat_end), (d, w) -> {
+                        chatting = false;
+                        relayDisconnected = false;
+                        if (link != null) link.leave();
+                        else home();
+                    }).setNegativeButton(s(R.string.nt_settings_cancel), null).show();
+        } else if (shared != null && (shared.count > 0 || (input != null && input.length() > 0))) {
+            dialog = new AlertDialog.Builder(this).setTitle(s(R.string.nt_local_clear_title))
+                    .setPositiveButton(s(R.string.nt_settings_ok), (d, w) -> home())
+                    .setNegativeButton(s(R.string.nt_settings_cancel), null).show();
+        } else if (settings && (!editingLanguage.equals(language) || !editingTrips.equals(trips))) {
+            dialog = new AlertDialog.Builder(this).setTitle(t("放弃语言更改？", "Discard changes?"))
+                    .setPositiveButton(t("放弃", "Discard"), (d, w) -> home())
+                    .setNegativeButton(s(R.string.nt_settings_cancel), null).show();
+        } else if (inside) home();
         else finish();
     }
-    @Override public void ended(BleLink.Problem p,int status){
-        if(link!=null)link.close();
-        link=null; inside=true; chatting=false;
-        if(p==BleLink.Problem.CANCELLED){
-            String wanted=afterChatLanguage;
-            afterChatLanguage=null;
-            if(wanted==null){home();return;}
-            editingLanguage=language;editingTrips.clear();editingTrips.addAll(trips);
-            if(!Wire.model(language).equals(Wire.model(wanted)))editingTrips.add(wanted);
-            languagePage();return;
-        }
-        LinearLayout l=page(true);root.setKeepScreenOn(false);
-        top(l,"NearTalk");flex(l,new Space(this));
-        boolean left=p==BleLink.Problem.LEFT;
-        add(l,art(left?Artwork.CHECK:Artwork.ALERT,left?TEAL:WARN),dp(48),dp(48),15);
-        line(l,switch(p){
-            case LEFT->t("对方已结束聊天","Chat ended by peer");
-            case LOST->t("连接已断开","Connection lost");
-            case PERMISSION->t("需要系统权限","Permission needed");
-            case EXPIRED->t("连接码已超时","Invitation timed out");
-            case OFF->t("蓝牙未开启","Bluetooth is off");
-            case ACK->t("未收到送达确认","No delivery receipt");
-            default->t("未能建立连接","Couldn’t connect");
-        },23,INK,true,22);
-        String reason=switch(p){
-            case ADVERTISE->guestInvite?t("本机无法发起邀请，可改用同机互译。","Invites unavailable. Try sharing this phone."):
-                    t("请对方出示连接码，改由你扫码。","Ask the other phone to show a code instead.");
-            case NO_BLE->t("这台手机不支持低功耗蓝牙。","Bluetooth LE is unavailable on this phone.");
-            case PERMISSION->host?t("请允许访问附近设备，再重新出码。","Allow Nearby devices to show a code."):
-                    (Build.VERSION.SDK_INT>=31?t("请允许相机和附近设备权限。","Allow camera and nearby device access."):
-                    t("请允许相机与定位权限。旧版安卓的蓝牙扫描需要定位权限。","Allow camera and location access. This Android version requires location for BLE scanning."));
-            case OFF->t("请打开蓝牙后重试。","Turn on Bluetooth, then try again.");
-            case LOCATION->t("旧版安卓扫描蓝牙需要打开系统定位服务。NearTalk 不会获取你的位置。","Older Android versions need location services enabled for Bluetooth scanning. NearTalk does not read your location.");
-            case CAMERA->t("相机无法开启。关闭占用相机的应用，或让对方扫码。","Camera unavailable. Close other camera apps or swap roles.");
-            case SCAN->t("系统暂时无法扫描。请等待 30 秒后重试，或换另一台手机扫码。","Scanning unavailable. Wait 30 seconds or switch roles.");
-            case VERIFY->t("校验失败，会话已清空。请当面重新出码。","Verification failed. Use a fresh code in person.");
-            case LEFT->t("本次聊天内容已从当前界面清空。","Messages were cleared from this chat.");
-            case LOST, ACK->t("会话已清空，未确认的消息可能没有送达。请重新出码。","Chat cleared. Unconfirmed messages may not have arrived. Use a fresh code.");
-            case EXPIRED->t("请重新出示连接码，并在 90 秒内完成扫码。","Show a fresh code and scan it within 90 seconds.");
-            default->t("请保持两台手机靠近并停留在应用内，重新出码或交换扫码角色。","Keep both phones close with NearTalk open. Show a new code or switch roles.");
-        };
-        line(l,reason,16,SUB,false,13);
 
-        flex(l,new Space(this));
-        if(p==BleLink.Problem.PERMISSION || p==BleLink.Problem.LOCATION) {
-            add(l,action(t("系统设置","Open settings"),-1,true,()->{
-                Intent i=p==BleLink.Problem.LOCATION?new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS):
-                        new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()));
-                try{startActivity(i);}catch(ActivityNotFoundException ignored){}
-            }),MATCH_PARENT,WRAP_CONTENT,14);
+    @Override public void ended(BleLink.Problem p, int status) {
+        if (link != null) link.close();
+        link = null;
+        inside = true;
+        chatting = false;
+        relayDisconnected = false;
+        if (p == BleLink.Problem.CANCELLED) {
+            String wanted = afterChatLanguage;
+            afterChatLanguage = null;
+            if (wanted == null) { home(); return; }
+            editingLanguage = language;
+            editingTrips.clear();
+            editingTrips.addAll(trips);
+            if (!Wire.model(language).equals(Wire.model(wanted))) editingTrips.add(wanted);
+            languagePage();
+            return;
         }
-        if(p==BleLink.Problem.NO_BLE || (guestInvite && p==BleLink.Problem.ADVERTISE)){
-            add(l,action(t("同机互译","One phone"),Artwork.LOCAL,true,this::sharedPage),MATCH_PARENT,WRAP_CONTENT,14);
-        }else if(!left){
-            boolean swap=p==BleLink.Problem.ADVERTISE || p==BleLink.Problem.CAMERA;
-            String text=swap?(host?t("扫一扫","Scan code"):t("出示连接码","Show code")):
-                    p==BleLink.Problem.EXPIRED && host?t("刷新连接码","New code"):t("重试","Try again");
-            add(l,action(text,-1,true,()->start(swap?!host:host,!swap && guestInvite)),MATCH_PARENT,WRAP_CONTENT,14);
+        LinearLayout l = page(true);
+        root.setKeepScreenOn(false);
+        top(l, "NearTalk");
+        flex(l, new Space(this));
+        boolean left = p == BleLink.Problem.LEFT;
+        add(l, art(left ? Artwork.CHECK : Artwork.ALERT, left ? c(R.color.nt_brand) : c(R.color.nt_rust)), dp(46), dp(46), 14);
+        line(l, switch (p) {
+            case LEFT -> t("对方已结束聊天", "Chat ended by peer");
+            case LOST -> t("连接已断开", "Connection lost");
+            case PERMISSION -> t("需要系统权限", "Permission needed");
+            case EXPIRED -> s(R.string.nt_invite_expired);
+            case OFF -> t("蓝牙未开启", "Bluetooth is off");
+            case ACK -> t("未收到送达确认", "No delivery receipt");
+            default -> t("未能建立连接", "Couldn’t connect");
+        }, 22, c(R.color.nt_ink), true, 18);
+        line(l, switch (p) {
+            case OFF -> t("请打开蓝牙，或使用联网邀请无需蓝牙。", "Turn on Bluetooth, or use Online invite without Bluetooth.");
+            case LEFT -> t("本次聊天内容已清空。", "Messages were cleared.");
+            default -> t("请重新出码或改用当面翻译。", "Create a fresh code or use Face-to-face mode.");
+        }, 14, c(R.color.nt_soft), false, 10);
+        flex(l, new Space(this));
+        if (p == BleLink.Problem.PERMISSION || p == BleLink.Problem.LOCATION) {
+            add(l, action(t("打开设置", "Open settings"), -1, true, () -> {
+                Intent i = p == BleLink.Problem.LOCATION ? new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                        : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                try { startActivity(i); } catch (ActivityNotFoundException ignored) {}
+            }), MATCH_PARENT, WRAP_CONTENT, 12);
+        } else if (!left) {
+            add(l, action(s(R.string.nt_invite_tab_online), Artwork.GUEST, true, () -> openInviteScreen(InviteMode.ONLINE)),
+                    MATCH_PARENT, WRAP_CONTENT, 12);
         }
-        add(l,action(t("返回首页","Back to home"),-1,false,this::home),MATCH_PARENT,WRAP_CONTENT,12);
+        add(l, action(s(R.string.nt_settings_back), -1, false, this::home), MATCH_PARENT, WRAP_CONTENT, 10);
     }
-    @Override protected void onResume(){
-        super.onResume();voice.resume();
-    }
-    @Override protected void onPause(){
-        voice.pause();
-        super.onPause();
-    }
-    @Override public void onWindowFocusChanged(boolean focused){
+
+    @Override protected void onResume() { super.onResume(); voice.resume(); }
+    @Override protected void onPause() { voice.pause(); super.onPause(); }
+    @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if(!focused && voice!=null && voice.active())voice.cancel();
+        if (!focused && voice != null && voice.active()) voice.cancel();
     }
-    @Override protected void onStop(){
+    @Override protected void onStop() {
         super.onStop();
-        if(!isChangingConfigurations() && link!=null && !chatting && !asking) home();
+        if (!isChangingConfigurations() && link != null && !chatting && !asking) home();
     }
-    @Override public void onTrimMemory(int level){
+    @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if(level>=TRIM_MEMORY_RUNNING_LOW){
-            if(opusEngine!=null)opusEngine.trim();
-            if(voice!=null)voice.trim();
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            if (opusEngine != null) opusEngine.trim();
+            if (voice != null) voice.trim();
         }
     }
-    @Override protected void onDestroy(){
+    @Override protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
         timeouts.removeCallbacksAndMessages(null);
-        if(voice!=null)voice.close();
-        if(opus!=null)opus.unwatch(opusListener);
-        if(opusEngine!=null)opusEngine.close();
-        if(packs!=null)packs.close();
-        if(link!=null)link.close();
-        stopCamera();if(languagePicker!=null)languagePicker.dismiss();if(dialog!=null)dialog.dismiss();
+        if (onlineTranslator != null) onlineTranslator.cancelAll();
+        if (voice != null) voice.close();
+        if (opus != null) opus.unwatch(opusListener);
+        if (opusEngine != null) opusEngine.close();
+        if (packs != null) packs.close();
+        if (link != null) link.close();
+        stopCamera();
+        if (languagePicker != null) languagePicker.dismiss();
+        if (dialog != null) dialog.dismiss();
         super.onDestroy();
     }
 }

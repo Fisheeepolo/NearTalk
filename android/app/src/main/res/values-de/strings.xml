@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Start und Einstiege -->
+    <string name="nt_home_face_to_face">Face-to-face dolmetschen</string>
+    <string name="nt_home_face_desc">Ein Handy zwischen euch. Zum Sprechen gedrückt halten, große Übersetzung anzeigen.</string>
+    <string name="nt_home_invite">Anderes Handy einladen</string>
+    <string name="nt_home_invite_desc">Code teilen oder sich direkt finden</string>
+    <string name="nt_home_scan">Code scannen</string>
+    <string name="nt_home_scan_desc">Mit dem Code des anderen Handys beitreten</string>
+    <string name="nt_home_phrases">Reisefloskeln</string>
+    <string name="nt_home_phrases_desc">Häufige Sätze in 60 Sprachen</string>
+    <string name="nt_home_share_app">App teilen</string>
+    <string name="nt_home_settings">Einstellungen</string>
+    <string name="nt_home_online_ready">Online bereit</string>
+    <string name="nt_home_offline_only">Nur offline</string>
+    <string name="nt_home_pack_ready">Sprachpaket bereit</string>
+    <string name="nt_home_pack_missing">Sprachpaket fehlt</string>
+    <!-- Einladungsmodus -->
+    <string name="nt_invite_title">Anderes Handy einladen</string>
+    <string name="nt_invite_tab_online">Online-Einladung</string>
+    <string name="nt_invite_tab_ble_guest">Bluetooth-Gast</string>
+    <string name="nt_invite_tab_ble_app">Bluetooth-App</string>
+    <string name="nt_invite_online_hint">Bitte das andere Handy, diesen Code zu scannen, oder teile den Link.</string>
+    <string name="nt_invite_online_consent">Online-Einladungen senden Text und Übersetzungsanfragen über den Relay-Server.</string>
+    <string name="nt_invite_ble_hint">Beide Handys nah beieinander halten und Bluetooth einschalten.</string>
+    <string name="nt_invite_ble_guest_hint">Wähle das andere Handy in der Bluetooth-Liste.</string>
+    <string name="nt_invite_waiting_sec">Warten · %1$d s</string>
+    <string name="nt_invite_expired">Code abgelaufen</string>
+    <string name="nt_invite_refresh">Neuer Code</string>
+    <string name="nt_invite_creating">Code wird erstellt…</string>
+    <string name="nt_invite_server_fail">Relay-Server nicht erreichbar. Verbindung prüfen und erneut versuchen.</string>
+    <string name="nt_invite_switch_ble">Stattdessen Bluetooth verwenden</string>
+    <string name="nt_invite_switch_local">Stattdessen ein Handy verwenden</string>
+    <string name="nt_invite_in_person_only">Funktioniert nur, wenn ihr zusammen seid</string>
+    <string name="nt_invite_relay_disabled">Der Relay-Server ist ausgeschaltet.</string>
+    <!-- Chat und Status -->
+    <string name="nt_chat_connected_online">Online verbunden</string>
+    <string name="nt_chat_connected_ble">Per Bluetooth verbunden</string>
+    <string name="nt_chat_end">Beenden</string>
+    <string name="nt_chat_end_title">Chat beenden?</string>
+    <string name="nt_chat_end_msg">Nachrichten auf diesem Handy werden gelöscht.</string>
+    <string name="nt_chat_input_hint">Nachricht</string>
+    <string name="nt_chat_send">Senden</string>
+    <string name="nt_chat_hold_speak">Zum Sprechen gedrückt halten</string>
+    <string name="nt_chat_empty_hint">Nachricht eingeben oder zum Sprechen gedrückt halten.</string>
+    <string name="nt_chat_sending">Wird gesendet…</string>
+    <string name="nt_chat_delivered">Zugestellt</string>
+    <string name="nt_chat_delivery_unknown">Zustellung unbekannt</string>
+    <string name="nt_chat_translating">Wird übersetzt…</string>
+    <string name="nt_chat_trans_unavailable">Übersetzung nicht verfügbar</string>
+    <string name="nt_chat_trans_retry">Übersetzung erneut versuchen</string>
+    <string name="nt_chat_source_online">Online übersetzt</string>
+    <string name="nt_chat_source_opus">Offline übersetzt (vollständige Stimme)</string>
+    <string name="nt_chat_source_standard">Offline übersetzt</string>
+    <string name="nt_chat_source_host">Vom Host-Handy übersetzt</string>
+    <string name="nt_chat_online_toggle">Online-Übersetzung</string>
+    <string name="nt_chat_online_banner_timeout">Online-Übersetzung hat Zeitüberschreitung. Deine Nachricht wird weiter gesendet.</string>
+    <string name="nt_chat_disconnected_banner">Verbindung verloren</string>
+    <string name="nt_chat_reconnect_new_code">Neuen Code scannen, um wieder zu verbinden</string>
+    <string name="nt_chat_draft_kept">Entwurf gespeichert. Nichts wurde erneut gesendet.</string>
+    <string name="nt_chat_details">Details</string>
+    <string name="nt_chat_bytes_limit">Über 600 Bytes. Nachricht aufteilen.</string>
+    <string name="nt_chat_wait_delivery">Warten auf Zustellung…</string>
+    <!-- Dolmetschen von Angesicht zu Angesicht und Großanzeige -->
+    <string name="nt_local_title">Dolmetschen von Angesicht zu Angesicht</string>
+    <string name="nt_local_input_hint">Hier zum Übersetzen eingeben</string>
+    <string name="nt_local_result_label">Übersetzung</string>
+    <string name="nt_local_enlarge">Text vergrößern</string>
+    <string name="nt_local_rotate">Um 180° drehen</string>
+    <string name="nt_local_copy">Kopieren</string>
+    <string name="nt_local_copied">Kopiert</string>
+    <string name="nt_local_clear">Leeren</string>
+    <string name="nt_local_clear_title">Text leeren?</string>
+    <string name="nt_local_swap">Sprachen tauschen</string>
+    <string name="nt_local_online_mode">Online-Übersetzung</string>
+    <string name="nt_local_offline_mode">Offline-Übersetzung</string>
+    <string name="nt_local_hold_hint">Mikrofon gedrückt halten zum Sprechen, dann Text prüfen, bevor du ihn zeigst.</string>
+    <!-- Einstellungen und Sprachen -->
+    <string name="nt_settings_title">Einstellungen</string>
+    <string name="nt_settings_ui_lang">Oberflächensprache</string>
+    <string name="nt_settings_my_lang">Meine Sprache</string>
+    <string name="nt_settings_travel_langs">Reisesprachen</string>
+    <string name="nt_settings_theme">Design</string>
+    <string name="nt_settings_theme_system">System folgen</string>
+    <string name="nt_settings_theme_light">Hell</string>
+    <string name="nt_settings_theme_dark">Dunkel</string>
+    <string name="nt_settings_relay_section">Relay-Server</string>
+    <string name="nt_settings_relay_enable">Relay-Server verwenden</string>
+    <string name="nt_settings_relay_url">Relay-Server-Adresse</string>
+    <string name="nt_settings_online_trans">Online-Übersetzung</string>
+    <string name="nt_settings_online_privacy">Text wird nur an den Relay-Server gesendet, solange die Online-Übersetzung eingeschaltet ist.</string>
+    <string name="nt_settings_offline_packs">Offline-Pakete</string>
+    <string name="nt_settings_save">Speichern</string>
+    <string name="nt_settings_cancel">Abbrechen</string>
+    <string name="nt_settings_ok">OK</string>
+    <string name="nt_settings_back">Zurück</string>
+    <string name="nt_settings_close">Schließen</string>
+    <!-- Floskeln und Scannen -->
+    <string name="nt_phrases_title">Reisefloskeln</string>
+    <string name="nt_phrases_search">Sätze suchen</string>
+    <string name="nt_scan_title">Code scannen</string>
+    <string name="nt_scan_hint">Kamera auf den Code des anderen Handys richten.</string>
+    <string name="nt_scan_invalid">Dieser Code ist ungültig. Bitte einen neuen anfordern.</string>
+    <string name="nt_scan_joining_online">Beitritt zum Chat online…</string>
+</resources>

@@ -10,7 +10,7 @@ import java.util.*;
 /** One foreground BLE session. All state transitions are confined to the main thread. */
 @SuppressWarnings("deprecation")
 @SuppressLint("MissingPermission") // MainActivity requests permissions before opening this object.
-final class BleLink implements Conversation.Events {
+final class BleLink implements ChatLink, Conversation.Events {
     enum Stage { START, WAIT, LOOK, CONNECT, DISCOVER, SUBSCRIBE, VERIFY, CLOSING }
     enum Problem { OFF, PERMISSION, ADVERTISE, SCAN, CONNECT, GATT, VERIFY, TIMEOUT, EXPIRED, LOST, LEFT, ACK, CAMERA, LOCATION, NO_BLE, CANCELLED }
     interface Screen {
@@ -317,8 +317,8 @@ final class BleLink implements Conversation.Events {
         }
         if(!ok) fail(Problem.GATT,-6);
     }
-    boolean canSend(){return !closed && !closing && chat!=null && chat.canSend();}
-    int post(String message) {
+    @Override public boolean canSend(){return !closed && !closing && chat!=null && chat.canSend();}
+    @Override public int post(String message) {
         if(!canSend()) return -1;
         try {int id=chat.sendText(message,now());return closed?-1:id;}
         catch(Exception ex){fail(Problem.GATT,0);return -1;}
@@ -326,32 +326,32 @@ final class BleLink implements Conversation.Events {
     @Override public void connected(String language){
         if(!closed){ linked=true; ui.ready(language,now()-started,host); }
     }
-    Conversation.Node node(){return chat.node();}
-    boolean prefersOpus(){return chat.prefersOpus();}
-    boolean localOpus(){return chat.localOpus();}
-    boolean legacy(){return chat.legacy();}
+    @Override public Conversation.Node node(){return chat.node();}
+    @Override public boolean prefersOpus(){return chat.prefersOpus();}
+    @Override public boolean localOpus(){return chat.localOpus();}
+    @Override public boolean legacy(){return chat.legacy();}
     @Override public boolean canUseOpus(String from,String to){return ui.canUseOpus(from,to);}
     @Override public void opusTranslated(int id,String value){if(!closed)ui.translation(id,value,true);}
-    boolean hasBackup(){return chat.hasBackup();}
+    @Override public boolean hasBackup(){return chat.hasBackup();}
     @Override public boolean canTranslate(String source,String target){return ui.canTranslate(source,target);}
     @Override public void received(int id,String message){ if(!closed) ui.incoming(id,message); }
     @Override public void translated(int id,String value){if(!closed)ui.translation(id,value,false);}
     @Override public void backupRequested(int id){if(!closed)ui.backup(id);}
-    boolean attach(int id,String value) {return attach(id,value,false);}
-    boolean attach(int id,String value,boolean opus) {
+    @Override public boolean attach(int id,String value) {return attach(id,value,false);}
+    @Override public boolean attach(int id,String value,boolean opus) {
         if(closed || closing || chat==null)return false;
         boolean saturated=queue.size()>480;
         try {return chat.attach(id,saturated?null:value,opus) && !closed && !saturated;}
         catch(Exception ex){fail(Problem.GATT,0);return false;}
     }
-    boolean askBackup(int id) {
+    @Override public boolean askBackup(int id) {
         if(closed || closing || chat==null)return false;
         try {return chat.askBackup(id) && !closed;}
         catch(Exception ex){fail(Problem.GATT,0);return false;}
     }
     @Override public void delivered(int id){ if(!closed) ui.receipt(id); }
     @Override public void remoteLeft(){ fail(Problem.LEFT,0); }
-    void leave() {
+    @Override public void leave() {
         if(closed || closing) return;
         if(!linked){fail(Problem.CANCELLED,0);return;}
         closing=true;
@@ -365,7 +365,7 @@ final class BleLink implements Conversation.Events {
         ui.ended(closing?Problem.CANCELLED:problem,status);
     }
     private static void cleanup(Runnable r){ try{r.run();}catch(RuntimeException ignored){} }
-    void close() {
+    @Override public void close() {
         if(closed) return;
         closed=true;
         main.removeCallbacksAndMessages(null);

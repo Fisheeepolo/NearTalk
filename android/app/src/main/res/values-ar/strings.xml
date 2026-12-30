@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- الصفحة الرئيسية والمداخل -->
+    <string name="nt_home_face_to_face">ترجمة وجهًا لوجه</string>
+    <string name="nt_home_face_desc">هاتف واحد بينكما. اضغط مع الاستمرار للتحدث واعرض الترجمة بخط كبير.</string>
+    <string name="nt_home_invite">دعوة الهاتف الآخر</string>
+    <string name="nt_home_invite_desc">شارك رمزًا أو اعثرا على بعضكما مباشرة</string>
+    <string name="nt_home_scan">مسح رمز</string>
+    <string name="nt_home_scan_desc">انضم باستخدام رمز من الهاتف الآخر</string>
+    <string name="nt_home_phrases">عبارات السفر</string>
+    <string name="nt_home_phrases_desc">عبارات شائعة بـ 60 لغة</string>
+    <string name="nt_home_share_app">مشاركة التطبيق</string>
+    <string name="nt_home_settings">الإعدادات</string>
+    <string name="nt_home_online_ready">جاهز للعمل عبر الإنترنت</string>
+    <string name="nt_home_offline_only">دون اتصال فقط</string>
+    <string name="nt_home_pack_ready">حزمة اللغة جاهزة</string>
+    <string name="nt_home_pack_missing">حزمة اللغة مفقودة</string>
+    <!-- وضع الدعوة -->
+    <string name="nt_invite_title">دعوة الهاتف الآخر</string>
+    <string name="nt_invite_tab_online">دعوة عبر الإنترنت</string>
+    <string name="nt_invite_tab_ble_guest">ضيف بلوتوث</string>
+    <string name="nt_invite_tab_ble_app">تطبيق بلوتوث</string>
+    <string name="nt_invite_online_hint">اطلب من الهاتف الآخر مسح هذا الرمز، أو شارك الرابط.</string>
+    <string name="nt_invite_online_consent">ترسل الدعوات عبر الإنترنت النصوص وطلبات الترجمة عبر خادم الترحيل.</string>
+    <string name="nt_invite_ble_hint">أبقِ الهاتفين قريبين مع تشغيل البلوتوث.</string>
+    <string name="nt_invite_ble_guest_hint">اختر الهاتف الآخر من قائمة البلوتوث.</string>
+    <string name="nt_invite_waiting_sec">في انتظار المسح · %1$d ث</string>
+    <string name="nt_invite_expired">انتهت صلاحية الرمز</string>
+    <string name="nt_invite_refresh">رمز جديد</string>
+    <string name="nt_invite_creating">جارٍ إنشاء الرمز…</string>
+    <string name="nt_invite_server_fail">تعذّر الاتصال بخادم الترحيل. تحقق من الاتصال وأعد المحاولة.</string>
+    <string name="nt_invite_switch_ble">استخدم البلوتوث بدلاً من ذلك</string>
+    <string name="nt_invite_switch_local">استخدم هاتفًا واحدًا بدلاً من ذلك</string>
+    <string name="nt_invite_in_person_only">يعمل فقط عندما تكونان معًا</string>
+    <string name="nt_invite_relay_disabled">خادم الترحيل متوقف.</string>
+    <!-- الدردشة والحالة -->
+    <string name="nt_chat_connected_online">متصل عبر الإنترنت</string>
+    <string name="nt_chat_connected_ble">متصل عبر البلوتوث</string>
+    <string name="nt_chat_end">إنهاء</string>
+    <string name="nt_chat_end_title">إنهاء الدردشة؟</string>
+    <string name="nt_chat_end_msg">سيتم مسح الرسائل على هذا الهاتف.</string>
+    <string name="nt_chat_input_hint">رسالة</string>
+    <string name="nt_chat_send">إرسال</string>
+    <string name="nt_chat_hold_speak">اضغط مع الاستمرار للتحدث</string>
+    <string name="nt_chat_empty_hint">اكتب رسالة أو اضغط مع الاستمرار للتحدث.</string>
+    <string name="nt_chat_sending">جارٍ الإرسال…</string>
+    <string name="nt_chat_delivered">تم التسليم</string>
+    <string name="nt_chat_delivery_unknown">حالة التسليم غير معروفة</string>
+    <string name="nt_chat_translating">جارٍ الترجمة…</string>
+    <string name="nt_chat_trans_unavailable">الترجمة غير متاحة</string>
+    <string name="nt_chat_trans_retry">إعادة محاولة الترجمة</string>
+    <string name="nt_chat_source_online">مترجم عبر الإنترنت</string>
+    <string name="nt_chat_source_opus">مترجم دون اتصال (صوت كامل)</string>
+    <string name="nt_chat_source_standard">مترجم دون اتصال</string>
+    <string name="nt_chat_source_host">مترجم بواسطة الهاتف المضيف</string>
+    <string name="nt_chat_online_toggle">الترجمة عبر الإنترنت</string>
+    <string name="nt_chat_online_banner_timeout">انتهت مهلة الترجمة عبر الإنترنت. ما زالت رسالتك تُرسل.</string>
+    <string name="nt_chat_disconnected_banner">انقطع الاتصال</string>
+    <string name="nt_chat_reconnect_new_code">امسح رمزًا جديدًا لإعادة الاتصال</string>
+    <string name="nt_chat_draft_kept">تم حفظ المسودة. لم يُعَد إرسال أي شيء.</string>
+    <string name="nt_chat_details">التفاصيل</string>
+    <string name="nt_chat_bytes_limit">أكثر من 600 بايت. قسّم هذه الرسالة.</string>
+    <string name="nt_chat_wait_delivery">في انتظار التسليم…</string>
+    <!-- الترجمة وجهًا لوجه والعرض الكبير -->
+    <string name="nt_local_title">الترجمة وجهًا لوجه</string>
+    <string name="nt_local_input_hint">اكتب هنا للترجمة</string>
+    <string name="nt_local_result_label">الترجمة</string>
+    <string name="nt_local_enlarge">تكبير النص</string>
+    <string name="nt_local_rotate">تدوير 180°</string>
+    <string name="nt_local_copy">نسخ</string>
+    <string name="nt_local_copied">تم النسخ</string>
+    <string name="nt_local_clear">مسح</string>
+    <string name="nt_local_clear_title">مسح النص؟</string>
+    <string name="nt_local_swap">تبديل اللغات</string>
+    <string name="nt_local_online_mode">الترجمة عبر الإنترنت</string>
+    <string name="nt_local_offline_mode">الترجمة دون اتصال</string>
+    <string name="nt_local_hold_hint">اضغط مع الاستمرار على الميكروفون للتحدث، ثم راجع النص قبل عرضه.</string>
+    <!-- الإعدادات واللغات -->
+    <string name="nt_settings_title">الإعدادات</string>
+    <string name="nt_settings_ui_lang">لغة الواجهة</string>
+    <string name="nt_settings_my_lang">لغتي</string>
+    <string name="nt_settings_travel_langs">لغات السفر</string>
+    <string name="nt_settings_theme">المظهر</string>
+    <string name="nt_settings_theme_system">اتباع النظام</string>
+    <string name="nt_settings_theme_light">فاتح</string>
+    <string name="nt_settings_theme_dark">داكن</string>
+    <string name="nt_settings_relay_section">خادم الترحيل</string>
+    <string name="nt_settings_relay_enable">استخدام خادم الترحيل</string>
+    <string name="nt_settings_relay_url">عنوان خادم الترحيل</string>
+    <string name="nt_settings_online_trans">الترجمة عبر الإنترنت</string>
+    <string name="nt_settings_online_privacy">لا يُرسل النص إلى خادم الترحيل إلا عند تشغيل الترجمة عبر الإنترنت.</string>
+    <string name="nt_settings_offline_packs">حزم دون اتصال</string>
+    <string name="nt_settings_save">حفظ</string>
+    <string name="nt_settings_cancel">إلغاء</string>
+    <string name="nt_settings_ok">موافق</string>
+    <string name="nt_settings_back">رجوع</string>
+    <string name="nt_settings_close">إغلاق</string>
+    <!-- العبارات والمسح -->
+    <string name="nt_phrases_title">عبارات السفر</string>
+    <string name="nt_phrases_search">البحث عن العبارات</string>
+    <string name="nt_scan_title">مسح رمز</string>
+    <string name="nt_scan_hint">وجّه الكاميرا نحو رمز الهاتف الآخر.</string>
+    <string name="nt_scan_invalid">هذا الرمز غير صالح. اطلب رمزًا جديدًا.</string>
+    <string name="nt_scan_joining_online">جارٍ الانضمام إلى الدردشة عبر الإنترنت…</string>
+</resources>

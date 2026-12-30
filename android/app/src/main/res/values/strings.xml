@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NearTalk default (English) UI strings. app_name and icon_bg live in theme.xml. -->
+<resources>
+    <!-- Home & entry points -->
+    <string name="nt_home_face_to_face">Face-to-face interpreting</string>
+    <string name="nt_home_face_desc">One phone between you. Hold to speak, show the big translation.</string>
+    <string name="nt_home_invite">Invite the other phone</string>
+    <string name="nt_home_invite_desc">Share a code or find each other directly</string>
+    <string name="nt_home_scan">Scan a code</string>
+    <string name="nt_home_scan_desc">Join with a code from the other phone</string>
+    <string name="nt_home_phrases">Travel phrases</string>
+    <string name="nt_home_phrases_desc">Common phrases in 69 languages</string>
+    <string name="nt_home_share_app">Share the app</string>
+    <string name="nt_home_settings">Settings</string>
+    <string name="nt_home_online_ready">Online ready</string>
+    <string name="nt_home_offline_only">Offline only</string>
+    <string name="nt_home_pack_ready">Language pack ready</string>
+    <string name="nt_home_pack_missing">Language pack missing</string>
+    <!-- Invite mode -->
+    <string name="nt_invite_title">Invite the other phone</string>
+    <string name="nt_invite_tab_online">Online invite</string>
+    <string name="nt_invite_tab_ble_guest">Bluetooth guest</string>
+    <string name="nt_invite_tab_ble_app">Bluetooth app</string>
+    <string name="nt_invite_online_hint">Ask the other phone to scan this code, or share the link.</string>
+    <string name="nt_invite_online_consent">Chat messages are end-to-end encrypted in relay. With online translation on, text to translate is sent to our self-hosted server.</string>
+    <string name="nt_invite_ble_hint">Keep both phones close and Bluetooth on.</string>
+    <string name="nt_invite_ble_guest_hint">Choose the other phone in the Bluetooth list.</string>
+    <string name="nt_invite_waiting_sec">Waiting · %1$d s</string>
+    <string name="nt_invite_expired">Code expired</string>
+    <string name="nt_invite_refresh">New code</string>
+    <string name="nt_invite_creating">Creating code…</string>
+    <string name="nt_invite_server_fail">Couldn\'t reach the relay server. Check your connection and try again.</string>
+    <string name="nt_invite_switch_ble">Use Bluetooth instead</string>
+    <string name="nt_invite_switch_local">Use one phone instead</string>
+    <string name="nt_invite_in_person_only">Works only when you are together</string>
+    <string name="nt_invite_relay_disabled">The relay server is turned off.</string>
+    <!-- Chat & status -->
+    <string name="nt_chat_connected_online">Connected online</string>
+    <string name="nt_chat_connected_ble">Connected by Bluetooth</string>
+    <string name="nt_chat_end">End</string>
+    <string name="nt_chat_end_title">End the chat?</string>
+    <string name="nt_chat_end_msg">Messages on this phone will be cleared.</string>
+    <string name="nt_chat_input_hint">Message</string>
+    <string name="nt_chat_send">Send</string>
+    <string name="nt_chat_hold_speak">Hold to speak</string>
+    <string name="nt_chat_empty_hint">Type a message or hold to speak.</string>
+    <string name="nt_chat_sending">Sending…</string>
+    <string name="nt_chat_delivered">Delivered</string>
+    <string name="nt_chat_delivery_unknown">Delivery unknown</string>
+    <string name="nt_chat_translating">Translating…</string>
+    <string name="nt_chat_trans_unavailable">Translation unavailable</string>
+    <string name="nt_chat_trans_retry">Retry translation</string>
+    <string name="nt_chat_source_online">Online · M2M100</string>
+    <string name="nt_chat_source_opus">Local · OPUS-MT</string>
+    <string name="nt_chat_source_standard">Local · ML Kit</string>
+    <string name="nt_chat_source_host">Local fallback (host)</string>
+    <string name="nt_chat_online_toggle">Online translation</string>
+    <string name="nt_chat_online_banner_timeout">Online translation timed out. Your message is still being sent.</string>
+    <string name="nt_chat_disconnected_banner">Connection lost</string>
+    <string name="nt_chat_reconnect_new_code">Scan a new code to reconnect</string>
+    <string name="nt_chat_draft_kept">Your draft is saved. Nothing was sent again.</string>
+    <string name="nt_chat_details">Details</string>
+    <string name="nt_chat_bytes_limit">Over 600 bytes. Split this message.</string>
+    <string name="nt_chat_wait_delivery">Waiting for delivery…</string>
+    <!-- Side-by-side translation & large display -->
+    <string name="nt_local_title">Side-by-side translating</string>
+    <string name="nt_local_input_hint">Type here to translate</string>
+    <string name="nt_local_result_label">Translation</string>
+    <string name="nt_local_enlarge">Enlarge text</string>
+    <string name="nt_local_rotate">Rotate 180°</string>
+    <string name="nt_local_copy">Copy</string>
+    <string name="nt_local_copied">Copied</string>
+    <string name="nt_local_clear">Clear</string>
+    <string name="nt_local_clear_title">Clear the text?</string>
+    <string name="nt_local_swap">Swap languages</string>
+    <string name="nt_local_online_mode">Online translation</string>
+    <string name="nt_local_offline_mode">Offline translation</string>
+    <string name="nt_local_hold_hint">Hold a microphone to speak, then check the text before showing it.</string>
+    <!-- Settings & languages -->
+    <string name="nt_settings_title">Settings</string>
+    <string name="nt_settings_ui_lang">Interface language</string>
+    <string name="nt_settings_my_lang">My language</string>
+    <string name="nt_settings_travel_langs">Travel languages</string>
+    <string name="nt_settings_theme">Theme</string>
+    <string name="nt_settings_theme_system">Follow system</string>
+    <string name="nt_settings_theme_light">Light</string>
+    <string name="nt_settings_theme_dark">Dark</string>
+    <string name="nt_settings_relay_section">Relay server</string>
+    <string name="nt_settings_relay_enable">Use relay server</string>
+    <string name="nt_settings_relay_url">Relay server address</string>
+    <string name="nt_settings_online_trans">Online translation</string>
+    <string name="nt_settings_online_privacy">Text is sent to the relay server only while online translation is on.</string>
+    <string name="nt_settings_offline_packs">Offline packs</string>
+    <string name="nt_settings_save">Save</string>
+    <string name="nt_settings_cancel">Cancel</string>
+    <string name="nt_settings_ok">OK</string>
+    <string name="nt_settings_back">Back</string>
+    <string name="nt_settings_close">Close</string>
+    <!-- Phrases & scanning -->
+    <string name="nt_phrases_title">Travel phrases</string>
+    <string name="nt_phrases_search">Search phrases</string>
+    <string name="nt_scan_title">Scan a code</string>
+    <string name="nt_scan_hint">Point the camera at the other phone\'s code.</string>
+    <string name="nt_scan_invalid">This code isn\'t valid. Ask for a new one.</string>
+    <string name="nt_scan_joining_online">Joining the chat online…</string>
+</resources>

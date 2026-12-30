@@ -60,6 +60,7 @@ dependencies {
     implementation 'androidx.camera:camera-view:1.4.2'
     implementation 'com.google.zxing:core:3.5.4'
     implementation 'com.google.mlkit:translate:17.0.3'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     if (providers.gradleProperty("ntOrtAar").isPresent()) {
         implementation files(providers.gradleProperty("ntOrtAar").get())
     } else {
