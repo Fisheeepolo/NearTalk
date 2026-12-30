@@ -15,6 +15,7 @@
  * 7. Fault test B: WSS disconnect -> stays in chat, draft kept, unconfirmed marked Delivery unknown, no auto-resend
  * 8. UI/i18n/Theme/Responsive: 12 languages incl. Arabic RTL, Dark Scheme B, Travel phrases, Large display 180deg, 320x568 / 390x844 / 1280x780 no horizontal overflow
  */
+import { openGuest, recordMotion, checkSmallLayout, checkReducedMotion } from './web_fixture.mjs'
 import { strict as assert } from 'node:assert'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -146,9 +147,13 @@ async function openHostRelay(javaHost, rank = 2, hostLang = 'zh-Hans') {
 }
 
 async function runForBrowser(engineName, browserType, javaCp) {
-  console.log(`\n========== E2E [${engineName}] against ${WEB_BASE} ==========`)
+  console.log(`\n========== E2E [${engineName}] with ${process.env.NT_WEB_DIST ? "local production assets" : "deployed assets"} ==========`)
   const browser = await browserType.launch({ headless: true })
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    ...(process.env.NT_RECORD && SCREENSHOT_DIR && engineName === 'chromium'
+      ? { recordVideo: { dir: SCREENSHOT_DIR, size: { width: 390, height: 844 } } } : {}),
+  })
   // Explicitly remove navigator.bluetooth to prove zero Web Bluetooth dependency!
   await context.addInitScript(() => {
     try {
@@ -157,17 +162,27 @@ async function runForBrowser(engineName, browserType, javaCp) {
   })
 
   const page = await context.newPage()
+  const errors = await recordMotion(page)
   const javaHost = new JavaHostPeer(javaCp)
   const relay = await openHostRelay(javaHost, 2, 'zh-Hans')
 
   try {
     // 1. Guest opens #R1 URL without Web Bluetooth
-    await page.goto(relay.inviteUrl, { waitUntil: 'networkidle' })
+    await openGuest(page, relay.inviteUrl, WEB_BASE)
     const hashAfterLoad = await page.evaluate(() => location.hash)
     assert.equal(hashAfterLoad, '', 'Invite hash must be stripped immediately from address bar')
     const hasBt = await page.evaluate(() => typeof navigator.bluetooth)
     assert.equal(hasBt, 'undefined', 'Web Bluetooth must be absent during this test')
 
+    await page.locator('.fade-up-enter-active').first().waitFor({ state: 'detached' })
+    await page.setViewportSize({ width: 320, height: 568 })
+    const langs = await page.getByTestId('ui-language').locator('option').evaluateAll(els => els.map(el => el.value))
+    assert.equal(langs.length, 12)
+    for (const lang of langs) {
+      await page.getByTestId('ui-language').selectOption(lang)
+      await checkSmallLayout(page, '320px landing ' + lang)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
     // Set UI lang to zh-Hans and chat lang to en
     await page.selectOption('[data-testid="ui-language"]', 'zh-Hans')
     await page.selectOption('[data-testid="chat-language"]', 'en')
@@ -186,31 +201,47 @@ async function runForBrowser(engineName, browserType, javaCp) {
       await page.waitForTimeout(250)
     }
 
+    await page.evaluate(() => { window.motionSamples.start = performance.now() })
     // 2. Guest joins via WSS
     await page.click('[data-testid="join-btn"]')
     await relay.pairedPromise
     await page.waitForSelector('[data-testid="chat-room"]', { timeout: 15000 })
 
-    // 3. Second guest trying to steal the same one-time ticket -> ROOM_FULL
-    const thiefWs = new WebSocket(WS_URL)
-    const thiefReply = await new Promise((resolve) => {
-      thiefWs.addEventListener('open', () => {
-        thiefWs.send(JSON.stringify({
-          type: 'join', roomId: relay.room.roomId, role: 'guest', ticket: relay.room.guestTicket
-        }))
+    if (!process.env.NT_MOTION_ONLY) {
+      // 3. Second guest trying to steal the same one-time ticket -> ROOM_FULL
+      const thiefWs = new WebSocket(WS_URL)
+      const thiefReply = await new Promise((resolve) => {
+        thiefWs.addEventListener('open', () => {
+          thiefWs.send(JSON.stringify({
+            type: 'join', roomId: relay.room.roomId, role: 'guest', ticket: relay.room.guestTicket
+          }))
+        })
+        thiefWs.addEventListener('message', (e) => resolve(JSON.parse(e.data)))
       })
-      thiefWs.addEventListener('message', (e) => resolve(JSON.parse(e.data)))
-    })
-    assert.equal(thiefReply.type, 'rejected')
-    assert.equal(thiefReply.code, 'ROOM_FULL')
-    thiefWs.close()
-    console.log(`[${engineName}] PASS: one-time guest ticket rejected 2nd guest with ROOM_FULL`)
+      assert.equal(thiefReply.type, 'rejected')
+      assert.equal(thiefReply.code, 'ROOM_FULL')
+      thiefWs.close()
+      console.log(`[${engineName}] PASS: one-time guest ticket rejected 2nd guest with ROOM_FULL`)
+    }
 
+    await page.waitForSelector('.screen-enter-active', { state: 'detached' })
+    await page.setViewportSize({ width: 320, height: 330 })
+    await checkSmallLayout(page, 'chat with simulated keyboard')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByTestId('end-chat-btn').click()
+    await page.locator('.end-actions .btn-secondary').waitFor()
+    await page.waitForTimeout(360)
+    assert(await page.locator('.end-actions .btn-secondary').evaluate(el => el === document.activeElement))
+    await page.keyboard.press('Escape')
+    await page.locator('.end-actions').waitFor({ state: 'detached' })
+    const inputWidth = () => page.getByTestId('chat-input').evaluate(el => el.clientWidth)
+    const beforeTyping = await inputWidth()
     // 4. Guest sends English text -> Java Host receives plaintext & sends encrypted RECEIPT -> Delivered
     await page.fill('[data-testid="chat-input"]', 'Where is the train station?')
+    assert.equal(await inputWidth(), beforeTyping, 'Input changed width on mic/send swap')
     await page.click('[data-testid="send-btn"]')
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="msg-out-1"] [data-testid="delivery-status"]')?.textContent?.includes('已送达'),
+      () => document.querySelector('[data-testid="msg-out-1"] [data-testid="delivery-status"]')?.textContent?.includes('已送达'), undefined,
       { timeout: 10000 }
     )
     const expectedTextLine = 'text 1 ' + Buffer.from('Where is the train station?').toString('base64')
@@ -225,7 +256,7 @@ async function runForBrowser(engineName, browserType, javaCp) {
     const capRes = await fetch(`${API_BASE}/v1/capabilities`).then((r) => r.json())
     if (capRes.translation.available) {
       await page.waitForFunction(
-        () => document.querySelector('[data-testid="msg-in-1"] [data-testid="trans-source"]')?.textContent?.includes('M2M100'),
+        () => document.querySelector('[data-testid="msg-in-1"] [data-testid="trans-source"]')?.textContent?.includes('M2M100'), undefined,
         { timeout: 15000 }
       )
       const translated = await page.textContent('[data-testid="msg-in-1"] .bubble-translated')
@@ -235,7 +266,7 @@ async function runForBrowser(engineName, browserType, javaCp) {
       console.log(`[${engineName}] NOTE: Coreyun translator not ready yet; verifying host local fallback path`)
       await relay.sendLocalTranslation(1, 'What time does the bus to downtown leave?', true)
       await page.waitForFunction(
-        () => document.querySelector('[data-testid="msg-in-1"] .bubble-translated')?.textContent?.includes('downtown'),
+        () => document.querySelector('[data-testid="msg-in-1"] .bubble-translated')?.textContent?.includes('downtown'), undefined,
         { timeout: 10000 }
       )
     }
@@ -261,18 +292,20 @@ async function runForBrowser(engineName, browserType, javaCp) {
     await page.fill('[data-testid="chat-input"]', 'Got it, B17!')
     await page.click('[data-testid="send-btn"]')
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="msg-out-2"] [data-testid="delivery-status"]')?.textContent?.includes('已送达'),
+      () => document.querySelector('[data-testid="msg-out-2"] [data-testid="delivery-status"]')?.textContent?.includes('已送达'), undefined,
       { timeout: 10000 }
     )
     // Host sends local OPUS fallback over still-alive WSS
     await relay.sendLocalTranslation(2, 'The gate changed to B17.', true)
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="msg-in-2"] [data-testid="trans-source"]')?.textContent?.includes('OPUS-MT'),
+      () => document.querySelector('[data-testid="msg-in-2"] [data-testid="trans-source"]')?.textContent?.includes('OPUS-MT'), undefined,
       { timeout: 10000 }
     )
-    console.log(`[${engineName}] PASS: Translation 504 timeout kept chat alive & accepted host OPUS fallback with real source`)
+    console.log(`[${engineName}] PASS: Simulated 504 kept chat alive, verified OPUS label on host fixture`)
     await page.unroute('**/v1/translations')
 
+    await page.waitForTimeout(300)
+    if (SCREENSHOT_DIR) await page.screenshot({ path: join(SCREENSHOT_DIR, engineName + '-timeout.png') })
     // 7. Fault test B: WSS disconnect -> stays in chat, keeps draft & messages!
     await page.fill('[data-testid="chat-input"]', 'Draft kept after disconnect')
     relay.ws.close(1000)
@@ -283,9 +316,13 @@ async function runForBrowser(engineName, browserType, javaCp) {
     assert(msgCount >= 4, 'Chat transcript must be preserved on WSS disconnect')
     console.log(`[${engineName}] PASS: WSS disconnect preserved messages & draft without auto-resending`)
 
+    await page.waitForTimeout(350)
+    if (SCREENSHOT_DIR) await page.screenshot({ path: join(SCREENSHOT_DIR, engineName + '-disconnected.png') })
+    assert(await page.getByTestId('send-btn').isDisabled())
     // 8. Responsive overflow + Arabic RTL + Phrases + Large Display check
     await page.click('[data-testid="end-chat-btn"]')
     await page.waitForSelector('[data-testid="ui-language"]')
+    await page.locator('.screen-enter-active').waitFor({state:'detached'})
     await page.selectOption('[data-testid="ui-language"]', 'ar')
     const dir = await page.evaluate(() => document.documentElement.dir)
     assert.equal(dir, 'rtl', 'Arabic UI must switch document direction to RTL')
@@ -297,10 +334,28 @@ async function runForBrowser(engineName, browserType, javaCp) {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
       assert.equal(overflow, false, `Horizontal overflow at ${w}x${h}`)
     }
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.locator('.phrase-row').first().click()
+    await page.locator('.rotate-btn').click()
+    await page.waitForTimeout(350)
+    assert(await page.locator('.large-stage').evaluate(el => getComputedStyle(el).transform.startsWith('matrix(-1')))
+    await checkSmallLayout(page, 'large display RTL')
+    await page.locator('.large-sheet .btn-icon').click()
+    await page.locator('.modal-backdrop').waitFor({ state: 'detached' })
+    await checkReducedMotion(page)
+    console.log(`[${engineName}] PASS: 12 guest locales, 1.3x text, reduced motion and rotation`)
+    const samples = await page.evaluate(() => window.motionSamples)
+    assert(samples.transitions.some(name => name.includes('screen-enter-active')), 'Missing screen animation')
+    assert(samples.transitions.some(name => name.includes('modal-sheet')), 'Missing modal animation')
+    assert(samples.transitions.some(name => name.includes('bubble-enter-active')), 'Missing bubble animation')
+    assert.deepEqual(errors, [])
+    console.log(`[${engineName}] transform transitions: ${samples.transitions.length}`)
+    if (engineName === 'chromium') console.log('Chromium long tasks >50ms:', JSON.stringify(samples.long))
     console.log(`[${engineName}] PASS: Arabic RTL, Travel phrases modal, and 320/390/1280 zero-overflow checks`)
   } finally {
     relay.ws.close()
     javaHost.close()
+    await context.close()
     await browser.close()
   }
 }

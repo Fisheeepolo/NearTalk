@@ -22,3 +22,5 @@ server/target/
 /ios/NearTalk.xcworkspace/
 # Large third-party OPUS weights live outside the source tree.
 *.onnx
+
+/output/playwright/
