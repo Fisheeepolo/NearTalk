@@ -44,9 +44,25 @@
   - 阿语 RTL (`dir="rtl"`)、旅行短句弹窗、320×568 / 390×844 / 1280×780 零横向溢出。
 - **Mac WebKit（模拟 iOS Safari，无 Web Bluetooth；单独记录，不代替真机 iPhone）**：上述全部检查项目同样 100% PASS。
 
-### D. 尚待真机配合验证项（未测项）
-- **两台鸿蒙 4 真机实测**：当前本机 `adb devices` 为空，尚未连线装包。需连接 USB 调试后验证：`adb install -r` 安装 410 MB 完整版 APK、首次离线解包 OPUS-MT 与 SenseVoiceSmall、飞行模式当面翻译与离线听写、关蓝牙出联网码 + 华为自带浏览器扫码互通、两台 App 蓝牙直连回归。
-- **真机 iPhone Safari**：按项目规划本次仅以 Mac WebKit 模拟，未做实体 iPhone 验证。
+### D. 真机实测（第 1 台华为真机 `HUAWEI ALP-AL00` · 无 GMS · HarmonyOS 3.0.0 / Android 10 API 29）
+- **安装与离线包首次自解压**：`adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk`（410 MB 完整离线版）安装成功、冷启动 ~2.0s 零崩溃；无 GMS 环境下离线模型全部就位（设置页实拍确认 **`中英互译 · OPUS-MT：已启用`**、**`语音输入（SenseVoiceSmall INT8 + Silero VAD）：已启用`**）。
+- **4G 移动网络严格 TLS 连通**：首页自动探测 `https://47.116.21.242/neartalk/api/v1/capabilities`（Let's Encrypt IP 证书，不跳过校验），正常显示 **「联网可用」**；浅色深青绿与暗色方案 B（星夜靛蓝 + 海岸夜景列车）切换及冷启动均无瑕疵（已现场发现并修复 API 29 卡片顶部圆角裁剪、冷启动暗色夜景插画加载、聊天页空横幅占位、语音按钮与大字展示暗色适配 4 项真机视觉细节）。
+- **真机联网建房与真实跨端双向文字闭环（`checks/phone_e2e_join.mjs`）**：
+  - 华为真机点击「邀请对方」→ 真实调用上海 `POST /v1/rooms` + `WSS /v1/relay` 生成 182 字符 `#R1:` 邀请二维码；
+  - **Chromium（移除 `navigator.bluetooth`）与 Mac WebKit（模拟 iOS Safari，移除 `navigator.bluetooth`）** 分别识别华为真机屏幕二维码加入同一房间：
+    - 网页发英文 → 华为真机端侧解密 NT3 并回发真实 `RECEIPT`（网页标 **`已送达`**），真机调用上海↔芯创云 M2M100 显示中文译文与 **`在线翻译 · M2M100`** 真实来源；
+    - 华为真机发消息 → 网页收到原文并展示真实来源与 **`大字展示`**；
+  - **实测双机微信扫码抢票保护**：另有一台华为手机（`PLR-AL30`）通过微信内置浏览器扫码并成功配对（`room paired`），随后自动化浏览器再扫同一一次性二维码被上海服务拒绝，实证一次性访客票据并发互斥生效。
+- **真机当面翻译（在线 M2M100 + 本机离线 OPUS-MT 双模式实拍）与大字展示**：
+  - 在线模式实测：`Where is the subway station?` → **`地铁站在哪里?`**（标注 **`在线翻译 · M2M100`**）；
+  - 顶部一键切至离线模式实测：`Where is the train station?` → **`火车站在哪里?`**（标注 **`本地翻译 · OPUS-MT`**，完全在无 GMS 华为真机本地 ONNX 推理完成）；
+  - 点击「放大文字」进入全屏大字展示（支持 180° 翻转与 A-/A+ 调节）。
+- **真机实拍截图证据**：见 [docs/screenshots/](screenshots/)（`real-huawei-home.png`、`real-huawei-home-dark.png`、`real-huawei-invite-dark.png`、`real-huawei-chat-dark.png`、`real-huawei-chat-bidirectional.png`、`real-huawei-face-to-face.png`、`real-huawei-large-display.png`、`real-huawei-settings-dark.png`、`real-huawei-settings-bottom.png`、`real-browser-chromium-chat.png`、`real-browser-webkit-chat.png`）。
+
+### E. 尚待第 2 台真机与人工语音配合的未测项
+- **第 2 台鸿蒙/华为真机 USB 装包与双机蓝牙离线回归**：当前仅接入第 1 台华为真机（`ALP-AL00`），待接入第 2 台手机装包后完成：两台 App 蓝牙离线直连回归、关蓝牙联网码 + 华为自带浏览器实扫双向验证。
+- **飞行模式离线语音听写**：麦克风实录需人工口说（普通话/英语），建议在手机开启飞行模式后按住说话核验 SenseVoiceSmall 离线识别与「校对原文 → 确认发送」流程。
+- **真机 iPhone Safari**：按项目规划本次仅以 Mac WebKit 模拟验证，不代替真机 iPhone 实测。
 
 ## 3. AI 协作分工与执行记录（透明可核查）
 - 主控（Antigravity）：需求与契约冻结、Spring Boot 后端与集成测试、FastAPI M2M100 服务、Web 协议层与主状态机、Android 核心逻辑与 `MainActivity.java` 集成、两台服务器真实部署、全套回归与跨端验收。

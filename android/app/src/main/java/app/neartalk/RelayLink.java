@@ -3,6 +3,7 @@ package app.neartalk;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import okhttp3.*;
 import okio.ByteString;
 import org.json.JSONObject;
@@ -110,6 +111,7 @@ final class RelayLink implements ChatLink, Conversation.Events {
         createCall.enqueue(new Callback() {
             @Override public void onFailure(Call call, IOException e) {
                 if (call.isCanceled()) return;
+                Log.w("NearTalkRelay", "create room failed: " + e.getClass().getSimpleName());
                 onMain(() -> finish("error", "SERVER_UNREACHABLE"));
             }
             @Override public void onResponse(Call call, Response response) {
@@ -195,6 +197,8 @@ final class RelayLink implements ChatLink, Conversation.Events {
             }
 
             @Override public void onFailure(WebSocket socket, Throwable t, Response response) {
+                Log.w("NearTalkRelay", "ws failure: " + (t != null ? t.getClass().getSimpleName() : "unknown")
+                        + " http=" + (response != null ? response.code() : -1));
                 onMain(() -> finish("lost", "WS_FAILURE"));
             }
         });
@@ -252,6 +256,7 @@ final class RelayLink implements ChatLink, Conversation.Events {
                 if (closed) return;
             }
         } catch (Exception ex) {
+            Log.w("NearTalkRelay", "binary frame error: " + ex.getClass().getSimpleName());
             finish("protocol", "VERIFY");
         }
     }
@@ -335,6 +340,9 @@ final class RelayLink implements ChatLink, Conversation.Events {
 
     private void finish(String reason, String code) {
         if (closed) return;
+        if (!"local".equals(reason)) {
+            Log.i("NearTalkRelay", "finish reason=" + reason + " code=" + code + " linked=" + linked);
+        }
         boolean wasReady = linked;
         boolean wasClosing = closing;
         close();

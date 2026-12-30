@@ -362,6 +362,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         afterChatLanguage = null;
 
         View v = inflateScreen(R.layout.screen_home);
+        View heroCard = v.findViewById(R.id.home_hero_card);
+        if (heroCard != null) heroCard.setClipToOutline(true);
+        boolean dark = AppPrefs.isDark(this);
+        ImageView heroImage = v.findViewById(R.id.home_hero_image);
+        if (heroImage != null) heroImage.setImageResource(dark ? R.drawable.art_hero_train_dark : R.drawable.art_hero_train);
         TextView themeBtn = v.findViewById(R.id.home_theme_btn);
         TextView langBtn = v.findViewById(R.id.home_lang_btn);
         packSummary = v.findViewById(R.id.home_status_bar);
@@ -370,7 +375,6 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         TextView swapBtn = v.findViewById(R.id.home_swap_lang);
         TextView partnerChip = v.findViewById(R.id.home_partner_lang);
 
-        boolean dark = AppPrefs.isDark(this);
         themeBtn.setText(dark ? "☀ " + s(R.string.nt_settings_theme_light) : "🌙 " + s(R.string.nt_settings_theme_dark));
         themeBtn.setOnClickListener(x -> {
             AppPrefs.setThemeMode(this, dark ? "light" : "dark");
@@ -441,7 +445,6 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
 
     private void showLargeDisplay(String primary, String secondary, String langLabelText) {
-        boolean wasInChat = chatting;
         View sheet = getLayoutInflater().inflate(R.layout.screen_large_display, null, false);
         TextView backBtn = sheet.findViewById(R.id.large_back_btn);
         LinearLayout rotateZone = sheet.findViewById(R.id.large_rotate_zone);
@@ -480,8 +483,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         backBtn.setOnClickListener(v -> d.dismiss());
         dialog = d;
         d.show();
-        if (wasInChat && d.getWindow() != null) {
+        if (d.getWindow() != null) {
             d.getWindow().setBackgroundDrawable(new ColorDrawable(c(R.color.nt_page)));
+            d.getWindow().setLayout(MATCH_PARENT, MATCH_PARENT);
         }
     }
 
@@ -1455,7 +1459,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         int room = (int) (height / Math.min(1.45f, scale));
         chatTitle.setVisibility(room < dp(200) ? View.GONE : View.VISIBLE);
         if (languageBar != null) languageBar.setVisibility(room < dp(268) ? View.GONE : View.VISIBLE);
-        if (packNotice != null) packNotice.setVisibility(room < dp(158) ? View.GONE : View.VISIBLE);
+        if (packNotice != null) {
+            boolean hasBanner = !(packNotice instanceof TextView tv) || !Wire.blank(tv.getText().toString());
+            packNotice.setVisibility(hasBanner && room >= dp(158) ? View.VISIBLE : View.GONE);
+        }
         int lines = room < dp(280) ? 1 : room < dp(360) ? 2 : 3;
         if (input.getMaxLines() != lines) input.setMaxLines(lines);
     }
@@ -2052,7 +2059,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             second.setVisibility(View.GONE);
 
             boolean waits = samePhone
-                    || (link != null && link.isOnlineRelay() && !mine && onlineTransInSession)
+                    || (link != null && link.isOnlineRelay() && !mine && onlineTransInSession
+                        && OnlineTranslator.supportsPair(fromLang, toLang))
                     || (link != null && (link.node() == Conversation.Node.LOCAL || (!mine && link.node() == Conversation.Node.PEER)));
             note = label(s(R.string.nt_chat_translating), 12, subColor, false);
             add(body, note, WRAP_CONTENT, WRAP_CONTENT, 6);

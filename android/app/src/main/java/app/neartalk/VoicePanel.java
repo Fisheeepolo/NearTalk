@@ -72,7 +72,7 @@ final class VoicePanel implements VoiceButton.Listener {
     View settingsCard(){return settings.card();}
     View options(){
         FrameLayout row=new FrameLayout(app);
-        row.addView(new Artwork(app,Artwork.WAVE,GREEN),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
+        row.addView(new Artwork(app,Artwork.WAVE,app.getColor(R.color.nt_brand)),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
         row.setBackground(Sheet.ripple(dp(24),0x00000000));
         row.setContentDescription(settings.name());
         row.setTooltipText(settings.name());
@@ -111,8 +111,8 @@ final class VoicePanel implements VoiceButton.Listener {
     private void show(String text,String description,boolean warn,boolean announce){
         if(strip==null)return;
         strip.setAccessibilityLiveRegion(announce?View.ACCESSIBILITY_LIVE_REGION_POLITE:View.ACCESSIBILITY_LIVE_REGION_NONE);
-        strip.setTextColor(warn?WARN:GREEN);
-        strip.setBackground(Sheet.round(dp(18),warn?0xffffe6df:0xffe0f3ea));
+        strip.setTextColor(warn ? app.getColor(R.color.nt_rust) : app.getColor(R.color.nt_brand));
+        strip.setBackground(Sheet.round(dp(18), warn ? app.getColor(R.color.nt_rose) : app.getColor(R.color.nt_rail)));
         strip.setText(text);
         strip.setContentDescription(description+" · "+t("点按取消","Tap to cancel"));
         strip.setVisibility(View.VISIBLE);
@@ -252,9 +252,9 @@ final class VoicePanel implements VoiceButton.Listener {
             area.addView(content,MATCH_PARENT,WRAP_CONTENT);
             dialog=new AlertDialog.Builder(context).setView(area).create();
             Window window=dialog.getWindow();
-            if(window!=null)window.setBackgroundDrawable(new InsetDrawable(round(dp(24),0xffffffff),dp(10)));
+            if(window!=null)window.setBackgroundDrawable(new InsetDrawable(round(dp(24),context.getColor(R.color.nt_surface)),dp(10)));
             header=row();
-            TextView heading=label(title,19,INK,true);
+            TextView heading=label(title,19,context.getColor(R.color.nt_ink),true);
             heading.setMinHeight(dp(42));heading.setGravity(Gravity.CENTER_VERTICAL);
             header.addView(heading,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
             add(header,0);
@@ -305,14 +305,14 @@ final class VoicePanel implements VoiceButton.Listener {
         String tag=key.tag();
         boolean shared=keys.size()==2;
         Sheet sheet=new Sheet(app,t("校对原文","Review text"));
-        TextView lang=sheet.label(Wire.display(tag),13,GREEN,true);
+        TextView lang=sheet.label(Wire.display(tag),13,app.getColor(R.color.nt_brand),true);
         lang.setMaxWidth(dp(116));lang.setGravity(Gravity.END);
         lang.setPadding(dp(8),0,0,0);
         sheet.header.addView(lang,WRAP_CONTENT,WRAP_CONTENT);
         EditText text=new EditText(app);
-        text.setTextSize(18);text.setTextColor(INK);
-        text.setBackground(Sheet.round(dp(16),0xfff2f6f4));text.setPadding(dp(14),dp(12),dp(14),dp(12));
-        text.setHint(t("输入原文","Enter text"));text.setHintTextColor(SUB);
+        text.setTextSize(18);text.setTextColor(app.getColor(R.color.nt_ink));
+        text.setBackground(Sheet.round(dp(16),app.getColor(R.color.nt_surface_variant)));text.setPadding(dp(14),dp(12),dp(14),dp(12));
+        text.setHint(t("输入原文","Enter text"));text.setHintTextColor(app.getColor(R.color.nt_soft));
         text.setGravity(Gravity.TOP|Gravity.START);
         text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         text.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
@@ -321,8 +321,8 @@ final class VoicePanel implements VoiceButton.Listener {
         text.setContentDescription(t("校对听写原文","Review transcript"));
         sheet.add(text,10);
         AlertDialog dialog=sheet.dialog;
-        Button dismiss=sheet.button(t("取消","Cancel"),GREEN,0xffe8f2ed,dialog::dismiss);
-        Button confirm=sheet.button(shared?t("确认翻译","Translate"):t("确认发送","Send"),0xffffffff,GREEN,()->{
+        Button dismiss=sheet.button(t("取消","Cancel"),app.getColor(R.color.nt_brand),app.getColor(R.color.nt_rail),dialog::dismiss);
+        Button confirm=sheet.button(shared?t("确认翻译","Translate"):t("确认发送","Send"),app.getColor(R.color.nt_primary_on),app.getColor(R.color.nt_primary),()->{
             if(owner!=screen || !foreground || !keys.contains(key) || !tag.equals(key.tag())){dialog.dismiss();return;}
             String message=text.getText().toString().trim();
             if(Wire.blank(message)){text.setError(t("请填写文字","Enter text"));return;}

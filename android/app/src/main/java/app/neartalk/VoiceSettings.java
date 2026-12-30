@@ -44,19 +44,20 @@ final class VoiceSettings {
         row.setPadding(0,dp(5),0,dp(5));
         return row;
     }
+    private int col(int res){return context.getColor(res);}
     View card(){
         LinearLayout row=new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);row.setBaselineAligned(false);
         row.setMinimumHeight(dp(56));row.setPadding(dp(14),dp(7),dp(12),dp(7));
-        row.setBackground(Sheet.ripple(dp(18),0xffffffff));
-        row.addView(new Artwork(context,Artwork.WAVE,GREEN),dp(21),dp(21));
-        TextView title=label(t("语音输入","Voice input"),15,INK,true);
+        row.setBackground(Sheet.ripple(dp(18),col(R.color.nt_surface)));
+        row.addView(new Artwork(context,Artwork.WAVE,col(R.color.nt_brand)),dp(21),dp(21));
+        TextView title=label(t("语音输入","Voice input"),15,col(R.color.nt_ink),true);
         title.setPadding(dp(10),0,dp(4),0);
         row.addView(title,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
-        card=label("",13,GREEN,false);card.setGravity(Gravity.END);
+        card=label("",13,col(R.color.nt_brand),false);card.setGravity(Gravity.END);
         card.setPadding(0,0,dp(6),0);
         row.addView(card,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
-        row.addView(new Artwork(context,Artwork.NEXT,SUB),dp(17),dp(17));
+        row.addView(new Artwork(context,Artwork.NEXT,col(R.color.nt_soft)),dp(17),dp(17));
         row.setFocusable(true);row.setOnClickListener(v->show());
         update();
         return row;
@@ -77,9 +78,9 @@ final class VoiceSettings {
     }
     private void update(){
         int color=switch(pack.state()){
-            case FAILED,OFFLINE,SPACE->WARN;
-            case READY,PREPARING,CHECKING->GREEN;
-            default->SUB;
+            case FAILED,OFFLINE,SPACE->col(R.color.nt_rust);
+            case READY,PREPARING,CHECKING->col(R.color.nt_brand);
+            default->col(R.color.nt_soft);
         };
         if(card!=null){card.setText(status());card.setTextColor(color);}
         if(summary==null)return;
@@ -97,15 +98,15 @@ final class VoiceSettings {
         boolean primary=!pack.busy() && !pack.ready();
         if(manage.isActivated()!=primary){
             manage.setActivated(primary);
-            manage.setTextColor(primary?0xffffffff:GREEN);
-            manage.setBackground(Sheet.ripple(dp(15),primary?GREEN:0xffdff2e7));
+            manage.setTextColor(primary?col(R.color.nt_primary_on):col(R.color.nt_brand));
+            manage.setBackground(Sheet.ripple(dp(15),primary?col(R.color.nt_primary):col(R.color.nt_rail)));
         }
         manage.setAlpha(manage.isEnabled()?1f:.62f);
         remove.setVisibility(!pack.busy() && pack.hasFiles()?View.VISIBLE:View.GONE);
     }
     private void toggle(Sheet sheet,String text,String key,boolean checked){
         Switch check=new Switch(context);
-        check.setText(text);check.setTextSize(15);check.setTextColor(INK);
+        check.setText(text);check.setTextSize(15);check.setTextColor(col(R.color.nt_ink));
         check.setSwitchPadding(dp(12));check.setGravity(Gravity.CENTER_VERTICAL);
         check.setMinHeight(dp(52));check.setChecked(checked);
         check.setOnCheckedChangeListener((v,on)->{
@@ -120,31 +121,31 @@ final class VoiceSettings {
         if(visible())return;
         capture.cancel();
         Sheet sheet=new Sheet(context,name());
-        sheet.header.addView(sheet.button(t("完成","Done"),GREEN,0x00000000,sheet.dialog::dismiss),
+        sheet.header.addView(sheet.button(t("完成","Done"),col(R.color.nt_brand),0x00000000,sheet.dialog::dismiss),
                 WRAP_CONTENT,WRAP_CONTENT);
         LinearLayout group=new LinearLayout(context);
         group.setOrientation(LinearLayout.VERTICAL);
         group.setPadding(dp(14),dp(14),dp(14),dp(14));
-        group.setBackground(Sheet.round(dp(18),0xfff2f6f4));
+        group.setBackground(Sheet.round(dp(18),col(R.color.nt_surface_variant)));
         LinearLayout head=sheet.row();
-        head.addView(sheet.label(t("离线语音包","Speech pack"),15,INK,true),new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
-        summary=sheet.label("",13,GREEN,true);summary.setGravity(Gravity.END);summary.setMaxWidth(dp(108));
+        head.addView(sheet.label(t("离线语音包","Speech pack"),15,col(R.color.nt_ink),true),new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+        summary=sheet.label("",13,col(R.color.nt_brand),true);summary.setGravity(Gravity.END);summary.setMaxWidth(dp(108));
         summary.setPadding(dp(5),0,0,0);head.addView(summary,WRAP_CONTENT,WRAP_CONTENT);
         group.addView(head,MATCH_PARENT,WRAP_CONTENT);
         progress=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);
         group.addView(progress,MATCH_PARENT,dp(6));
         TextView languages=label(t("普通话、粤语、英语、日语、韩语",
-                "Mandarin, Cantonese, English, Japanese and Korean"),13,SUB,false);
+                "Mandarin, Cantonese, English, Japanese and Korean"),13,col(R.color.nt_soft),false);
         languages.setPadding(0,dp(7),0,dp(14));group.addView(languages);
-        manage=sheet.button("",GREEN,0xffdff2e7,this::manage);
-        remove=sheet.button(t("移除","Remove"),WARN,0xffffffff,this::remove);
+        manage=sheet.button("",col(R.color.nt_brand),col(R.color.nt_rail),this::manage);
+        remove=sheet.button(t("移除","Remove"),col(R.color.nt_rust),col(R.color.nt_surface),this::remove);
         group.addView(sheet.actions(manage,remove),MATCH_PARENT,WRAP_CONTENT);
         sheet.add(group,10);
         if(VoiceCapture.hasSystem(context)){
             toggle(sheet,t("优先用语音包","Prefer speech pack"),"local",preferPack());
         }
         toggle(sheet,t("中文用粤语听写","Cantonese for Chinese"),"cantonese",cantonese());
-        sheet.add(sheet.button(t("模型来源与许可","Credits & licenses"),GREEN,0x00000000,this::credits),0);
+        sheet.add(sheet.button(t("模型来源与许可","Credits & licenses"),col(R.color.nt_brand),0x00000000,this::credits),0);
         update();
         panel=sheet.dialog;
         panel.setOnDismissListener(d->{
@@ -181,7 +182,7 @@ final class VoiceSettings {
                 text.append('\n');
             }catch(IOException unavailable){text.append(file).append('\n');}
         }
-        TextView body=label(text.toString(),13,INK,false);body.setTextIsSelectable(true);
+        TextView body=label(text.toString(),13,col(R.color.nt_ink),false);body.setTextIsSelectable(true);
         body.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);body.setText(text);
         body.setPadding(dp(21),dp(10),dp(21),dp(10));
         ScrollView area=new ScrollView(context);area.addView(body);

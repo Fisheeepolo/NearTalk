@@ -45,7 +45,7 @@ final class VoiceButton extends LinearLayout {
         setGravity(Gravity.CENTER);setOrientation(HORIZONTAL);setMinimumHeight(dp(52));
         int inset=dp(shared?9:12);
         setPadding(inset,dp(9),inset,dp(9));setFocusable(true);
-        int ink=primary?0xffffffff:0xff07574e;
+        int ink = primary ? context.getColor(R.color.nt_primary_on) : context.getColor(R.color.nt_active);
         FrameLayout symbol=new FrameLayout(context);
         icon=new Artwork(context,Artwork.MIC,ink);
         wave=new Artwork(context,Artwork.WAVE,ink);
@@ -78,10 +78,12 @@ final class VoiceButton extends LinearLayout {
     }
     void showHeld(boolean held,boolean cancel){
         GradientDrawable bg=new GradientDrawable();
-        bg.setColor(primary?(held?(cancel?0xff993c2c:0xff06483f):0xff00695d)
-                :(held?(cancel?0xffffe6df:0xffbdecd6):0xffe0f3ea));
+        Context ctx = getContext();
+        bg.setColor(primary
+                ? (held ? (cancel ? ctx.getColor(R.color.nt_rust) : ctx.getColor(R.color.nt_brand)) : ctx.getColor(R.color.nt_primary))
+                : (held ? (cancel ? ctx.getColor(R.color.nt_rose) : ctx.getColor(R.color.nt_hint)) : ctx.getColor(R.color.nt_rail)));
         bg.setCornerRadius(dp(18));
-        if(!primary && held)bg.setStroke(dp(1),cancel?0xff993c2c:0xff348a73);
+        if(!primary && held)bg.setStroke(dp(1),cancel ? ctx.getColor(R.color.nt_rust) : ctx.getColor(R.color.nt_brand));
         setBackground(bg);
         // Keep the original touch bounds, even if a translated label wraps.
         icon.setVisibility(held?INVISIBLE:VISIBLE);
