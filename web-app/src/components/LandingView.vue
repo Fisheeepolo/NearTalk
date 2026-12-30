@@ -1,0 +1,257 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { LANGS, languageName } from '../protocol/constants'
+import { UI_LANGS, type UiLang, type UiStrings } from '../i18n/locales'
+
+export type LandingViewMode =
+  | 'relay'
+  | 'guest'
+  | 'unsupported'
+  | 'missing'
+  | 'expired'
+  | 'left'
+  | 'lost'
+  | 'finished'
+  | 'download'
+
+const props = defineProps<{
+  mode: LandingViewMode
+  uiLang: UiLang
+  chatLang: string
+  theme: 'light' | 'dark'
+  busyStage: string
+  feedback: string
+  feedbackProblem: boolean
+  onlineTransEnabled: boolean
+  serverOnline: boolean | null
+  t: UiStrings
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:uiLang', value: UiLang): void
+  (e: 'update:chatLang', value: string): void
+  (e: 'update:onlineTransEnabled', value: boolean): void
+  (e: 'toggleTheme'): void
+  (e: 'connect'): void
+  (e: 'cancel'): void
+  (e: 'copyLink'): void
+  (e: 'openPhrases'): void
+  (e: 'openDownload'): void
+}>()
+
+const artSrc = computed(() =>
+  props.theme === 'dark' ? './assets/guest-dark.jpg' : './assets/guest-light.jpg'
+)
+
+const heading = computed(() => {
+  switch (props.mode) {
+    case 'relay':
+      return props.t.joinOnlineTitle
+    case 'guest':
+      return props.t.guest
+    case 'unsupported':
+      return props.t.unsupported
+    case 'expired':
+      return props.t.expired
+    case 'download':
+      return props.t.download
+    case 'left':
+    case 'lost':
+    case 'finished':
+      return props.t.ended
+    default:
+      return props.t.missing
+  }
+})
+
+const lead = computed(() => {
+  switch (props.mode) {
+    case 'relay':
+      return props.t.joinOnlineLead
+    case 'guest':
+      return props.t.invite
+    case 'unsupported':
+      return props.t.switch
+    case 'expired':
+      return props.t.fresh
+    case 'download':
+      return props.t.choose
+    case 'left':
+      return props.t.left
+    case 'lost':
+      return props.t.lost
+    case 'finished':
+      return props.t.finished
+    default:
+      return props.t.scan
+  }
+})
+
+const canJoin = computed(() => props.mode === 'relay' || props.mode === 'guest')
+const isBusy = computed(() => Boolean(props.busyStage))
+</script>
+
+<template>
+  <main class="shell" :data-view="mode">
+    <header class="topbar">
+      <div class="brand">
+        <img :src="'./assets/mark.svg'" alt="NearTalk" width="34" height="34" />
+        <span>NearTalk</span>
+      </div>
+      <div class="topbar-tools">
+        <button
+          type="button"
+          class="btn-icon"
+          :aria-label="theme === 'dark' ? t.themeLight : t.themeDark"
+          :title="theme === 'dark' ? t.themeLight : t.themeDark"
+          data-testid="theme-toggle"
+          @click="emit('toggleTheme')"
+        >
+          {{ theme === 'dark' ? '☀️' : '🌙' }}
+        </button>
+        <label class="select-pill">
+          <span>{{ languageName(uiLang) }}</span>
+          <span aria-hidden="true">▾</span>
+          <select
+            :value="uiLang"
+            :aria-label="t.ui"
+            :disabled="isBusy"
+            data-testid="ui-language"
+            @change="emit('update:uiLang', ($event.target as HTMLSelectElement).value as UiLang)"
+          >
+            <option v-for="code in UI_LANGS" :key="code" :value="code">
+              {{ languageName(code) }}
+            </option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <section class="landing-body">
+      <div class="art-box">
+        <img :src="artSrc" alt="" />
+        <div v-if="mode === 'relay'" class="art-badge">
+          <span class="dot" :class="{ warn: serverOnline === false }" />
+          <span>{{ t.relayBadge }}</span>
+        </div>
+        <div v-else-if="mode === 'guest'" class="art-badge ble">
+          <span class="dot" />
+          <span>{{ t.bleBadge }}</span>
+        </div>
+      </div>
+
+      <div>
+        <h1 class="landing-title">{{ heading }}</h1>
+        <p v-if="!isBusy" class="landing-lead">{{ lead }}</p>
+      </div>
+
+      <div v-if="canJoin" class="card">
+        <label class="field-row">
+          <span class="field-label">{{ t.language }}</span>
+          <span class="field-value">
+            <bdi>{{ languageName(chatLang) }}</bdi>
+            <span aria-hidden="true">▾</span>
+          </span>
+          <select
+            :value="chatLang"
+            :aria-label="t.language"
+            :disabled="isBusy"
+            data-testid="chat-language"
+            @change="emit('update:chatLang', ($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="code in LANGS" :key="code" :value="code">
+              {{ languageName(code) }}
+            </option>
+          </select>
+        </label>
+
+        <div v-if="mode === 'relay'" class="field-row">
+          <div>
+            <div class="field-value" style="font-size: 15px">{{ t.onlineTransToggle }}</div>
+            <div class="field-label" style="font-size: 12.5px; margin-top: 2px">
+              {{ onlineTransEnabled ? t.onlineTransOn : t.onlineTransOff }}
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="onlineTransEnabled"
+            class="toggle-switch"
+            :class="{ on: onlineTransEnabled }"
+            :disabled="isBusy"
+            data-testid="online-trans-switch"
+            @click="emit('update:onlineTransEnabled', !onlineTransEnabled)"
+          />
+        </div>
+      </div>
+
+      <p v-if="mode === 'relay'" class="notice-box">
+        {{ t.relayConsent }}
+      </p>
+
+      <p v-if="feedback" class="notice-box" :class="{ error: feedbackProblem }" role="status" data-testid="feedback">
+        {{ feedback }}
+      </p>
+
+      <div v-if="canJoin" style="display: flex; flex-direction: column; gap: 10px">
+        <button
+          v-if="!isBusy"
+          type="button"
+          class="btn-primary"
+          data-testid="join-btn"
+          @click="emit('connect')"
+        >
+          {{ mode === 'relay' ? t.joinOnlineBtn : t.connect }}
+        </button>
+        <button
+          v-else
+          type="button"
+          class="btn-secondary"
+          data-testid="cancel-btn"
+          @click="emit('cancel')"
+        >
+          {{ t.cancel }}
+        </button>
+      </div>
+
+      <div v-else-if="mode === 'unsupported'" style="display: flex; flex-direction: column; gap: 10px">
+        <p class="notice-box warn">{{ t.privacy }}</p>
+        <button type="button" class="btn-primary" @click="emit('copyLink')">
+          {{ t.transfer }}
+        </button>
+        <p class="landing-lead" style="font-size: 13.5px; text-align: center">{{ t.onePhone }}</p>
+      </div>
+
+      <div v-else-if="mode === 'download'" style="display: flex; flex-direction: column; gap: 10px">
+        <a
+          class="card"
+          style="padding: 15px 16px; text-decoration: none; display: block"
+          href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.2/NearTalk-0.4.2-Voice.apk"
+          rel="noreferrer noopener"
+        >
+          <strong style="font-size: 17px">{{ t.full }} · <bdi dir="ltr">407 MB</bdi></strong>
+          <p class="field-label" style="margin-top: 4px">{{ t.fullNote }}</p>
+        </a>
+        <a
+          class="card"
+          style="padding: 15px 16px; text-decoration: none; display: block"
+          href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.2/NearTalk-0.4.2.apk"
+          rel="noreferrer noopener"
+        >
+          <strong style="font-size: 17px">{{ t.install }} · <bdi dir="ltr">85 MB</bdi></strong>
+          <p class="field-label" style="margin-top: 4px">{{ t.standardNote }}</p>
+        </a>
+      </div>
+
+      <footer v-if="!isBusy" class="footer-links">
+        <button type="button" data-testid="travel-open" @click="emit('openPhrases')">
+          📖 {{ t.travelPhrases }}
+        </button>
+        <span style="opacity: 0.3">|</span>
+        <button v-if="mode !== 'download'" type="button" @click="emit('openDownload')">
+          ⬇ {{ t.getApp }}
+        </button>
+      </footer>
+    </section>
+  </main>
+</template>
