@@ -1,6 +1,7 @@
 package app.neartalk;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
@@ -57,6 +58,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private EditText input;
     private VoicePanel voice;
     private View send, speakButton, emptyState, chatTitle, languageBar, packNotice;
+    private View currentScreen, inviteTabIndicator;
+    private LinearLayout composeBar;
+    private boolean navForward = true, composeWasBlank = true, imeAnimating;
     private long lastRoundTrip = -1, page, lastForeign;
     private int transSeq;
     private AlertDialog dialog, languagePicker;
@@ -104,11 +108,15 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         root = new FrameLayout(this) {
             @Override protected void onMeasure(int width, int height) {
                 int available = MeasureSpec.getSize(width) - getPaddingLeft() - getPaddingRight();
-                if (getChildCount() > 0) getChildAt(0).getLayoutParams().width = Math.min(dp(540), Math.max(0, available));
+                int capped = Math.min(dp(540), Math.max(0, available));
+                for (int i = 0; i < getChildCount(); i++) {
+                    getChildAt(i).getLayoutParams().width = capped;
+                }
                 fitConversation(MeasureSpec.getSize(height) - getPaddingTop() - getPaddingBottom());
                 super.onMeasure(width, height);
             }
         };
+        root.setClipChildren(false);
         root.setBackgroundColor(c(R.color.nt_page));
         setContentView(root);
         boolean dark = AppPrefs.isDark(this);
@@ -116,12 +124,29 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         controller.setAppearanceLightStatusBars(!dark);
         controller.setAppearanceLightNavigationBars(!dark);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets edges = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-            int window = v.getRootView().getHeight();
-            if (window > 0 && keyboard >= window - edges.top) keyboard = 0;
-            v.setPadding(edges.left, edges.top, edges.right, Math.max(edges.bottom, keyboard));
+            if (!imeAnimating) applyRootInsets(v, insets);
             return insets;
+        });
+        ViewCompat.setWindowInsetsAnimationCallback(root, new WindowInsetsAnimationCompat.Callback(
+                WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            @Override public void onPrepare(WindowInsetsAnimationCompat animation) {
+                if (Motion.enabled(MainActivity.this)
+                        && (animation.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
+                    imeAnimating = true;
+                }
+            }
+            @Override public WindowInsetsCompat onProgress(WindowInsetsCompat insets,
+                                                           List<WindowInsetsAnimationCompat> running) {
+                if (imeAnimating) applyRootInsets(root, insets);
+                return insets;
+            }
+            @Override public void onEnd(WindowInsetsAnimationCompat animation) {
+                if ((animation.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
+                    imeAnimating = false;
+                    WindowInsetsCompat latest = ViewCompat.getRootWindowInsets(root);
+                    if (latest != null) applyRootInsets(root, latest);
+                }
+            }
         });
 
         permissions = registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
@@ -147,6 +172,14 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         loadSettings();
     }
 
+    private void applyRootInsets(View v, WindowInsetsCompat insets) {
+        Insets edges = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+        int window = v.getRootView().getHeight();
+        if (window > 0 && keyboard >= window - edges.top) keyboard = 0;
+        v.setPadding(edges.left, edges.top, edges.right, Math.max(edges.bottom, keyboard));
+    }
+
     private GradientDrawable shape(int color, int radius, int border) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
@@ -155,13 +188,44 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         return g;
     }
 
-    private void clickable(View v, int bg, int radius, int border, Runnable r) {
-        v.setBackground(new RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x244C7DF7),
-                shape(bg, radius, border), null));
-        v.setOnClickListener(x -> r.run());
+    private void clickable(View v, Surfaces.Kind kind, int bg, int radius, int border, int haptic, Runnable r) {
+        Surfaces.apply(v, kind, bg, radius, border);
+        v.setOnClickListener(x -> {
+            Motion.haptic(x, haptic);
+            r.run();
+        });
         v.setFocusable(true);
         v.setClickable(true);
+    }
+
+    private void clickable(View v, int bg, int radius, int border, Runnable r) {
+        Surfaces.Kind kind;
+        int haptic = Motion.TAP;
+        if (bg == c(R.color.nt_primary)) {
+            kind = Surfaces.Kind.PRIMARY;
+            haptic = Motion.CONFIRM;
+        } else if (bg == c(R.color.nt_rust)) {
+            kind = Surfaces.Kind.DANGER;
+            haptic = Motion.CONFIRM;
+        } else if (bg == Color.TRANSPARENT && border == 0) {
+            kind = Surfaces.Kind.GHOST;
+        } else {
+            kind = Surfaces.Kind.SECONDARY;
+        }
+        clickable(v, kind, bg, radius, border, haptic, r);
+    }
+
+    private void wireXmlClick(View v, int shadowColorRes, int haptic, Runnable r) {
+        if (v == null) return;
+        if (Build.VERSION.SDK_INT >= 28 && shadowColorRes != 0) {
+            int sh = c(shadowColorRes);
+            v.setOutlineSpotShadowColor(sh);
+            v.setOutlineAmbientShadowColor(sh);
+        }
+        v.setOnClickListener(x -> {
+            Motion.haptic(x, haptic);
+            r.run();
+        });
     }
 
     private TextView label(String text, int size, int color, boolean bold) {
@@ -180,6 +244,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         l.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         l.setGravity(row ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
         l.setBaselineAligned(false);
+        l.setClipChildren(false);
+        l.setClipToPadding(false);
         return l;
     }
 
@@ -225,8 +291,17 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         FrameLayout b = new FrameLayout(this);
         b.addView(art(kind, c(R.color.nt_ink)), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         b.setContentDescription(desc);
-        clickable(b, Color.TRANSPARENT, 24, 0, click);
+        clickable(b, Surfaces.Kind.ICON, Color.TRANSPARENT, 24, 0, Motion.TAP, click);
         return b;
+    }
+
+    private void disableClicks(View v) {
+        if (v == null) return;
+        v.setClickable(false);
+        v.setFocusable(false);
+        if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) disableClicks(g.getChildAt(i));
+        }
     }
 
     private void stopCamera() {
@@ -256,33 +331,56 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         inviteLoadingBox = null; inviteQrCard = null; inviteRefreshBtn = null;
         inviteLoadingText = null; inviteQrHeading = null; inviteQrSub = null; inviteTimerText = null;
         inviteNoticeText = null; inviteAltBtn = null; inviteQrImage = null;
-        inviteTabOnline = null; inviteTabBleGuest = null; inviteTabBleApp = null;
+        inviteTabOnline = null; inviteTabBleGuest = null; inviteTabBleApp = null; inviteTabIndicator = null;
         thread = null; input = null; send = null; speakButton = null; emptyState = null; chatScroll = null;
+        composeBar = null; composeWasBlank = true;
         scanHint = null; heading = null; detail = null; chatTitle = null; languageBar = null; packNotice = null;
-        root.removeAllViews();
         root.setKeepScreenOn(inside);
     }
 
-    private View inflateScreen(int layoutRes) {
+    private void mountScreen(View next) {
+        boolean forward = navForward;
+        navForward = true;
+        View leaving = currentScreen;
+        currentScreen = null;
         clear();
+        for (int i = root.getChildCount() - 1; i >= 0; i--) {
+            View child = root.getChildAt(i);
+            if (child != leaving) root.removeViewAt(i);
+        }
+        if (leaving != null) {
+            disableClicks(leaving);
+            Motion.screenOut(leaving, forward, () -> root.removeView(leaving));
+        }
+        currentScreen = next;
+        root.addView(next, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
+        if (leaving != null) {
+            Motion.screenIn(next, forward);
+        }
+    }
+
+    private View inflateScreen(int layoutRes) {
         View v = getLayoutInflater().inflate(layoutRes, root, false);
-        root.addView(v, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
+        mountScreen(v);
         return v;
     }
 
     private LinearLayout page(boolean scrollable) {
-        clear();
         LinearLayout content = stack(false);
-        FrameLayout.LayoutParams frame = new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
+        View mounted;
         if (scrollable) {
             ScrollView scroll = new ScrollView(this);
             scroll.setFillViewport(true);
+            scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
-            root.addView(scroll, frame);
-        } else root.addView(content, frame);
+            mounted = scroll;
+        } else {
+            mounted = content;
+        }
         int margin = dp(scrollable ? 20 : 14);
         content.setPadding(margin, dp(scrollable ? 12 : 6), margin, dp(scrollable ? 18 : 10));
+        mountScreen(mounted);
         return content;
     }
 
@@ -334,16 +432,20 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private void updateHomeBadge() {
         if (homeHeroBadge == null) return;
         boolean localReady = canUseOpus(language, partnerLanguage()) || (packs != null && packs.canTranslate(language, partnerLanguage()));
+        String next;
+        int color;
         if (serverReachable && serverTransAvailable) {
-            homeHeroBadge.setText(s(R.string.nt_home_online_ready));
-            homeHeroBadge.setTextColor(c(R.color.nt_brand));
+            next = s(R.string.nt_home_online_ready);
+            color = c(R.color.nt_brand);
         } else if (localReady) {
-            homeHeroBadge.setText(s(R.string.nt_home_pack_ready));
-            homeHeroBadge.setTextColor(c(R.color.nt_brand));
+            next = s(R.string.nt_home_pack_ready);
+            color = c(R.color.nt_brand);
         } else {
-            homeHeroBadge.setText(s(R.string.nt_home_offline_only));
-            homeHeroBadge.setTextColor(c(R.color.nt_honey));
+            next = s(R.string.nt_home_offline_only);
+            color = c(R.color.nt_honey);
         }
+        homeHeroBadge.setTextColor(color);
+        Motion.crossfadeText(homeHeroBadge, next);
     }
 
     private String partnerLanguage() {
@@ -360,6 +462,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         guestInvite = false;
         relayDisconnected = false;
         afterChatLanguage = null;
+        if (currentScreen != null) navForward = false;
 
         View v = inflateScreen(R.layout.screen_home);
         View heroCard = v.findViewById(R.id.home_hero_card);
@@ -376,44 +479,53 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         TextView partnerChip = v.findViewById(R.id.home_partner_lang);
 
         themeBtn.setText(dark ? "☀ " + s(R.string.nt_settings_theme_light) : "🌙 " + s(R.string.nt_settings_theme_dark));
-        themeBtn.setOnClickListener(x -> {
+        wireXmlClick(themeBtn, 0, Motion.TAP, () -> {
             AppPrefs.setThemeMode(this, dark ? "light" : "dark");
             recreate();
         });
 
         langBtn.setText(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)));
-        langBtn.setOnClickListener(x -> showUiLanguageDialog());
+        wireXmlClick(langBtn, 0, Motion.TAP, this::showUiLanguageDialog);
 
-        packSummary.setOnClickListener(x -> openSettings());
+        packSummary.setOnClickListener(x -> {
+            Motion.haptic(x, Motion.TAP);
+            openSettings();
+        });
         packStatus();
 
         myLangChip.setText(Wire.display(language));
         partnerChip.setText(Wire.display(partnerLanguage()));
-        myLangChip.setOnClickListener(x -> openSettings());
-        partnerChip.setOnClickListener(x -> pickPartnerForHome());
-        swapBtn.setOnClickListener(x -> {
+        wireXmlClick(myLangChip, 0, Motion.TAP, this::openSettings);
+        wireXmlClick(partnerChip, 0, Motion.TAP, () -> pickPartnerForHome(partnerChip));
+        wireXmlClick(swapBtn, 0, Motion.TAP, () -> {
             String prevMy = language;
             String prevPartner = partnerLanguage();
             language = prevPartner;
             homePartner = prevMy;
             getPreferences(MODE_PRIVATE).edit().putString("language", language).apply();
-            home();
+            if (Motion.enabled(this)) {
+                swapBtn.animate().rotationBy(180f).setDuration(Motion.BASE).setInterpolator(Motion.standard()).start();
+            }
+            Motion.crossfadeText(myLangChip, Wire.display(language));
+            Motion.crossfadeText(partnerChip, Wire.display(partnerLanguage()));
+            packStatus();
         });
 
-        v.findViewById(R.id.home_face_btn).setOnClickListener(x -> sharedPage());
-        v.findViewById(R.id.home_invite_tile).setOnClickListener(x -> openInviteScreen(
+        wireXmlClick(v.findViewById(R.id.home_face_btn), R.color.nt_shadow_primary, Motion.CONFIRM, this::sharedPage);
+        wireXmlClick(v.findViewById(R.id.home_invite_tile), R.color.nt_shadow_ink, Motion.TAP, () -> openInviteScreen(
                 AppPrefs.relayEnabled(this) ? InviteMode.ONLINE : InviteMode.BLE_APP
         ));
-        v.findViewById(R.id.home_scan_tile).setOnClickListener(x -> startScan());
-        v.findViewById(R.id.home_phrases_card).setOnClickListener(x -> showPhrases(language, partnerLanguage()));
-        v.findViewById(R.id.home_share_btn).setOnClickListener(x -> downloadCode());
-        v.findViewById(R.id.home_settings_btn).setOnClickListener(x -> openSettings());
+        wireXmlClick(v.findViewById(R.id.home_scan_tile), R.color.nt_shadow_ink, Motion.TAP, this::startScan);
+        wireXmlClick(v.findViewById(R.id.home_phrases_card), R.color.nt_shadow_ink, Motion.TAP,
+                () -> showPhrases(language, partnerLanguage()));
+        wireXmlClick(v.findViewById(R.id.home_share_btn), R.color.nt_shadow_ink, Motion.TAP, this::downloadCode);
+        wireXmlClick(v.findViewById(R.id.home_settings_btn), R.color.nt_shadow_ink, Motion.TAP, this::openSettings);
 
         updateHomeBadge();
         probeServer();
     }
 
-    private void pickPartnerForHome() {
+    private void pickPartnerForHome(TextView partnerChip) {
         List<String> options = new ArrayList<>();
         for (String tag : Wire.LANGS) {
             if (!Wire.model(tag).equals(Wire.model(language))) options.add(tag);
@@ -424,7 +536,12 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 .setTitle(s(R.string.nt_settings_travel_langs))
                 .setItems(names, (d, idx) -> {
                     homePartner = options.get(idx);
-                    home();
+                    if (partnerChip != null && partnerChip.isAttachedToWindow()) {
+                        Motion.crossfadeText(partnerChip, Wire.display(partnerLanguage()));
+                        packStatus();
+                    } else {
+                        home();
+                    }
                 })
                 .setNegativeButton(s(R.string.nt_settings_cancel), null)
                 .show();
@@ -466,122 +583,209 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
 
         final float[] spSize = {40f};
+        final boolean[] flipped = {false};
+        final ValueAnimator[] sizeAnim = {null};
         primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, spSize[0]);
-        rotateBtn.setOnClickListener(v -> rotateZone.setRotation(rotateZone.getRotation() == 0f ? 180f : 0f));
-        smallerBtn.setOnClickListener(v -> {
-            spSize[0] = Math.max(25f, spSize[0] - 5f);
-            primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, spSize[0]);
-        });
-        largerBtn.setOnClickListener(v -> {
-            spSize[0] = Math.min(60f, spSize[0] + 5f);
-            primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, spSize[0]);
-        });
+        Runnable toggleFlip = () -> {
+            flipped[0] = !flipped[0];
+            float target = flipped[0] ? 180f : 0f;
+            if (Motion.enabled(this)) {
+                rotateZone.animate().rotation(target).setDuration(Motion.SCREEN_IN)
+                        .setInterpolator(Motion.standard()).start();
+            } else {
+                rotateZone.setRotation(target);
+            }
+        };
+        wireXmlClick(rotateBtn, R.color.nt_shadow_primary, Motion.TAP, toggleFlip);
+        wireXmlClick(rotateZone, R.color.nt_shadow_ink, Motion.TAP, toggleFlip);
+        java.util.function.Consumer<Float> resizeTo = nextSize -> {
+            float from = spSize[0];
+            spSize[0] = nextSize;
+            if (sizeAnim[0] != null) sizeAnim[0].cancel();
+            if (!Motion.enabled(this) || from == nextSize) {
+                primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, nextSize);
+                return;
+            }
+            ValueAnimator va = ValueAnimator.ofFloat(from, nextSize);
+            va.setDuration(Motion.FAST);
+            va.setInterpolator(Motion.standard());
+            va.addUpdateListener(a -> primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (Float) a.getAnimatedValue()));
+            sizeAnim[0] = va;
+            va.start();
+        };
+        wireXmlClick(smallerBtn, R.color.nt_shadow_ink, Motion.TAP,
+                () -> resizeTo.accept(Math.max(25f, spSize[0] - 5f)));
+        wireXmlClick(largerBtn, R.color.nt_shadow_ink, Motion.TAP,
+                () -> resizeTo.accept(Math.min(60f, spSize[0] + 5f)));
 
-        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.NearFullscreen)
                 .setView(sheet)
                 .create();
-        backBtn.setOnClickListener(v -> d.dismiss());
+        wireXmlClick(backBtn, 0, Motion.TAP, d::dismiss);
         dialog = d;
         d.show();
         if (d.getWindow() != null) {
             d.getWindow().setBackgroundDrawable(new ColorDrawable(c(R.color.nt_page)));
             d.getWindow().setLayout(MATCH_PARENT, MATCH_PARENT);
         }
+        Motion.popIn(rotateZone);
     }
 
     // ====================== INVITE SCREEN (Online / BLE Guest / BLE App) ======================
 
     private void openInviteScreen(InviteMode mode) {
+        boolean alreadyOnInvite = inviteTabOnline != null && currentScreen != null && inviteTabOnline.isAttachedToWindow();
+        if (!alreadyOnInvite) {
+            if (link != null) { link.close(); link = null; }
+            inside = true;
+            chatting = false;
+            host = true;
+            inviteMode = mode;
+            guestInvite = (mode == InviteMode.BLE_GUEST);
+
+            View v = inflateScreen(R.layout.screen_invite);
+            root.setKeepScreenOn(true);
+            inviteTabIndicator = v.findViewById(R.id.invite_tab_indicator);
+            inviteTabOnline = v.findViewById(R.id.invite_tab_online);
+            inviteTabBleGuest = v.findViewById(R.id.invite_tab_ble_guest);
+            inviteTabBleApp = v.findViewById(R.id.invite_tab_ble_app);
+            inviteLoadingBox = v.findViewById(R.id.invite_loading_box);
+            inviteLoadingText = v.findViewById(R.id.invite_loading_text);
+            inviteQrCard = v.findViewById(R.id.invite_qr_card);
+            inviteQrHeading = v.findViewById(R.id.invite_qr_heading);
+            inviteQrSub = v.findViewById(R.id.invite_qr_sub);
+            inviteQrImage = v.findViewById(R.id.invite_qr_image);
+            inviteTimerText = v.findViewById(R.id.invite_timer_text);
+            inviteRefreshBtn = v.findViewById(R.id.invite_refresh_btn);
+            inviteNoticeText = v.findViewById(R.id.invite_notice_text);
+            inviteAltBtn = v.findViewById(R.id.invite_alt_btn);
+
+            wireXmlClick(v.findViewById(R.id.invite_back_btn), 0, Motion.TAP, this::back);
+            wireXmlClick(inviteTabOnline, 0, Motion.TAP, () -> {
+                if (inviteMode != InviteMode.ONLINE) openInviteScreen(InviteMode.ONLINE);
+            });
+            wireXmlClick(inviteTabBleGuest, 0, Motion.TAP, () -> {
+                if (inviteMode != InviteMode.BLE_GUEST) openInviteScreen(InviteMode.BLE_GUEST);
+            });
+            wireXmlClick(inviteTabBleApp, 0, Motion.TAP, () -> {
+                if (inviteMode != InviteMode.BLE_APP) openInviteScreen(InviteMode.BLE_APP);
+            });
+            wireXmlClick(inviteRefreshBtn, R.color.nt_shadow_ink, Motion.TAP, () -> switchInviteMode(inviteMode, true));
+            switchInviteMode(mode, false);
+        } else {
+            switchInviteMode(mode, true);
+        }
+    }
+
+    private void switchInviteMode(InviteMode mode, boolean animate) {
         if (link != null) { link.close(); link = null; }
+        page++;
         inside = true;
         chatting = false;
         host = true;
         inviteMode = mode;
         guestInvite = (mode == InviteMode.BLE_GUEST);
-
-        View v = inflateScreen(R.layout.screen_invite);
-        root.setKeepScreenOn(true);
-        inviteTabOnline = v.findViewById(R.id.invite_tab_online);
-        inviteTabBleGuest = v.findViewById(R.id.invite_tab_ble_guest);
-        inviteTabBleApp = v.findViewById(R.id.invite_tab_ble_app);
-        inviteLoadingBox = v.findViewById(R.id.invite_loading_box);
-        inviteLoadingText = v.findViewById(R.id.invite_loading_text);
-        inviteQrCard = v.findViewById(R.id.invite_qr_card);
-        inviteQrHeading = v.findViewById(R.id.invite_qr_heading);
-        inviteQrSub = v.findViewById(R.id.invite_qr_sub);
-        inviteQrImage = v.findViewById(R.id.invite_qr_image);
-        inviteTimerText = v.findViewById(R.id.invite_timer_text);
-        inviteRefreshBtn = v.findViewById(R.id.invite_refresh_btn);
-        inviteNoticeText = v.findViewById(R.id.invite_notice_text);
-        inviteAltBtn = v.findViewById(R.id.invite_alt_btn);
-
-        v.findViewById(R.id.invite_back_btn).setOnClickListener(x -> back());
-        inviteTabOnline.setOnClickListener(x -> openInviteScreen(InviteMode.ONLINE));
-        inviteTabBleGuest.setOnClickListener(x -> openInviteScreen(InviteMode.BLE_GUEST));
-        inviteTabBleApp.setOnClickListener(x -> openInviteScreen(InviteMode.BLE_APP));
-        inviteRefreshBtn.setOnClickListener(x -> openInviteScreen(inviteMode));
-
-        styleInviteTabs();
+        styleInviteTabs(animate);
 
         if (mode == InviteMode.ONLINE) {
-            inviteQrHeading.setText(s(R.string.nt_invite_tab_online));
-            inviteQrSub.setText(s(R.string.nt_invite_online_hint));
-            inviteNoticeText.setText(s(R.string.nt_invite_online_consent));
-            inviteAltBtn.setText(s(R.string.nt_invite_switch_ble));
-            inviteAltBtn.setOnClickListener(x -> openInviteScreen(InviteMode.BLE_APP));
+            if (animate) {
+                Motion.crossfadeText(inviteQrHeading, s(R.string.nt_invite_tab_online));
+                Motion.crossfadeText(inviteQrSub, s(R.string.nt_invite_online_hint));
+                Motion.crossfadeText(inviteAltBtn, s(R.string.nt_invite_switch_ble));
+            } else {
+                inviteQrHeading.setText(s(R.string.nt_invite_tab_online));
+                inviteQrSub.setText(s(R.string.nt_invite_online_hint));
+                inviteAltBtn.setText(s(R.string.nt_invite_switch_ble));
+            }
+            wireXmlClick(inviteAltBtn, R.color.nt_shadow_ink, Motion.TAP, () -> openInviteScreen(InviteMode.BLE_APP));
 
             if (!AppPrefs.relayEnabled(this)) {
-                inviteLoadingBox.setVisibility(View.GONE);
-                inviteQrCard.setVisibility(View.GONE);
-                inviteNoticeText.setText(s(R.string.nt_invite_relay_disabled));
+                Motion.show(inviteLoadingBox, false);
+                Motion.show(inviteQrCard, false);
+                if (animate) Motion.crossfadeText(inviteNoticeText, s(R.string.nt_invite_relay_disabled));
+                else inviteNoticeText.setText(s(R.string.nt_invite_relay_disabled));
                 return;
             }
-            inviteLoadingBox.setVisibility(View.VISIBLE);
+            if (animate) Motion.crossfadeText(inviteNoticeText, s(R.string.nt_invite_online_consent));
+            else inviteNoticeText.setText(s(R.string.nt_invite_online_consent));
             inviteLoadingText.setText(s(R.string.nt_invite_creating));
-            inviteQrCard.setVisibility(View.GONE);
+            Motion.show(inviteQrCard, false);
+            Motion.show(inviteLoadingBox, true);
 
             RelayLink relay = new RelayLink(AppPrefs.serverWebBase(this), this, true, language);
             link = relay;
             relay.beginHost();
         } else {
-            inviteQrHeading.setText(s(mode == InviteMode.BLE_GUEST ? R.string.nt_invite_tab_ble_guest : R.string.nt_invite_tab_ble_app));
-            inviteQrSub.setText(s(mode == InviteMode.BLE_GUEST ? R.string.nt_invite_ble_guest_hint : R.string.nt_invite_ble_hint));
-            inviteNoticeText.setText(s(R.string.nt_invite_in_person_only));
-            inviteAltBtn.setText(s(R.string.nt_invite_switch_local));
-            inviteAltBtn.setOnClickListener(x -> {
+            String head = s(mode == InviteMode.BLE_GUEST ? R.string.nt_invite_tab_ble_guest : R.string.nt_invite_tab_ble_app);
+            String sub = s(mode == InviteMode.BLE_GUEST ? R.string.nt_invite_ble_guest_hint : R.string.nt_invite_ble_hint);
+            if (animate) {
+                Motion.crossfadeText(inviteQrHeading, head);
+                Motion.crossfadeText(inviteQrSub, sub);
+                Motion.crossfadeText(inviteNoticeText, s(R.string.nt_invite_in_person_only));
+                Motion.crossfadeText(inviteAltBtn, s(R.string.nt_invite_switch_local));
+            } else {
+                inviteQrHeading.setText(head);
+                inviteQrSub.setText(sub);
+                inviteNoticeText.setText(s(R.string.nt_invite_in_person_only));
+                inviteAltBtn.setText(s(R.string.nt_invite_switch_local));
+            }
+            wireXmlClick(inviteAltBtn, R.color.nt_shadow_ink, Motion.TAP, () -> {
                 if (link != null) { link.close(); link = null; }
                 sharedPage();
             });
-            inviteLoadingBox.setVisibility(View.VISIBLE);
             inviteLoadingText.setText(s(R.string.nt_invite_creating));
-            inviteQrCard.setVisibility(View.GONE);
+            Motion.show(inviteQrCard, false);
+            Motion.show(inviteLoadingBox, true);
             prepare();
         }
     }
 
-    private void styleInviteTabs() {
+    private void styleInviteTabs(boolean animate) {
         TextView[] tabs = {inviteTabOnline, inviteTabBleGuest, inviteTabBleApp};
         InviteMode[] modes = {InviteMode.ONLINE, InviteMode.BLE_GUEST, InviteMode.BLE_APP};
+        TextView selected = tabs[0];
         for (int i = 0; i < tabs.length; i++) {
             boolean sel = modes[i] == inviteMode;
-            tabs[i].setBackgroundResource(sel ? R.drawable.bg_segment_selected : 0);
+            if (sel) selected = tabs[i];
             tabs[i].setTextColor(c(sel ? R.color.nt_primary : R.color.nt_soft));
             tabs[i].setTypeface(Typeface.create("sans-serif", sel ? Typeface.BOLD : Typeface.NORMAL));
         }
+        if (inviteTabIndicator == null) return;
+        final TextView target = selected;
+        Runnable positionIndicator = () -> {
+            if (inviteTabIndicator == null || target.getWidth() == 0) return;
+            ViewGroup.LayoutParams lp = inviteTabIndicator.getLayoutParams();
+            boolean firstMeasure = lp.width == 0;
+            if (lp.width != target.getWidth()) {
+                lp.width = target.getWidth();
+                inviteTabIndicator.setLayoutParams(lp);
+            }
+            float x = target.getLeft();
+            inviteTabIndicator.animate().cancel();
+            if (animate && !firstMeasure && Motion.enabled(this)) {
+                inviteTabIndicator.animate().translationX(x).setDuration(Motion.BASE)
+                        .setInterpolator(Motion.standard()).start();
+            } else {
+                inviteTabIndicator.setTranslationX(x);
+            }
+        };
+        if (target.getWidth() > 0) positionIndicator.run();
+        else target.post(positionIndicator);
     }
 
     private void renderInviteQr(String content, int ttlSec) {
         if (inviteQrImage == null || inviteQrCard == null) return;
-        inviteLoadingBox.setVisibility(View.GONE);
-        inviteQrCard.setVisibility(View.VISIBLE);
-        inviteRefreshBtn.setVisibility(View.GONE);
+        Motion.show(inviteLoadingBox, false);
+        Motion.show(inviteRefreshBtn, false);
         try {
+            inviteQrImage.animate().cancel();
             inviteQrImage.setImageBitmap(QrCamera.draw(content));
             inviteQrImage.setAlpha(1f);
         } catch (Exception ex) {
-            inviteNoticeText.setText(s(R.string.nt_invite_server_fail));
+            Motion.crossfadeText(inviteNoticeText, s(R.string.nt_invite_server_fail));
             return;
         }
+        Motion.popIn(inviteQrCard);
         long token = page;
         long until = SystemClock.elapsedRealtime() + ttlSec * 1000L;
         main.post(new Runnable() {
@@ -592,9 +796,15 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                     inviteTimerText.setText(s(R.string.nt_invite_waiting_sec, seconds));
                     main.postDelayed(this, 500);
                 } else {
-                    inviteTimerText.setText(s(R.string.nt_invite_expired));
-                    if (inviteQrImage != null) inviteQrImage.setAlpha(0.18f);
-                    if (inviteRefreshBtn != null) inviteRefreshBtn.setVisibility(View.VISIBLE);
+                    Motion.crossfadeText(inviteTimerText, s(R.string.nt_invite_expired));
+                    if (inviteQrImage != null) {
+                        if (Motion.enabled(MainActivity.this)) {
+                            inviteQrImage.animate().alpha(0.18f).setDuration(Motion.BASE).start();
+                        } else {
+                            inviteQrImage.setAlpha(0.18f);
+                        }
+                    }
+                    if (inviteRefreshBtn != null) Motion.show(inviteRefreshBtn, true);
                 }
             }
         });
@@ -604,14 +814,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
     @Override public void onRelayStage(String stage) {
         if (inviteLoadingText != null && inviteLoadingBox != null) {
-            inviteLoadingBox.setVisibility(View.VISIBLE);
-            if ("handshake".equals(stage)) {
-                inviteLoadingText.setText(s(R.string.nt_scan_joining_online));
-            } else {
-                inviteLoadingText.setText(s(R.string.nt_invite_creating));
-            }
+            Motion.show(inviteLoadingBox, true);
+            Motion.crossfadeText(inviteLoadingText, "handshake".equals(stage)
+                    ? s(R.string.nt_scan_joining_online) : s(R.string.nt_invite_creating));
         } else if (heading != null) {
-            heading.setText(s(R.string.nt_scan_joining_online));
+            Motion.crossfadeText(heading, s(R.string.nt_scan_joining_online));
         }
     }
 
@@ -662,8 +869,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             onlineTranslator.cancelAll();
             relayDisconnected = true;
             for (TextView tv : receipts.values()) {
-                tv.setText(s(R.string.nt_chat_delivery_unknown));
                 tv.setTextColor(c(R.color.nt_rust));
+                Motion.crossfadeText(tv, s(R.string.nt_chat_delivery_unknown));
             }
             receipts.clear();
             times.clear();
@@ -674,13 +881,14 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (!wasReady && inviteQrCard != null) {
             // Stay on invite screen with clear fallback
             if (link != null) { link.close(); link = null; }
-            inviteLoadingBox.setVisibility(View.GONE);
-            inviteQrCard.setVisibility(View.VISIBLE);
+            Motion.show(inviteLoadingBox, false);
+            Motion.show(inviteQrCard, true);
             if (inviteQrImage != null) inviteQrImage.setAlpha(0.18f);
             if (inviteTimerText != null) {
-                inviteTimerText.setText("ROOM_EXPIRED".equals(code) ? s(R.string.nt_invite_expired) : s(R.string.nt_invite_server_fail));
+                Motion.crossfadeText(inviteTimerText, "ROOM_EXPIRED".equals(code)
+                        ? s(R.string.nt_invite_expired) : s(R.string.nt_invite_server_fail));
             }
-            if (inviteRefreshBtn != null) inviteRefreshBtn.setVisibility(View.VISIBLE);
+            if (inviteRefreshBtn != null) Motion.show(inviteRefreshBtn, true);
             return;
         }
         ended("left".equals(reason) ? BleLink.Problem.LEFT : BleLink.Problem.LOST, 0);
@@ -688,11 +896,12 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
     private void showDisconnectBanner() {
         if (chatBanner == null) return;
-        chatBanner.setVisibility(View.VISIBLE);
         chatBanner.setText(s(R.string.nt_chat_disconnected_banner));
         chatBanner.setBackgroundResource(R.drawable.bg_banner);
         chatBanner.setTextColor(c(R.color.nt_rust));
+        Motion.slideDown(chatBanner);
         chatBanner.setOnClickListener(v -> {
+            Motion.haptic(v, Motion.TAP);
             dialog = new AlertDialog.Builder(this)
                     .setTitle(s(R.string.nt_chat_reconnect_new_code))
                     .setMessage(s(R.string.nt_chat_disconnected_banner))
@@ -874,9 +1083,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
     private void updateOpusCard() {
         if (opusStatus == null) return;
-        opusStatus.setText(opusInfo());
-        opusProgress.setVisibility(opus.state() == ModelPack.State.PREPARING ? View.VISIBLE : View.GONE);
-        opusProgress.setProgress(opus.progress());
+        if (opus.state() == ModelPack.State.PREPARING) opusStatus.setText(opusInfo());
+        else Motion.crossfadeText(opusStatus, opusInfo());
+        Motion.show(opusProgress, opus.state() == ModelPack.State.PREPARING);
+        Motion.progress(opusProgress, opus.progress());
     }
 
     private void packStatus() {
@@ -899,14 +1109,14 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 status = t("准备中英离线模型 ", "Preparing OPUS-MT ") + opus.progress() + "%";
             else if (modelsChecked && !opus.busy() && !packs.ready(language) && !(opus.ready() && language.equals("zh-Hans")))
                 status = s(R.string.nt_home_pack_missing);
-            packSummary.setVisibility(status.isEmpty() ? View.GONE : View.VISIBLE);
-            packSummary.setText(status);
             packSummary.setTextColor(failed && saveRequested ? c(R.color.nt_rust) : c(R.color.nt_banner_ink));
+            if (!status.isEmpty()) packSummary.setText(status);
+            Motion.show(packSummary, !status.isEmpty());
         }
         for (Map.Entry<String, TextView> row : packLabels.entrySet()) {
             String tag = row.getKey();
             boolean enhanced = opus.ready() && tag.equals("zh-Hans") && usesEnglishPair();
-            row.getValue().setText(enhanced ? t("中英可用", "EN–ZH ready") : stateText(tag));
+            Motion.crossfadeText(row.getValue(), enhanced ? t("中英可用", "EN–ZH ready") : stateText(tag));
             row.getValue().setTextColor(!enhanced && packs.status(tag) == OfflinePacks.Status.FAILED ? c(R.color.nt_rust) : c(R.color.nt_brand));
         }
         if (settingsStatus != null) {
@@ -919,16 +1129,21 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             String download = (retry ? t("重试下载", "Try again") : t("下载标准包", "Get standard packs")) + " · " + (30 * n) + " MB";
             String primary = s(R.string.nt_settings_save);
             if (!havePacks) primary = t("保存并下载", "Save & download") + " · " + n * 30 + " MB";
-            saveChoice.setText(primary);
+            Motion.crossfadeText(saveChoice, primary);
             saveChoice.setOnClickListener(v -> {
+                Motion.haptic(v, Motion.CONFIRM);
                 if (havePacks) persist(n == 0 && saveRequested, false);
                 else saveLanguages();
             });
-            alternateChoice.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
-            alternateChoice.setText(havePacks ? download : t("仅保存语言", "Save without downloading"));
-            alternateChoice.setOnClickListener(v -> { if (havePacks) saveLanguages(); else persist(false, false); });
-            settingsStatus.setVisibility(retry && !optional ? View.VISIBLE : View.GONE);
+            Motion.show(alternateChoice, n != 0);
+            if (n != 0) Motion.crossfadeText(alternateChoice, havePacks ? download : t("仅保存语言", "Save without downloading"));
+            alternateChoice.setOnClickListener(v -> {
+                Motion.haptic(v, Motion.TAP);
+                if (havePacks) saveLanguages();
+                else persist(false, false);
+            });
             settingsStatus.setText(t("部分语言包未下载成功", "Some downloads failed"));
+            Motion.show(settingsStatus, retry && !optional);
         }
     }
 
@@ -969,14 +1184,23 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         } else {
             add(row, iconButton(Artwork.CLOSE, "Remove", () -> {
                 editingTrips.remove(tag);
-                languagePage();
+                packLabels.remove(tag);
+                if (row.getParent() instanceof ViewGroup parent) {
+                    Motion.beginLayout(parent);
+                    parent.removeView(row);
+                    packStatus();
+                } else {
+                    languagePage();
+                }
             }), dp(42), dp(42), 0);
             row.setBackground(shape(c(R.color.nt_surface), 16, c(R.color.nt_line)));
         }
         return row;
     }
 
-    private View settingToggleRow(String title, String subtitle, boolean checked, Runnable onToggle) {
+    private View settingToggleRow(String title, String subtitle, boolean initialChecked,
+                                  java.util.function.Consumer<Boolean> onToggle) {
+        final boolean[] state = {initialChecked};
         LinearLayout row = stack(true);
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout copy = stack(false);
@@ -987,11 +1211,17 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
         flex(row, copy);
         space(row, 10);
-        TextView pill = label(checked ? "ON" : "OFF", 12, checked ? c(R.color.nt_primary_on) : c(R.color.nt_soft), true);
+        TextView pill = label(state[0] ? "ON" : "OFF", 12, state[0] ? c(R.color.nt_primary_on) : c(R.color.nt_soft), true);
         pill.setPadding(dp(12), dp(6), dp(12), dp(6));
-        pill.setBackground(shape(checked ? c(R.color.nt_primary) : c(R.color.nt_surface_variant), 14, 0));
+        pill.setBackground(shape(state[0] ? c(R.color.nt_primary) : c(R.color.nt_surface_variant), 14, 0));
         add(row, pill, WRAP_CONTENT, WRAP_CONTENT, 0);
-        clickable(row, c(R.color.nt_surface), 16, c(R.color.nt_line), onToggle);
+        clickable(row, c(R.color.nt_surface), 16, c(R.color.nt_line), () -> {
+            state[0] = !state[0];
+            pill.setTextColor(state[0] ? c(R.color.nt_primary_on) : c(R.color.nt_soft));
+            pill.setBackground(shape(state[0] ? c(R.color.nt_primary) : c(R.color.nt_surface_variant), 14, 0));
+            Motion.crossfadeText(pill, state[0] ? "ON" : "OFF");
+            onToggle.accept(state[0]);
+        });
         return row;
     }
 
@@ -1025,16 +1255,12 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         // Online Relay & Translation section
         add(panel, label(s(R.string.nt_settings_relay_section), 14, c(R.color.nt_soft), true), MATCH_PARENT, WRAP_CONTENT, 18);
         boolean relayOn = AppPrefs.relayEnabled(this);
-        add(panel, settingToggleRow(s(R.string.nt_settings_relay_enable), AppPrefs.serverWebBase(this), relayOn, () -> {
-            AppPrefs.setRelayEnabled(this, !relayOn);
-            languagePage();
-        }), MATCH_PARENT, WRAP_CONTENT, 8);
+        add(panel, settingToggleRow(s(R.string.nt_settings_relay_enable), AppPrefs.serverWebBase(this), relayOn,
+                next -> AppPrefs.setRelayEnabled(this, next)), MATCH_PARENT, WRAP_CONTENT, 8);
 
         boolean onlineTrOn = AppPrefs.onlineTranslationEnabled(this);
-        add(panel, settingToggleRow(s(R.string.nt_settings_online_trans), s(R.string.nt_settings_online_privacy), onlineTrOn, () -> {
-            AppPrefs.setOnlineTranslationEnabled(this, !onlineTrOn);
-            languagePage();
-        }), MATCH_PARENT, WRAP_CONTENT, 8);
+        add(panel, settingToggleRow(s(R.string.nt_settings_online_trans), s(R.string.nt_settings_online_privacy), onlineTrOn,
+                next -> AppPrefs.setOnlineTranslationEnabled(this, next)), MATCH_PARENT, WRAP_CONTENT, 8);
 
         add(panel, smallAction(s(R.string.nt_settings_relay_url), -1, c(R.color.nt_surface), c(R.color.nt_brand), c(R.color.nt_line), this::editServerUrlDialog),
                 MATCH_PARENT, WRAP_CONTENT, 8);
@@ -1418,7 +1644,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             long time = SystemClock.elapsedRealtime();
             if (time - lastForeign > 2000 && scanHint != null) {
                 lastForeign = time;
-                scanHint.setText(s(R.string.nt_scan_invalid));
+                Motion.haptic(scanHint, Motion.REJECT);
+                Motion.crossfadeText(scanHint, s(R.string.nt_scan_invalid));
             }
             return;
         }
@@ -1443,7 +1670,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             detail = line(l, "", 14, c(R.color.nt_soft), false, 10);
             flex(l, new Space(this));
         }
-        heading.setText(switch (st) {
+        Motion.crossfadeText(heading, switch (st) {
             case START -> s(R.string.nt_invite_creating);
             case LOOK -> t("正在寻找对方…", "Finding phone…");
             case CLOSING -> t("正在结束聊天…", "Ending chat…");
@@ -1470,7 +1697,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private void emptyVisibility() {
         if (emptyState == null || chatScroll == null || thread == null) return;
         boolean blank = input == null || Wire.blank(input.getText().toString());
-        emptyState.setVisibility(blank && thread.getChildCount() == 0 && chatScroll.getHeight() > dp(145) ? View.VISIBLE : View.GONE);
+        Motion.show(emptyState, blank && thread.getChildCount() == 0 && chatScroll.getHeight() > dp(145));
     }
 
     private void conversationArea(LinearLayout parent, String hint) {
@@ -1548,7 +1775,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             clickable(chatOnlineToggleBtn, c(R.color.nt_rail), 18, c(R.color.nt_line), () -> {
                 onlineTransInSession = !onlineTransInSession;
                 if (!onlineTransInSession) onlineTranslator.cancelAll();
-                chatOnlineToggleBtn.setText(onlineTransInSession ? "🌐" : "📱");
+                Motion.crossfadeText(chatOnlineToggleBtn, onlineTransInSession ? "🌐" : "📱");
                 Toast.makeText(this, onlineTransInSession ? s(R.string.nt_chat_source_online) : s(R.string.nt_local_offline_mode), Toast.LENGTH_SHORT).show();
             });
             add(h, chatOnlineToggleBtn, WRAP_CONTENT, WRAP_CONTENT, 0);
@@ -1582,6 +1809,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
         conversationArea(l, s(R.string.nt_chat_empty_hint));
         LinearLayout compose = stack(true);
+        composeBar = compose;
+        composeWasBlank = true;
         input = messageInput(s(R.string.nt_chat_input_hint));
         input.setOnEditorActionListener((v, act, e) -> { if (act == EditorInfo.IME_ACTION_SEND) { submit(); return true; } return false; });
         voice.bind(input, this::updateControls);
@@ -1596,6 +1825,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         sendButton.addView(art(Artwork.SEND, c(R.color.nt_primary_on)), new FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER));
         clickable(sendButton, c(R.color.nt_primary), 25, 0, this::submit);
         send = sendButton;
+        send.setVisibility(View.GONE);
         flex(compose, wrapped);
         space(compose, 8);
         add(compose, send, dp(50), dp(50), 0);
@@ -1703,8 +1933,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
 
         void showList() {
+            Motion.beginLayout(list);
             list.removeAllViews();
-            for (int i = 0; i < 2; i++) buttons[i].setText(book.name(pair[i]) + " ▾");
+            for (int i = 0; i < 2; i++) Motion.crossfadeText(buttons[i], book.name(pair[i]) + " ▾");
             for (int index = 0; index < TravelPhrases.COUNT; index++) {
                 String src = book.line(pair[0], index);
                 String tgt = book.line(pair[1], index);
@@ -1747,6 +1978,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         TextView status, modePill;
         View clearAction;
         int count;
+        boolean wasBlank = true;
         boolean useOnline = AppPrefs.onlineTranslationEnabled(MainActivity.this) && serverReachable && serverTransAvailable;
 
         void create(LinearLayout l) {
@@ -1807,6 +2039,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             voice.bind(input, null);
             add(l, voice.wrap(input), MATCH_PARENT, WRAP_CONTENT, 6);
 
+            FrameLayout actionSlot = new FrameLayout(MainActivity.this);
+            actionSlot.setClipChildren(false);
+            actionSlot.setClipToPadding(false);
             LinearLayout microphones = stack(true), actions = stack(true);
             for (int i = 0; i < 2; i++) {
                 int side = i;
@@ -1816,7 +2051,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 }, text -> submitLocal(side, text, false)));
                 if (i == 0) space(microphones, 10);
             }
-            add(l, microphones, MATCH_PARENT, WRAP_CONTENT, 8);
+            actionSlot.addView(microphones, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
             for (int i = 0; i < 2; i++) {
                 int side = i;
                 TextView button = buttons[i] = label("", 15, i == 0 ? c(R.color.nt_primary_on) : c(R.color.nt_honey), true);
@@ -1828,15 +2063,18 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 flex(actions, button);
                 if (i == 0) space(actions, 10);
             }
-            add(l, actions, MATCH_PARENT, WRAP_CONTENT, 8);
+            actionSlot.addView(actions, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
             actions.setVisibility(View.GONE);
+            add(l, actionSlot, MATCH_PARENT, WRAP_CONTENT, 8);
             input.addTextChangedListener(new android.text.TextWatcher() {
                 public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
                 public void onTextChanged(CharSequence value, int start, int before, int after) {
                     boolean blank = Wire.blank(value.toString());
-                    actions.setVisibility(blank ? View.GONE : View.VISIBLE);
-                    microphones.setVisibility(blank ? View.VISIBLE : View.GONE);
-                    clearAction.setVisibility(count > 0 || !blank ? View.VISIBLE : View.GONE);
+                    if (blank != wasBlank) {
+                        wasBlank = blank;
+                        Motion.swap(blank ? actions : microphones, blank ? microphones : actions);
+                    }
+                    Motion.show(clearAction, count > 0 || !blank);
                     emptyVisibility();
                 }
                 public void afterTextChanged(android.text.Editable value) {}
@@ -1850,10 +2088,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             timeouts.removeCallbacksAndMessages(null);
             opusEngine.release();
             packs.releaseTranslator();
+            Motion.beginLayout(thread);
             thread.removeAllViews();
             count = 0;
             input.setText("");
-            clearAction.setVisibility(View.GONE);
+            Motion.show(clearAction, false);
             emptyVisibility();
         }
 
@@ -1876,15 +2115,15 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
         void refresh() {
             if (status == null) return;
-            modePill.setText(useOnline ? s(R.string.nt_local_online_mode) : s(R.string.nt_local_offline_mode));
+            Motion.crossfadeText(modePill, useOnline ? s(R.string.nt_local_online_mode) : s(R.string.nt_local_offline_mode));
             for (int side = 0; side < 2; side++) {
-                choices[side].setText(Wire.display(tags[side]) + " ▾");
+                Motion.crossfadeText(choices[side], Wire.display(tags[side]) + " ▾");
                 String to = direction(tags[1 - side]);
-                buttons[side].setText(t("译成 " + to, "To " + to));
+                Motion.crossfadeText(buttons[side], t("译成 " + to, "To " + to));
             }
-            if (canTranslateCurrent()) { status.setVisibility(View.GONE); return; }
+            if (canTranslateCurrent()) { Motion.show(status, false); return; }
             status.setText(s(R.string.nt_home_pack_missing));
-            status.setVisibility(View.VISIBLE);
+            Motion.show(status, true);
         }
 
         private void offerPacks() {
@@ -1906,10 +2145,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             if (!fitsMessage(text)) return false;
             String from = tags[side], to = tags[1 - side];
             if (typed) input.setText("");
-            emptyState.setVisibility(View.GONE);
-            clearAction.setVisibility(View.VISIBLE);
+            Motion.show(emptyState, false);
+            Motion.show(clearAction, true);
             ChatLine row = new ChatLine(++count, text, side == 0, from, to);
             add(thread, row.group, MATCH_PARENT, WRAP_CONTENT, 9);
+            Motion.bubbleIn(row.group, side == 0);
             if (thread.getChildCount() > Conversation.HISTORY) thread.removeViewAt(0);
             bottom();
 
@@ -2000,15 +2240,23 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (send == null || speakButton == null || input == null) return;
         boolean blank = Wire.blank(input.getText().toString());
         boolean enabled = !relayDisconnected && !blank && !voice.active() && link != null && link.canSend();
-        send.setVisibility(blank ? View.GONE : View.VISIBLE);
-        speakButton.setVisibility(blank ? View.VISIBLE : View.GONE);
-        send.setEnabled(enabled);
-        send.setAlpha(enabled ? 1f : .4f);
+        if (blank != composeWasBlank) {
+            composeWasBlank = blank;
+            Motion.beginLayout(composeBar);
+            Motion.swap(blank ? send : speakButton, blank ? speakButton : send);
+        }
+        Surfaces.setEnabled(send, enabled);
         emptyVisibility();
     }
 
     private void bottom() {
-        if (chatScroll != null) chatScroll.post(() -> { if (chatScroll != null && thread != null) chatScroll.scrollTo(0, thread.getHeight()); });
+        if (chatScroll != null) {
+            chatScroll.post(() -> {
+                if (chatScroll == null || thread == null) return;
+                if (Motion.enabled(this)) chatScroll.smoothScrollTo(0, thread.getHeight());
+                else chatScroll.scrollTo(0, thread.getHeight());
+            });
+        }
     }
 
     private final class ChatLine {
@@ -2039,7 +2287,20 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             int bg = samePhone ? (mine ? c(R.color.nt_surface) : c(R.color.nt_rail))
                     : (mine ? c(R.color.nt_bubble_out) : c(R.color.nt_bubble_in));
             int border = (mine && !samePhone) ? 0 : c(R.color.nt_line);
-            GradientDrawable bubble = shape(bg, 18, border);
+            GradientDrawable bubble;
+            if (mine && !samePhone) {
+                bubble = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{Surfaces.lighten(bg, 0.08f), bg});
+                body.setElevation(dp(1.5f));
+                if (Build.VERSION.SDK_INT >= 28) {
+                    int sh = c(R.color.nt_shadow_primary);
+                    body.setOutlineSpotShadowColor(sh);
+                    body.setOutlineAmbientShadowColor(sh);
+                }
+            } else {
+                bubble = shape(bg, 18, border);
+                body.setElevation(dp(0.8f));
+            }
             float r = dp(18), tip = dp(5);
             bubble.setCornerRadii(new float[]{r, r, r, r, mine ? tip : r, mine ? tip : r, mine ? r : tip, mine ? r : tip});
             body.setBackground(bubble);
@@ -2065,6 +2326,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             note = label(s(R.string.nt_chat_translating), 12, subColor, false);
             add(body, note, WRAP_CONTENT, WRAP_CONTENT, 6);
             if (!waits) note.setVisibility(View.GONE);
+            else Motion.pulse(note);
 
             sourceLabel = label("", 11, (mine && !samePhone) ? 0xddffffff : c(R.color.nt_brand), true);
             actionRow.setVisibility(View.GONE);
@@ -2082,6 +2344,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             if (finished && "online".equals(currentSource)) return;
             finished = true;
             currentSource = source;
+            Motion.stopPulse(note);
+            Motion.beginLayout(body);
             if (result == null) {
                 note.setText(s(R.string.nt_chat_trans_unavailable));
                 note.setVisibility(View.VISIBLE);
@@ -2152,10 +2416,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private void append(String message, int id, boolean mine) {
         if (thread == null || link == null) return;
         boolean follow = mine || thread.getHeight() - chatScroll.getScrollY() - chatScroll.getHeight() < dp(60);
-        emptyState.setVisibility(View.GONE);
+        Motion.show(emptyState, false);
         ChatLine row = new ChatLine(id, message, mine);
         (mine ? outgoing : incoming).put(id, row);
         add(thread, row.group, MATCH_PARENT, WRAP_CONTENT, 10);
+        Motion.bubbleIn(row.group, mine);
         if (thread.getChildCount() > Conversation.HISTORY) {
             ChatLine old = (ChatLine) thread.getChildAt(0).getTag();
             (old.mine ? outgoing : incoming).remove(old.id);
@@ -2183,18 +2448,19 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         long token = page;
         row.note.setText(s(R.string.nt_chat_translating));
         row.note.setVisibility(View.VISIBLE);
+        Motion.pulse(row.note);
         onlineTranslator.translate(AppPrefs.apiBase(this), session.serviceToken(), false, reqId, peerLanguage, language, row.original,
                 new OnlineTranslator.TranslationCallback() {
                     @Override public void onSuccess(String rId, String translatedText, String engine, long elapsedMs) {
                         if (token != page || link != session || !chatting || !onlineTransInSession) return;
-                        if (chatBanner != null && !relayDisconnected) chatBanner.setVisibility(View.GONE);
+                        if (chatBanner != null && !relayDisconnected) Motion.slideUp(chatBanner, null);
                         row.render(translatedText, "online");
                     }
                     @Override public void onFailure(String rId, String code, boolean retryable) {
                         if (token != page || link != session || !chatting) return;
                         if (chatBanner != null && !relayDisconnected) {
                             chatBanner.setText(s(R.string.nt_chat_online_banner_timeout));
-                            chatBanner.setVisibility(View.VISIBLE);
+                            Motion.slideDown(chatBanner);
                         }
                         // Fallback to local OPUS-MT / ML Kit if available on this phone
                         if (canUseOpus(peerLanguage, language) || packs.canTranslate(peerLanguage, language)) {
@@ -2213,6 +2479,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         String to = row.mine ? peerLanguage : language;
         row.note.setText(s(R.string.nt_chat_translating));
         row.note.setVisibility(View.VISIBLE);
+        Motion.pulse(row.note);
         translateOnDevice(from, to, row.original, session.localOpus(), () -> chatting && link == session, (value, isOpus) -> {
             if (row.mine) {
                 if (!session.attach(row.id, value, isOpus)) value = null;
@@ -2245,8 +2512,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         Long time = times.remove(id);
         if (state != null && time != null) {
             lastRoundTrip = SystemClock.elapsedRealtime() - time;
-            state.setText(s(R.string.nt_chat_delivered));
             state.setTextColor(c(R.color.nt_brand));
+            Motion.crossfadeText(state, s(R.string.nt_chat_delivered));
         }
         updateControls();
     }

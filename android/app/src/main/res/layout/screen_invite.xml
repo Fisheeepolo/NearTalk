@@ -56,67 +56,78 @@
     </LinearLayout>
 
     <!-- Online / Bluetooth guest / Bluetooth app segmented switch -->
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/invite_tab_track"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:background="@drawable/bg_segment_track"
-        android:orientation="horizontal"
         android:padding="4dp">
 
-        <TextView
-            android:id="@+id/invite_tab_online"
+        <View
+            android:id="@+id/invite_tab_indicator"
             android:layout_width="0dp"
             android:layout_height="40dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_segment_selected"
-            android:clickable="true"
-            android:ellipsize="end"
-            android:focusable="true"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:stateListAnimator="@animator/press_icon"
-            android:text="@string/nt_invite_tab_online"
-            android:textColor="@color/nt_primary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:background="@drawable/bg_segment_selected" />
 
-        <TextView
-            android:id="@+id/invite_tab_ble_guest"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:ellipsize="end"
-            android:focusable="true"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:stateListAnimator="@animator/press_icon"
-            android:text="@string/nt_invite_tab_ble_guest"
-            android:textColor="@color/nt_soft"
-            android:textSize="11sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/invite_tab_ble_app"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:ellipsize="end"
-            android:focusable="true"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:stateListAnimator="@animator/press_icon"
-            android:text="@string/nt_invite_tab_ble_app"
-            android:textColor="@color/nt_soft"
-            android:textSize="11sp" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/invite_tab_online"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:stateListAnimator="@animator/press_icon"
+                android:text="@string/nt_invite_tab_online"
+                android:textColor="@color/nt_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/invite_tab_ble_guest"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:stateListAnimator="@animator/press_icon"
+                android:text="@string/nt_invite_tab_ble_guest"
+                android:textColor="@color/nt_soft"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/invite_tab_ble_app"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:stateListAnimator="@animator/press_icon"
+                android:text="@string/nt_invite_tab_ble_app"
+                android:textColor="@color/nt_soft"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </FrameLayout>
 
     <ScrollView
         android:layout_width="match_parent"
