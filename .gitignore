@@ -12,8 +12,12 @@ xcuserdata/
 *.apk
 *.idsig
 __pycache__/
+.pytest_cache/
 
 /dist/
+web-app/node_modules/
+web-app/dist/
+server/target/
 /ios/Pods/
 /ios/NearTalk.xcworkspace/
 # Large third-party OPUS weights live outside the source tree.
