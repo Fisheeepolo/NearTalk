@@ -406,13 +406,6 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         add(l, r, MATCH_PARENT, WRAP_CONTENT, 0);
     }
 
-    private TextView compactLabel(String text, int size, int color, boolean bold) {
-        TextView value = label(text, size, color, bold);
-        value.setMaxLines(1);
-        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        return value;
-    }
-
     private View smallAction(String caption, int icon, int bg, int ink, int border, Runnable run) {
         LinearLayout row = stack(true);
         row.setMinimumHeight(dp(48));
@@ -935,6 +928,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             onlineTranslator.cancelAll();
             relayDisconnected = true;
             for (ChatLine row : incoming.values()) {
+                row.onlineRequest = null;
+                row.updateRetry();
+                if (!row.finished && row.note.getVisibility() == View.VISIBLE) row.render(null, "none");
+            }
+            for (ChatLine row : outgoing.values()) {
                 if (!row.finished && row.note.getVisibility() == View.VISIBLE) row.render(null, "none");
             }
             for (TextView tv : receipts.values()) {
@@ -1832,7 +1830,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         pair.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         pair.setPadding(dp(4), dp(4), dp(4), dp(4));
         pair.setMinimumHeight(dp(52));
-        TextView both = compactLabel(Wire.display(language) + " ⇄ " + Wire.display(peer), 16, c(R.color.nt_ink), true);
+        TextView both = label(Wire.display(language) + " ⇄ " + Wire.display(peer), 16, c(R.color.nt_ink), true);
+        both.setMaxLines(2);
+        both.setEllipsize(android.text.TextUtils.TruncateAt.END);
         both.setTextDirection(View.TEXT_DIRECTION_LTR);
         add(pair, both, MATCH_PARENT, WRAP_CONTENT, 0);
         LinearLayout state = stack(true);
@@ -1847,11 +1847,21 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
         if (isRelay) {
             chatOnlineToggleBtn = label(onlineTransInSession ? "🌐" : "📱", 14, c(R.color.nt_brand), true);
+            chatOnlineToggleBtn.setContentDescription(s(onlineTransInSession ? R.string.nt_local_online_mode : R.string.nt_local_offline_mode));
             chatOnlineToggleBtn.setGravity(Gravity.CENTER);
             chatOnlineToggleBtn.setPadding(dp(10), dp(7), dp(10), dp(7));
             clickable(chatOnlineToggleBtn, c(R.color.nt_rail), 18, c(R.color.nt_line), () -> {
+                if (relayDisconnected || link == null) return;
                 onlineTransInSession = !onlineTransInSession;
                 if (!onlineTransInSession) onlineTranslator.cancelAll();
+                for (ChatLine row : incoming.values()) {
+                    if (!onlineTransInSession && row.onlineRequest != null) {
+                        row.onlineRequest = null;
+                        if (!row.finished) fallbackIncoming(row);
+                    }
+                    row.updateRetry();
+                }
+                chatOnlineToggleBtn.setContentDescription(s(onlineTransInSession ? R.string.nt_local_online_mode : R.string.nt_local_offline_mode));
                 Motion.crossfadeText(chatOnlineToggleBtn, onlineTransInSession ? "🌐" : "📱");
                 Toast.makeText(this, onlineTransInSession ? s(R.string.nt_chat_source_online) : s(R.string.nt_local_offline_mode), Toast.LENGTH_SHORT).show();
             });
@@ -2111,7 +2121,15 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             modePill.setPadding(dp(10), dp(6), dp(10), dp(6));
             clickable(modePill, c(R.color.nt_rail), 14, c(R.color.nt_line), () -> {
                 useOnline = !useOnline;
-                if (!useOnline) onlineTranslator.cancelAll();
+                if (!useOnline) {
+                    onlineTranslator.cancelAll();
+                    for (int i = 0; i < thread.getChildCount(); i++) {
+                        ChatLine row = (ChatLine) thread.getChildAt(i).getTag();
+                        if (row.onlineRequest == null) continue;
+                        row.onlineRequest = null;
+                        translateLocally(row);
+                    }
+                }
                 refresh();
             });
             // Include the initially hidden clear action and both possible mode labels.
@@ -2304,32 +2322,39 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
             if (onlineAvailable()) {
                 String reqId = "sp-" + page + "-" + row.id + "-" + (++transSeq);
+                row.onlineRequest = reqId;
                 long token = page;
                 onlineTranslator.translate(AppPrefs.apiBase(MainActivity.this), null, true, reqId, from, to, text,
                         new OnlineTranslator.TranslationCallback() {
                             @Override public void onSuccess(String rId, String translatedText, String engine, long elapsedMs) {
-                                if (token == page && shared == SharedConversation.this && row.group.getParent() == thread) {
+                                if (token == page && shared == SharedConversation.this && row.group.getParent() == thread
+                                        && reqId.equals(row.onlineRequest)) {
+                                    row.onlineRequest = null;
                                     row.render(translatedText, "online");
                                 }
                             }
                             @Override public void onFailure(String rId, String code, boolean retryable) {
-                                if (token != page || shared != SharedConversation.this || row.group.getParent() != thread) return;
-                                // Auto fallback to local OPUS / ML Kit on timeout or offline!
-                                if (localAvailable()) {
-                                    translateOnDevice(from, to, text, canUseOpus(from, to),
-                                            () -> shared == SharedConversation.this && row.group.getParent() == thread,
-                                            (val, isOpus) -> row.render(val, val == null ? "none" : (isOpus ? "opus" : "standard")));
-                                } else {
-                                    row.render(null, "none");
-                                }
+                                if (token != page || shared != SharedConversation.this || row.group.getParent() != thread
+                                        || !reqId.equals(row.onlineRequest)) return;
+                                row.onlineRequest = null;
+                                translateLocally(row);
                             }
                         });
             } else {
-                translateOnDevice(from, to, text, canUseOpus(from, to),
-                        () -> shared == this && row.group.getParent() == thread,
-                        (val, isOpus) -> row.render(val, val == null ? "none" : (isOpus ? "opus" : "standard")));
+                translateLocally(row);
             }
             return true;
+        }
+
+        private void translateLocally(ChatLine row) {
+            boolean opusReady = canUseOpus(row.fromLang, row.toLang);
+            if (!opusReady && !packs.canTranslate(row.fromLang, row.toLang)) {
+                row.render(null, "none");
+                return;
+            }
+            translateOnDevice(row.fromLang, row.toLang, row.original, opusReady,
+                    () -> shared == this && row.group.getParent() == thread,
+                    (val, isOpus) -> row.render(val, val == null ? "none" : (isOpus ? "opus" : "standard")));
         }
     }
 
@@ -2416,6 +2441,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         final TextView primary, second, note, sourceLabel;
         final LinearLayout actionRow = stack(true);
         boolean finished;
+        String onlineRequest;
         String currentSource = "none";
 
         ChatLine(int id, String text, boolean mine) {
@@ -2489,6 +2515,16 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             group.setTag(this);
         }
 
+        void updateRetry() {
+            if (!finished || !"none".equals(currentSource) || samePhone || mine) return;
+            boolean retry = link != null && link.isOnlineRelay() && !relayDisconnected && onlineTransInSession
+                    && OnlineTranslator.supportsPair(fromLang, toLang);
+            note.setText(s(R.string.nt_chat_trans_unavailable) + (retry ? " · " + s(R.string.nt_chat_trans_retry) : ""));
+            note.setTextColor(c(retry ? R.color.nt_brand : R.color.nt_soft));
+            note.setOnClickListener(retry ? v -> translateIncomingOnline(this) : null);
+            note.setClickable(retry);
+        }
+
         void render(String result, String source) {
             if (finished && "online".equals(currentSource)) return;
             finished = true;
@@ -2498,14 +2534,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             if (result == null) {
                 note.setText(s(R.string.nt_chat_trans_unavailable));
                 note.setVisibility(View.VISIBLE);
-                if (!samePhone && !mine && link != null && link.isOnlineRelay() && !relayDisconnected) {
-                    note.setText(s(R.string.nt_chat_trans_unavailable) + " · " + s(R.string.nt_chat_trans_retry));
-                    note.setTextColor(c(R.color.nt_brand));
-                    note.setOnClickListener(v -> {
-                        finished = false;
-                        translateIncomingOnline(this);
-                    });
-                }
+                updateRetry();
             } else {
                 note.setVisibility(View.GONE);
                 boolean showResultFirst = samePhone || !mine;
@@ -2592,8 +2621,13 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
     private void translateIncomingOnline(ChatLine row) {
         ChatLink session = link;
-        if (session == null || !session.isOnlineRelay() || relayDisconnected) return;
+        if (session == null || !session.isOnlineRelay() || relayDisconnected || !onlineTransInSession
+                || row.onlineRequest != null || incoming.get(row.id) != row) return;
         String reqId = "c-" + page + "-" + row.id + "-" + (++transSeq);
+        row.onlineRequest = reqId;
+        row.finished = false;
+        row.note.setOnClickListener(null);
+        row.note.setClickable(false);
         long token = page;
         row.note.setText(s(R.string.nt_chat_translating));
         row.note.setVisibility(View.VISIBLE);
@@ -2601,7 +2635,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         onlineTranslator.translate(AppPrefs.apiBase(this), session.serviceToken(), false, reqId, peerLanguage, language, row.original,
                 new OnlineTranslator.TranslationCallback() {
                     @Override public void onSuccess(String rId, String translatedText, String engine, long elapsedMs) {
-                        if (token != page || link != session || !chatting || !onlineTransInSession) return;
+                        if (token != page || link != session || !chatting || !reqId.equals(row.onlineRequest)) return;
+                        row.onlineRequest = null;
                         if (chatBanner != null && !relayDisconnected) {
                             TextView banner = chatBanner;
                             Motion.slideUp(banner, () -> banner.setText(""));
@@ -2609,19 +2644,24 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                         row.render(translatedText, "online");
                     }
                     @Override public void onFailure(String rId, String code, boolean retryable) {
-                        if (token != page || link != session || !chatting) return;
+                        if (token != page || link != session || !chatting || !reqId.equals(row.onlineRequest)) return;
+                        row.onlineRequest = null;
+                        if (row.finished) return;
                         if (chatBanner != null && !relayDisconnected) {
                             chatBanner.setText(s(R.string.nt_chat_online_banner_timeout));
                             Motion.slideDown(chatBanner);
                         }
-                        // Fallback to local OPUS-MT / ML Kit if available on this phone
-                        if (canUseOpus(peerLanguage, language) || packs.canTranslate(peerLanguage, language)) {
-                            translateLocalForChat(row, false);
-                        } else {
-                            row.render(null, "none");
-                        }
+                        fallbackIncoming(row);
                     }
                 });
+    }
+
+    private void fallbackIncoming(ChatLine row) {
+        if (canUseOpus(row.fromLang, row.toLang) || packs.canTranslate(row.fromLang, row.toLang)) {
+            translateLocalForChat(row, false);
+        } else {
+            row.render(null, "none");
+        }
     }
 
     private void translateLocalForChat(ChatLine row, boolean fallback) {
@@ -2650,6 +2690,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     @Override public void translation(int id, String result, boolean isOpus) {
         ChatLine row = incoming.get(id);
         if (row == null || link == null) return;
+        if (row.onlineRequest != null && result == null) return;
         if (row.finished && "online".equals(row.currentSource)) return;
         if (result == null && link.hasBackup() && link.node() == Conversation.Node.PEER) translateLocalForChat(row, true);
         else row.render(result, result == null ? "none" : (link.isOnlineRelay() ? "host" : (isOpus ? "opus" : "standard")));

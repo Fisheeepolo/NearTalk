@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Real Hardware E2E:
- * Decodes live #R1 QR code from a real Huawei phone screenshot (via macOS Vision),
+ * Android E2E (set ANDROID_SERIAL to target a specific device):
+ * Decodes live #R1 QR code from a test device screenshot (via macOS Vision),
  * joins the phone's live room from a Web-Bluetooth-disabled Playwright browser (Chromium or WebKit),
  * verifies bidirectional NT3 encrypted text + real peer receipt + live M2M100 translation,
- * and saves screenshots of BOTH the browser and the real Huawei phone.
+ * and saves screenshots of BOTH the browser and the test device.
  */
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
@@ -17,6 +17,9 @@ const require = createRequire(import.meta.url)
 const { chromium, webkit } = require('../web-app/node_modules/playwright')
 
 const ADB = process.env.ADB || 'adb'
+const device = execFileSync(ADB, ['shell', 'getprop', 'ro.kernel.qemu'], {encoding: 'utf8'}).trim() === '1'
+  ? 'emulator' : 'phone'
+console.log('Testing Android ' + device)
 const SHOTS = process.env.NT_SCREENSHOT_DIR || 'output/playwright/phone'
 mkdirSync(SHOTS, {recursive:true})
 const QR_IMG = process.argv[2] || '-'
@@ -86,16 +89,16 @@ try {
     console.error('JOIN FAILED on browser. heading=', JSON.stringify(modeTitle), 'feedback=', JSON.stringify(fb))
     throw err
   }
-  console.log(`PASS [${ENGINE_NAME}]: Browser (no Web Bluetooth) joined REAL Huawei phone online room!`)
+  console.log(`PASS [${ENGINE_NAME}]: Browser (no Web Bluetooth) joined Android online room!`)
 
-  // 1. Browser sends English message -> Real Huawei phone receives, sends RECEIPT, translates via M2M100
+  // 1. Browser sends English message -> Android receives, sends RECEIPT, translates via M2M100
   await page.fill('[data-testid="chat-input"]', 'Excuse me, where is the airport bus?')
   await page.click('[data-testid="send-btn"]')
   await page.waitForFunction(
     () => document.querySelector('[data-testid="msg-out-1"] [data-testid="delivery-status"]')?.textContent?.includes('已送达'),
     undefined, { timeout: 12000 }
   )
-  console.log(`PASS [${ENGINE_NAME}]: Browser->Real Huawei phone message DELIVERED (real NT3 peer receipt)!`)
+  console.log(`PASS [${ENGINE_NAME}]: Browser->Android message DELIVERED (real NT3 peer receipt)!`)
 
   await page.waitForTimeout(3000)
 
@@ -103,12 +106,12 @@ try {
   assert(uiXml.includes('where is the airport bus?'), 'Phone missing original')
   assert(/机场|巴士|公共汽车/.test(uiXml), 'Phone missing translation')
   assert(uiXml.includes('M2M100'), 'Phone missing online source')
-  writeFileSync(join(SHOTS, 'real-huawei-received.png'), capture())
+  writeFileSync(join(SHOTS, `${device}-received.png`), capture())
   console.log('PASS: original, Chinese translation and M2M100 source on phone')
 
-  // 2. Real Huawei phone sends a reply back -> Browser receives & translates via M2M100 (or host OPUS)
+  // 2. Android sends a reply back -> Browser receives & translates via M2M100 (or host OPUS)
   const editMatch = uiXml.match(/class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-  assert(editMatch, 'Could not locate EditText on Huawei phone chat screen')
+  assert(editMatch, 'Could not locate EditText on Android chat screen')
   const cx = Math.round((+editMatch[1] + +editMatch[3]) / 2)
   const cy = Math.round((+editMatch[2] + +editMatch[4]) / 2)
   phone('shell', 'input', 'tap', String(cx), String(cy))
@@ -119,9 +122,9 @@ try {
   const ui2 = ui()
   const secondEdit = ui2.match(/class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
   assert(secondEdit && +editMatch[3] - editMatch[1] === +secondEdit[3] - secondEdit[1], 'Phone editor width shifted')
-  writeFileSync(join(SHOTS, 'real-huawei-composer.png'), capture())
+  writeFileSync(join(SHOTS, `${device}-composer.png`), capture())
   const sendMatch = ui2.match(/content-desc="(?:发送|Send)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-  assert(sendMatch, 'Could not locate Send button on Huawei phone chat screen')
+  assert(sendMatch, 'Could not locate Send button on Android chat screen')
   const dpi = Number(phone('shell', 'wm', 'density').toString().match(/density: (\d+)/gi)?.at(-1)?.split(' ').at(-1))
   assert(dpi > 0, 'Phone display density unavailable')
   const sendWidth = (+sendMatch[3] - sendMatch[1]) * 160 / dpi
@@ -134,19 +137,19 @@ try {
   await page.waitForSelector('[data-testid="msg-in-1"]', { timeout: 12000 })
   await page.waitForTimeout(2500)
   const gotText = await page.textContent('[data-testid="msg-in-1"]')
-  console.log(`PASS [${ENGINE_NAME}]: Real Huawei phone->Browser message received:`, JSON.stringify(gotText?.trim()))
+  console.log(`PASS [${ENGINE_NAME}]: Android->Browser message received`)
   assert(gotText && gotText.includes('Exit 3 on the left'), 'Expected phone reply text on browser')
 
-  assert(ui().includes('已送达'), 'Phone did not display guest receipt')
+  assert(/text="(?:已送达|Delivered)"/.test(ui()), 'Android did not display guest receipt')
   await page.locator('[data-testid="msg-in-1"] [data-testid="trans-source"]').filter({hasText:'M2M100'}).waitFor({ timeout: 12000 })
-  writeFileSync(join(SHOTS, 'real-huawei-chat-bidirectional.png'), capture())
+  writeFileSync(join(SHOTS, `${device}-chat-bidirectional.png`), capture())
   await page.screenshot({ path: join(SHOTS, `real-browser-${ENGINE_NAME}-chat.png`) })
   await page.getByTestId('end-chat-btn').click()
   await page.getByTestId('confirm-leave-btn').click()
   await page.locator('.shell[data-view="finished"]').waitFor()
   await page.locator('.chat-shell').waitFor({state:'detached'})
   assert.deepEqual(errors, [])
-  console.log('ALL REAL HUAWEI PHONE <-> BROWSER E2E ASSERTIONS PASSED!')
+  console.log('ALL ANDROID <-> BROWSER E2E ASSERTIONS PASSED!')
 } finally {
   await browser.close()
 }
