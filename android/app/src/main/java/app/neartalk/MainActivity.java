@@ -506,16 +506,33 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         TextView themeBtn = v.findViewById(R.id.home_theme_btn);
         TextView langBtn = v.findViewById(R.id.home_lang_btn);
         TextView myLangChip = v.findViewById(R.id.home_my_lang);
-        TextView swapBtn = v.findViewById(R.id.home_swap_lang);
+        FrameLayout swapBtn = v.findViewById(R.id.home_swap_lang);
+        swapBtn.addView(art(Artwork.SWAP, c(R.color.nt_primary)),
+                new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         TextView partnerChip = v.findViewById(R.id.home_partner_lang);
 
-        themeBtn.setText(dark ? "☀ " + s(R.string.nt_settings_theme_light) : "🌙 " + s(R.string.nt_settings_theme_dark));
+        langBtn.setText(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)));
+        String theme = s(dark ? R.string.nt_settings_theme_light : R.string.nt_settings_theme_dark);
+        String icon = dark ? "☀" : "🌙";
+        themeBtn.setText(icon + " " + theme);
+        themeBtn.setContentDescription(theme);
+        TextView brand = v.findViewById(R.id.home_brand);
+        // Reserve the logo and margins even when the activity survives rotation.
+        int available = dp(Math.min(540, getResources().getConfiguration().smallestScreenWidthDp) - 100);
+        int brandWidth = (int) Math.ceil(brand.getPaint().measureText(brand.getText().toString()));
+        themeBtn.measure(0, 0);
+        langBtn.measure(0, 0);
+        if (brandWidth + themeBtn.getMeasuredWidth() + langBtn.getMeasuredWidth() > available) {
+            themeBtn.setText(icon);
+            themeBtn.setPadding(0, 0, 0, 0);
+            themeBtn.setWidth(dp(40));
+            langBtn.setMaxWidth(Math.max(dp(64), available - brandWidth - dp(40)));
+        }
         wireXmlClick(themeBtn, 0, Motion.TAP, () -> {
             AppPrefs.setThemeMode(this, dark ? "light" : "dark");
             recreate();
         });
 
-        langBtn.setText(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)));
         wireXmlClick(langBtn, 0, Motion.TAP, this::showUiLanguageDialog);
 
         v.findViewById(R.id.home_status_bar).setOnClickListener(x -> {
@@ -2060,7 +2077,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             l.setPadding(dp(14), dp(6), dp(14), dp(10));
             LinearLayout title = stack(true);
             add(title, iconButton(Artwork.BACK, s(R.string.nt_settings_back), MainActivity.this::back), dp(42), dp(46), 0);
-            TextView name = compactLabel(s(R.string.nt_local_title), 18, c(R.color.nt_ink), true);
+            TextView name = label(s(R.string.nt_local_title), 18, c(R.color.nt_ink), true);
             name.setMinHeight(dp(46));
             name.setGravity(Gravity.CENTER_VERTICAL);
             flex(title, name);
@@ -2072,11 +2089,29 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 if (!useOnline) onlineTranslator.cancelAll();
                 refresh();
             });
-            add(title, modePill, WRAP_CONTENT, WRAP_CONTENT, 0);
-            space(title, 4);
-
-            add(title, iconButton(Artwork.BOOK, s(R.string.nt_phrases_title), () -> { voice.cancel(); showPhrases(tags[0], tags[1]); }), dp(42), dp(46), 0);
-            add(title, voice.options(), dp(44), dp(46), 0);
+            // Include the initially hidden clear action and both possible mode labels.
+            // A new message or mode switch must not force the title off the screen.
+            float modeWidth = Math.max(modePill.getPaint().measureText(s(R.string.nt_local_online_mode)),
+                    modePill.getPaint().measureText(s(R.string.nt_local_offline_mode)));
+            float textWidth = modeWidth + name.getPaint().measureText(name.getText().toString());
+            int screenWidth = dp(Math.min(540, getResources().getConfiguration().smallestScreenWidthDp));
+            boolean split = textWidth + dp(28 + 42 + 8 + 20 + 4 + 42 + 44 + 42) > screenWidth;
+            LinearLayout tools = title;
+            if (split) {
+                LinearLayout header = stack(false);
+                add(header, title, MATCH_PARENT, WRAP_CONTENT, 0);
+                tools = add(header, stack(true), MATCH_PARENT, WRAP_CONTENT, 0);
+                FrameLayout modeSlot = new FrameLayout(MainActivity.this);
+                modeSlot.addView(modePill, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
+                flex(tools, modeSlot);
+                titleRow = add(l, header, MATCH_PARENT, WRAP_CONTENT, 0);
+            } else {
+                add(title, modePill, WRAP_CONTENT, WRAP_CONTENT, 0);
+                titleRow = add(l, title, MATCH_PARENT, WRAP_CONTENT, 0);
+            }
+            space(tools, 4);
+            add(tools, iconButton(Artwork.BOOK, s(R.string.nt_phrases_title), () -> { voice.cancel(); showPhrases(tags[0], tags[1]); }), dp(42), dp(46), 0);
+            add(tools, voice.options(), dp(44), dp(46), 0);
             clearAction = iconButton(Artwork.TRASH, s(R.string.nt_local_clear), () -> {
                 voice.cancel();
                 if (count == 0 && input.length() == 0) return;
@@ -2085,9 +2120,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                         .setPositiveButton(s(R.string.nt_local_clear), (d, w) -> reset())
                         .setNegativeButton(s(R.string.nt_settings_cancel), null).show();
             });
-            add(title, clearAction, dp(42), dp(46), 0);
+            add(tools, clearAction, dp(42), dp(46), 0);
             clearAction.setVisibility(View.GONE);
-            titleRow = add(l, title, MATCH_PARENT, WRAP_CONTENT, 0);
 
             LinearLayout languages = stack(true);
             for (int i = 0; i < 2; i++) {

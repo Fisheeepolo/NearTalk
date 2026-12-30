@@ -2,7 +2,6 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/nt_page"
     android:clipToPadding="false"
     android:fillViewport="true"
     android:paddingStart="20dp"
@@ -32,19 +31,19 @@
                 android:src="@drawable/mark" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:id="@+id/home_brand"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
                 android:text="@string/app_name"
                 android:textColor="@color/nt_ink"
                 android:textSize="18sp"
                 android:textStyle="bold" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/home_theme_btn"
@@ -69,9 +68,11 @@
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_pill"
                 android:clickable="true"
+                android:ellipsize="end"
                 android:focusable="true"
                 android:gravity="center"
                 android:maxLines="1"
+                android:maxWidth="112dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:stateListAnimator="@animator/press_icon"
@@ -195,21 +196,15 @@
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <FrameLayout
                         android:id="@+id/home_swap_lang"
-                        android:layout_width="wrap_content"
+                        android:layout_width="44dp"
                         android:layout_height="40dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
                         android:clickable="true"
+                        android:contentDescription="@string/nt_local_swap"
                         android:focusable="true"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:stateListAnimator="@animator/press_icon"
-                        android:text="@string/nt_local_swap"
-                        android:textColor="@color/nt_primary"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
+                        android:stateListAnimator="@animator/press_icon" />
 
                     <TextView
                         android:id="@+id/home_partner_lang"
