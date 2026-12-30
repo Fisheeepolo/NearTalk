@@ -101,7 +101,7 @@ const isBusy = computed(() => Boolean(props.busyStage))
       <div class="topbar-tools">
         <button
           type="button"
-          class="btn-icon"
+          class="btn-icon sm"
           :aria-label="theme === 'dark' ? t.themeLight : t.themeDark"
           :title="theme === 'dark' ? t.themeLight : t.themeDark"
           data-testid="theme-toggle"
@@ -130,128 +130,138 @@ const isBusy = computed(() => Boolean(props.busyStage))
     <section class="landing-body">
       <div class="art-box">
         <img :src="artSrc" alt="" />
-        <div v-if="mode === 'relay'" class="art-badge">
-          <span class="dot" :class="{ warn: serverOnline === false }" />
-          <span>{{ t.relayBadge }}</span>
-        </div>
-        <div v-else-if="mode === 'guest'" class="art-badge ble">
-          <span class="dot" />
-          <span>{{ t.bleBadge }}</span>
-        </div>
+        <Transition name="badge">
+          <div v-if="mode === 'relay'" key="relay" class="art-badge">
+            <span class="dot" :class="{ warn: serverOnline === false }" />
+            <span>{{ t.relayBadge }}</span>
+          </div>
+          <div v-else-if="mode === 'guest'" key="guest" class="art-badge ble">
+            <span class="dot" />
+            <span>{{ t.bleBadge }}</span>
+          </div>
+        </Transition>
       </div>
 
       <div>
         <h1 class="landing-title">{{ heading }}</h1>
-        <p v-if="!isBusy" class="landing-lead">{{ lead }}</p>
+        <Transition name="fade-up">
+          <p v-if="!isBusy" class="landing-lead">{{ lead }}</p>
+        </Transition>
       </div>
 
-      <div v-if="canJoin" class="card">
-        <label class="field-row">
-          <span class="field-label">{{ t.language }}</span>
-          <span class="field-value">
-            <bdi>{{ languageName(chatLang) }}</bdi>
-            <span aria-hidden="true">▾</span>
-          </span>
-          <select
-            :value="chatLang"
-            :aria-label="t.language"
-            :disabled="isBusy"
-            data-testid="chat-language"
-            @change="emit('update:chatLang', ($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="code in LANGS" :key="code" :value="code">
-              {{ languageName(code) }}
-            </option>
-          </select>
-        </label>
+      <Transition name="fade-up">
+        <div v-if="canJoin" class="card">
+          <label class="field-row">
+            <span class="field-label">{{ t.language }}</span>
+            <span class="field-value">
+              <bdi>{{ languageName(chatLang) }}</bdi>
+              <span aria-hidden="true">▾</span>
+            </span>
+            <select
+              :value="chatLang"
+              :aria-label="t.language"
+              :disabled="isBusy"
+              data-testid="chat-language"
+              @change="emit('update:chatLang', ($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="code in LANGS" :key="code" :value="code">
+                {{ languageName(code) }}
+              </option>
+            </select>
+          </label>
 
-        <div v-if="mode === 'relay'" class="field-row">
-          <div>
-            <div class="field-value" style="font-size: 15px">{{ t.onlineTransToggle }}</div>
-            <div class="field-label" style="font-size: 12.5px; margin-top: 2px">
-              {{ onlineTransEnabled ? t.onlineTransOn : t.onlineTransOff }}
+          <div v-if="mode === 'relay'" class="field-row">
+            <div>
+              <div class="field-value" style="font-size: 15px">{{ t.onlineTransToggle }}</div>
+              <div class="field-label" style="font-size: 12.5px; margin-top: 2px">
+                {{ onlineTransEnabled ? t.onlineTransOn : t.onlineTransOff }}
+              </div>
             </div>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="onlineTransEnabled"
+              class="toggle-switch"
+              :class="{ on: onlineTransEnabled }"
+              :disabled="isBusy"
+              data-testid="online-trans-switch"
+              @click="emit('update:onlineTransEnabled', !onlineTransEnabled)"
+            />
           </div>
-          <button
-            type="button"
-            role="switch"
-            :aria-checked="onlineTransEnabled"
-            class="toggle-switch"
-            :class="{ on: onlineTransEnabled }"
-            :disabled="isBusy"
-            data-testid="online-trans-switch"
-            @click="emit('update:onlineTransEnabled', !onlineTransEnabled)"
-          />
         </div>
-      </div>
+      </Transition>
 
-      <p v-if="mode === 'relay'" class="notice-box">
-        {{ t.relayConsent }}
-      </p>
+      <Transition name="fade-up">
+        <p v-if="mode === 'relay'" class="notice-box">
+          {{ t.relayConsent }}
+        </p>
+      </Transition>
 
-      <p v-if="feedback" class="notice-box" :class="{ error: feedbackProblem }" role="status" data-testid="feedback">
-        {{ feedback }}
-      </p>
+      <Transition name="fade-up" mode="out-in">
+        <p v-if="feedback" key="feedback" class="notice-box" :class="{ error: feedbackProblem }" role="status" data-testid="feedback">
+          {{ feedback }}
+        </p>
+      </Transition>
 
-      <div v-if="canJoin" style="display: flex; flex-direction: column; gap: 10px">
-        <button
-          v-if="!isBusy"
-          type="button"
-          class="btn-primary"
-          data-testid="join-btn"
-          @click="emit('connect')"
-        >
-          {{ mode === 'relay' ? t.joinOnlineBtn : t.connect }}
-        </button>
-        <button
-          v-else
-          type="button"
-          class="btn-secondary"
-          data-testid="cancel-btn"
-          @click="emit('cancel')"
-        >
-          {{ t.cancel }}
-        </button>
-      </div>
+      <Transition name="fade-up" mode="out-in">
+        <div v-if="canJoin" :key="isBusy ? 'actions-busy' : 'actions-idle'" style="display: flex; flex-direction: column; gap: 10px">
+          <button
+            v-if="!isBusy"
+            type="button"
+            class="btn-primary"
+            data-testid="join-btn"
+            @click="emit('connect')"
+          >
+            {{ mode === 'relay' ? t.joinOnlineBtn : t.connect }}
+          </button>
+          <button
+            v-else
+            type="button"
+            class="btn-secondary"
+            data-testid="cancel-btn"
+            @click="emit('cancel')"
+          >
+            {{ t.cancel }}
+          </button>
+        </div>
+        <div v-else-if="mode === 'unsupported'" key="unsupported" style="display: flex; flex-direction: column; gap: 10px">
+          <p class="notice-box warn">{{ t.privacy }}</p>
+          <button type="button" class="btn-primary" @click="emit('copyLink')">
+            {{ t.transfer }}
+          </button>
+          <p class="landing-lead" style="font-size: 13.5px; text-align: center">{{ t.onePhone }}</p>
+        </div>
+        <div v-else-if="mode === 'download'" key="download" style="display: flex; flex-direction: column; gap: 10px">
+          <a
+            class="card app-card"
+            href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.2/NearTalk-0.4.2-Voice.apk"
+            rel="noreferrer noopener"
+          >
+            <strong style="font-size: 17px">{{ t.full }} · <bdi dir="ltr">407 MB</bdi></strong>
+            <p class="field-label" style="margin-top: 4px">{{ t.fullNote }}</p>
+          </a>
+          <a
+            class="card app-card"
+            href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.2/NearTalk-0.4.2.apk"
+            rel="noreferrer noopener"
+          >
+            <strong style="font-size: 17px">{{ t.install }} · <bdi dir="ltr">85 MB</bdi></strong>
+            <p class="field-label" style="margin-top: 4px">{{ t.standardNote }}</p>
+          </a>
+        </div>
+      </Transition>
 
-      <div v-else-if="mode === 'unsupported'" style="display: flex; flex-direction: column; gap: 10px">
-        <p class="notice-box warn">{{ t.privacy }}</p>
-        <button type="button" class="btn-primary" @click="emit('copyLink')">
-          {{ t.transfer }}
-        </button>
-        <p class="landing-lead" style="font-size: 13.5px; text-align: center">{{ t.onePhone }}</p>
-      </div>
-
-      <div v-else-if="mode === 'download'" style="display: flex; flex-direction: column; gap: 10px">
-        <a
-          class="card"
-          style="padding: 15px 16px; text-decoration: none; display: block"
-          href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.2/NearTalk-0.4.2-Voice.apk"
-          rel="noreferrer noopener"
-        >
-          <strong style="font-size: 17px">{{ t.full }} · <bdi dir="ltr">407 MB</bdi></strong>
-          <p class="field-label" style="margin-top: 4px">{{ t.fullNote }}</p>
-        </a>
-        <a
-          class="card"
-          style="padding: 15px 16px; text-decoration: none; display: block"
-          href="https://github.com/Fisheeepolo/NearTalk/releases/download/v0.4.2/NearTalk-0.4.2.apk"
-          rel="noreferrer noopener"
-        >
-          <strong style="font-size: 17px">{{ t.install }} · <bdi dir="ltr">85 MB</bdi></strong>
-          <p class="field-label" style="margin-top: 4px">{{ t.standardNote }}</p>
-        </a>
-      </div>
-
-      <footer v-if="!isBusy" class="footer-links">
-        <button type="button" data-testid="travel-open" @click="emit('openPhrases')">
-          📖 {{ t.travelPhrases }}
-        </button>
-        <span style="opacity: 0.3">|</span>
-        <button v-if="mode !== 'download'" type="button" @click="emit('openDownload')">
-          ⬇ {{ t.getApp }}
-        </button>
-      </footer>
+      <Transition name="fade-up">
+        <footer v-if="!isBusy" class="footer-links">
+          <button type="button" data-testid="travel-open" @click="emit('openPhrases')">
+            📖 {{ t.travelPhrases }}
+          </button>
+          <span style="opacity: 0.3">|</span>
+          <button v-if="mode !== 'download'" type="button" @click="emit('openDownload')">
+            ⬇ {{ t.getApp }}
+          </button>
+        </footer>
+      </Transition>
     </section>
   </main>
 </template>

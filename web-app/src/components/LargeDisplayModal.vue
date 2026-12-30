@@ -47,49 +47,53 @@ watch(() => props.open, (isOpen) => {
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal-sheet large-sheet" role="dialog" aria-modal="true" :aria-label="t.largeDisplay">
-      <div class="modal-head">
-        <h2>{{ t.largeDisplay }}</h2>
-        <button type="button" class="btn-icon" :aria-label="t.close" @click="emit('close')">
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
-      <div class="large-stage" :class="{ rotated }">
-        <p class="large-main" dir="auto" :style="mainStyle">{{ primaryText }}</p>
-        <p v-if="secondaryText" class="large-sub" dir="auto" :style="subStyle">{{ secondaryText }}</p>
-        <p v-if="langLabel" class="large-lang" dir="auto">{{ langLabel }}</p>
-      </div>
-      <div class="large-controls">
-        <button
-          type="button"
-          class="btn-pill"
-          :disabled="fontSize <= MIN_FONT_SIZE"
-          @click="adjustFontSize(-FONT_STEP)"
-        >
-          A-
-        </button>
-        <span class="large-size">{{ fontSize }}px</span>
-        <button
-          type="button"
-          class="btn-pill"
-          :disabled="fontSize >= MAX_FONT_SIZE"
-          @click="adjustFontSize(FONT_STEP)"
-        >
-          A+
-        </button>
-        <button
-          type="button"
-          class="btn-pill rotate-btn"
-          :class="{ active: rotated }"
-          :aria-pressed="rotated"
-          @click="toggleRotate"
-        >
-          {{ t.rotate180 }}
-        </button>
-      </div>
-    </section>
-  </div>
+  <Transition name="modal" appear>
+    <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
+      <section class="modal-sheet large-sheet" role="dialog" aria-modal="true" :aria-label="t.largeDisplay">
+        <div class="modal-head">
+          <h2>{{ t.largeDisplay }}</h2>
+          <button type="button" class="btn-icon sm" :aria-label="t.close" @click="emit('close')">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <div class="large-stage" :class="{ rotated }">
+          <p class="large-main" dir="auto" :style="mainStyle">{{ primaryText }}</p>
+          <Transition name="fade-up">
+            <p v-if="secondaryText" class="large-sub" dir="auto" :style="subStyle">{{ secondaryText }}</p>
+          </Transition>
+          <p v-if="langLabel" class="large-lang" dir="auto">{{ langLabel }}</p>
+        </div>
+        <div class="large-controls">
+          <button
+            type="button"
+            class="btn-pill"
+            :disabled="fontSize <= MIN_FONT_SIZE"
+            @click="adjustFontSize(-FONT_STEP)"
+          >
+            A-
+          </button>
+          <span class="large-size">{{ fontSize }}px</span>
+          <button
+            type="button"
+            class="btn-pill"
+            :disabled="fontSize >= MAX_FONT_SIZE"
+            @click="adjustFontSize(FONT_STEP)"
+          >
+            A+
+          </button>
+          <button
+            type="button"
+            class="btn-pill rotate-btn"
+            :class="{ active: rotated }"
+            :aria-pressed="rotated"
+            @click="toggleRotate"
+          >
+            {{ t.rotate180 }}
+          </button>
+        </div>
+      </section>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>

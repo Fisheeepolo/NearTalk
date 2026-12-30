@@ -1,4 +1,6 @@
 /* NearTalk Web Guest Theme — Finalized Light (Deep Teal Minimal) & Dark Scheme B (Twilight Indigo & Warm Champagne) */
+/* 动效常量、按钮五态质感与状态过渡类集中在 motion.css（见任务单 UI-B） */
+@import './motion.css';
 * { box-sizing: border-box; }
 
 :root {
@@ -25,6 +27,9 @@
   --bubble-in: #ffffff;
   --shadow-card: 0 2px 6px rgba(8, 45, 36, 0.06), 0 0.5px 0 rgba(22, 42, 34, 0.04);
   --backdrop: rgba(6, 30, 25, 0.52);
+  --surface-solid: #ffffff;
+  --surface-ink-a: rgba(20, 47, 42, 0.06);
+  --surface-ink-b: rgba(20, 47, 42, 0.1);
   color-scheme: light;
 }
 
@@ -52,6 +57,9 @@
   --bubble-in: #1a2135;
   --shadow-card: inset 0 1px 0 rgba(214, 228, 255, 0.06), 0 6px 18px rgba(3, 6, 18, 0.30);
   --backdrop: rgba(4, 7, 18, 0.74);
+  --surface-solid: #161c2c;
+  --surface-ink-a: rgba(242, 244, 251, 0.07);
+  --surface-ink-b: rgba(242, 244, 251, 0.12);
   color-scheme: dark;
 }
 
@@ -100,11 +108,9 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: background-color 0.16s, filter 0.16s, transform 0.14s;
 }
-button:active:not(:disabled) { transform: scale(0.98); }
-button:disabled { cursor: default; opacity: 0.48; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+/* 按钮的 transition / :active / :disabled / :focus-visible 统一见 motion.css */
+input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 2.5px solid #eaa540;
   outline-offset: 2px;
 }
@@ -121,34 +127,26 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   min-height: 54px;
   padding: 0 18px;
   border-radius: 17px;
-  background: var(--forest);
   color: var(--on-forest);
   font-size: 17px;
   font-weight: 650;
 }
-:root[data-theme='dark'] .btn-primary {
-  background: linear-gradient(180deg, #4c7df7 0%, #3967e2 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px rgba(45, 92, 224, 0.28);
-}
+/* .btn-primary 的表面/阴影/五态在 motion.css */
 
 .btn-secondary {
   width: 100%;
   min-height: 50px;
   padding: 0 16px;
   border-radius: 16px;
-  background: var(--rail);
   color: var(--active);
   font-size: 16px;
   font-weight: 620;
-  border: 1px solid var(--line);
 }
 
 .btn-pill {
   min-height: 38px;
   padding: 0 14px;
   border-radius: 20px;
-  background: var(--paper);
-  border: 1px solid var(--line);
   color: var(--ink);
   font-size: 13.5px;
   font-weight: 580;
@@ -156,13 +154,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .btn-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 20px;
-  background: var(--paper);
-  border: 1px solid var(--line);
   color: var(--ink);
-  flex: none;
+  font-size: 18px;
+  line-height: 1;
+}
+.btn-icon.sm {
+  font-size: 15px;
+}
+/* 危险按钮：质感见 motion.css，仅在此保留尺寸语义 */
+.btn-danger {
+  padding: 0 16px;
+  min-height: 44px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 650;
 }
 
 .topbar {
@@ -203,8 +208,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   height: 38px;
   padding: 0 12px;
   border-radius: 20px;
-  background: var(--paper);
-  border: 1px solid var(--line);
   font-size: 13px;
   font-weight: 580;
   max-width: 148px;
@@ -289,6 +292,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   font-size: 15px;
   margin-top: 6px;
   line-height: 1.5;
+}
+/* 下载页的两张卡片式大按钮（下载版本）：瓷片质感见 motion.css a.card / .app-card */
+a.app-card {
+  display: block;
+  padding: 15px 16px;
+  text-decoration: none;
+}
+a.app-card:hover {
+  text-decoration: none;
 }
 
 .field-row {
@@ -455,9 +467,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-color: var(--brand);
 }
 .chat-toolbar .btn-icon {
-  width: 34px;
-  height: 34px;
+  /* 44px 热区 + .sm 可见圆形 34px */
   margin-inline-start: auto;
+  font-size: 14px;
 }
 
 .chat-banner {
@@ -465,12 +477,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px;
   border-radius: 13px;
   background: var(--butter);
   color: var(--honey);
   font-size: 12.5px;
   line-height: 1.4;
+}
+.chat-banner-text {
+  padding: 9px 0 9px 12px;
+  min-width: 0;
 }
 .chat-banner.danger {
   background: var(--rose);
@@ -481,6 +496,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   text-decoration: underline;
   flex: none;
   font-size: 12.5px;
+  min-height: 36px;
+  padding: 0 10px;
+  margin-inline-end: 4px;
+  border-radius: 10px;
+}
+/* 横幅过渡包裹层：grid 0fr ↔ 1fr（motion.css .banner-*） */
+.banner-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.banner-slot > .chat-banner {
+  overflow: hidden;
 }
 
 .transcript {
@@ -493,6 +520,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   gap: 12px;
   position: relative;
 }
+/* 消息列表（TransitionGroup tag="div"）：继承 .transcript 的纵向布局与间距 */
+.bubble-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* TransitionGroup 离场元素 position:absolute 的定位锚点就是 .transcript（position:relative） */
 
 .session-pill {
   align-self: center;
@@ -601,18 +635,34 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .msg-meta .delivered {
   color: var(--brand);
 }
+.msg-meta > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+.msg-meta .status-text {
+  display: inline-block;
+  white-space: nowrap;
+}
 
 .jump-bottom {
-  position: sticky;
-  bottom: 8px;
-  align-self: center;
   padding: 7px 14px;
   border-radius: 20px;
-  background: var(--forest);
   color: #ffffff;
   font-size: 13px;
   font-weight: 620;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+/* 回到底部按钮的过渡包裹层：sticky 定位放在包裹层上，入场走淡入 + 上移 8px */
+.jump-wrap {
+  position: sticky;
+  bottom: 8px;
+  align-self: center;
+  z-index: 2;
+  display: flex;
+  pointer-events: none;
+}
+.jump-wrap .jump-bottom {
+  pointer-events: auto;
 }
 
 /* Composer */
@@ -636,6 +686,21 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: var(--active);
   font-size: 13px;
 }
+.voice-bar button {
+  font-weight: 650;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+}
+/* 语音状态条的展开包裹层（motion.css .expand-*）：空时零高，出现时 grid 0fr→1fr 展开 */
+.voice-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.voice-slot > .voice-bar {
+  overflow: hidden;
+  min-height: 0;
+}
 .composer-form {
   display: flex;
   align-items: flex-end;
@@ -646,9 +711,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
 }
-.composer-form:focus-within {
-  border-color: var(--brand);
-}
+/* .composer-form:focus-within 的边框与外发光（含 --dur-fast 过渡）见 motion.css */
 .composer-form textarea {
   flex: 1;
   resize: none;
@@ -697,7 +760,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   justify-content: center;
   padding: 12px;
 }
-@media (min-width: 540px) {
+/* 窄屏（< 600px）面板贴底滑入；宽屏居中 scale(.96)+淡入（见 motion.css .modal-*） */
+@media (min-width: 600px) {
   .modal-backdrop { align-items: center; }
 }
 .modal-sheet {
@@ -746,7 +810,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   background: var(--rail);
   color: var(--ink);
   overflow-wrap: anywhere;
-  transition: transform 0.2s ease;
+  transform: rotate(0deg);
+  transition: transform var(--dur-screen-in) var(--ease-decelerate);
 }
 .large-stage.rotated {
   transform: rotate(180deg);

@@ -1,0 +1,772 @@
+/*
+ * NearTalk Web — Motion & Surface Tokens (UI-B)
+ * 动效常量、按钮五态质感、状态过渡类。
+ * 只对 transform / opacity / box-shadow / background-color / filter / color / border-color 做过渡；
+ * 禁止过渡 width / height / top / left。
+ */
+
+:root {
+  /* 动效常量（任务单 UI-B） */
+  --dur-press-in: 90ms;
+  --dur-press-out: 220ms;
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-screen-in: 300ms;
+  --dur-screen-out: 200ms;
+  --dur-sheet-in: 320ms;
+  --dur-sheet-out: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* 表面与交互色（明暗主题在 theme.css 覆盖） */
+  --surface-solid: #ffffff;
+  --surface-ink-a: rgba(20, 47, 42, 0.06);
+  --surface-ink-b: rgba(20, 47, 42, 0.1);
+  --brand-a: color-mix(in srgb, var(--brand) 30%, transparent);
+  --focus-ring: #eaa540;
+}
+
+/* 减少动效：位移/缩放/展开时长归零，保留颜色、阴影、透明度 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press-in: 0.01ms;
+    --dur-press-out: 0.01ms;
+    --dur-fast: 0.01ms;
+    --dur-base: 0.01ms;
+    --dur-screen-in: 0.01ms;
+    --dur-screen-out: 0.01ms;
+    --dur-sheet-in: 0.01ms;
+    --dur-sheet-out: 0.01ms;
+  }
+}
+
+/* ───────────────────────────── 基础交互时序 ───────────────────────────── */
+
+button {
+  /* 常态：松开用 spring 回弹，颜色/阴影/滤镜走 fast */
+  transition:
+    transform var(--dur-press-out) var(--ease-spring),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    filter var(--dur-fast) var(--ease-standard);
+}
+button:focus-visible,
+a:focus-visible,
+[role='switch']:focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: 2px;
+  transition: outline-offset var(--dur-fast) var(--ease-standard);
+}
+button:disabled,
+button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.45;
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+button:disabled:active,
+button[aria-disabled='true']:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* ───────────────────────────── 按钮五态质感 ───────────────────────────── */
+
+/* 主按钮：竖向渐变 + 上沿高光 + 品牌色投影 */
+.btn-primary,
+.jump-bottom {
+  background-color: var(--forest);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--forest) 88%, white) 0%,
+    var(--forest) 100%
+  );
+  color: var(--on-forest);
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 2px rgba(5, 91, 76, 0.18),
+    0 6px 16px -6px rgba(5, 91, 76, 0.45);
+}
+:root[data-theme='dark'] .btn-primary,
+:root[data-theme='dark'] .jump-bottom {
+  background-color: var(--forest);
+  background-image: linear-gradient(180deg, #4c7df7 0%, #3967e2 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(76, 125, 247, 0.35),
+    0 8px 20px -6px rgba(76, 125, 247, 0.5);
+}
+
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled),
+  .jump-bottom:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 2px 4px rgba(5, 91, 76, 0.22),
+      0 10px 22px -6px rgba(5, 91, 76, 0.56);
+  }
+  :root[data-theme='dark'] .btn-primary:hover:not(:disabled),
+  :root[data-theme='dark'] .jump-bottom:hover:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 2px 4px rgba(76, 125, 247, 0.4),
+      0 12px 26px -6px rgba(76, 125, 247, 0.62);
+  }
+}
+
+.btn-primary:active:not(:disabled),
+.jump-bottom:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 100px rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(5, 91, 76, 0.2);
+  transition-duration: var(--dur-press-in);
+  transition-timing-function: var(--ease-standard);
+}
+:root[data-theme='dark'] .btn-primary:active:not(:disabled),
+:root[data-theme='dark'] .jump-bottom:active:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 100px rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(76, 125, 247, 0.35);
+}
+
+/* 危险按钮：主按钮质感，色系换成 --rust（静止/悬停/按下） */
+.btn-danger {
+  background-color: var(--rust);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--rust) 88%, white) 0%,
+    var(--rust) 100%
+  );
+  color: #ffffff;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 2px rgba(166, 64, 32, 0.18),
+    0 6px 16px -6px rgba(166, 64, 32, 0.45);
+}
+:root[data-theme='dark'] .btn-danger {
+  color: #1a0f12;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--rust) 86%, white) 0%,
+    var(--rust) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 2px rgba(251, 141, 141, 0.25),
+    0 6px 16px -6px rgba(251, 141, 141, 0.45);
+}
+@media (hover: hover) {
+  .btn-danger:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 2px 4px rgba(166, 64, 32, 0.22),
+      0 10px 22px -6px rgba(166, 64, 32, 0.56);
+  }
+}
+.btn-danger:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 100px rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(166, 64, 32, 0.2);
+  transition-duration: var(--dur-press-in);
+  transition-timing-function: var(--ease-standard);
+}
+
+/* 次按钮 / 描边按钮 / 瓷片与卡片式大按钮 */
+.btn-secondary,
+.btn-pill,
+.phrase-row,
+.field-row,
+.select-pill,
+.app-card {
+  background-color: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(20, 47, 42, 0.06);
+}
+/* 静态卡片内部的 field-row 是分隔行，不做描边/阴影（沿用 .field-row + .field-row 顶部分隔线） */
+.card > .field-row,
+.card > .field-row:hover {
+  background-color: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.btn-secondary {
+  color: var(--active);
+}
+.phrase-row,
+.field-row,
+.select-pill,
+.app-card {
+  color: var(--ink);
+  transition:
+    transform var(--dur-press-out) var(--ease-spring),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+/* 瓷片与卡片式大按钮：阴影略高 */
+.phrase-row,
+.app-card {
+  box-shadow:
+    0 1px 2px rgba(20, 47, 42, 0.06),
+    0 4px 12px -6px rgba(20, 47, 42, 0.16);
+}
+:root[data-theme='dark'] .btn-secondary,
+:root[data-theme='dark'] .btn-pill,
+:root[data-theme='dark'] .phrase-row,
+:root[data-theme='dark'] .field-row,
+:root[data-theme='dark'] .select-pill {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+:root[data-theme='dark'] .phrase-row,
+:root[data-theme='dark'] .app-card {
+  box-shadow:
+    inset 0 1px 0 rgba(214, 228, 255, 0.06),
+    0 6px 18px rgba(3, 6, 18, 0.3);
+}
+
+@media (hover: hover) {
+  .btn-secondary:hover:not(:disabled),
+  .btn-pill:hover:not(:disabled),
+  .phrase-row:hover:not(:disabled),
+  .field-row:hover,
+  .app-card:hover {
+    border-color: var(--brand-a);
+  }
+  .phrase-row:hover:not(:disabled),
+  .app-card:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 2px 4px rgba(20, 47, 42, 0.08),
+      0 10px 22px -8px rgba(20, 47, 42, 0.22);
+  }
+  :root[data-theme='dark'] .phrase-row:hover:not(:disabled),
+  :root[data-theme='dark'] .app-card:hover {
+    box-shadow:
+      inset 0 1px 0 rgba(214, 228, 255, 0.08),
+      0 10px 24px rgba(3, 6, 18, 0.42);
+  }
+}
+
+.btn-secondary:active:not(:disabled),
+.btn-pill:active:not(:disabled),
+.phrase-row:active:not(:disabled),
+.select-pill:active,
+.app-card:active {
+  transform: scale(0.98);
+  background-color: color-mix(in srgb, var(--brand) 8%, var(--paper));
+  transition-duration: var(--dur-press-in);
+  transition-timing-function: var(--ease-standard);
+}
+/* field-row 是容器行，不做按压缩放与底色叠加；内部 select 负责交互 */
+.field-row {
+  transition: border-color var(--dur-fast) var(--ease-standard);
+}
+.field-row:active {
+  transform: none;
+  background-color: var(--paper);
+}
+.btn-pill.pill-active,
+.btn-pill.pill-active:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--brand) 8%, var(--paper));
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+/* 图标按钮：透明底，44px 圆形热区，悬停 ink 6%，按下 ink 10% + 图标缩到 0.92 */
+.btn-icon {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  flex: none;
+}
+.btn-icon > * {
+  transition: transform var(--dur-press-out) var(--ease-spring);
+}
+@media (hover: hover) {
+  .btn-icon:hover:not(:disabled) {
+    background-color: var(--surface-ink-a);
+  }
+}
+.btn-icon:active:not(:disabled) {
+  background-color: var(--surface-ink-b);
+  transform: none;
+  transition-duration: var(--dur-press-in);
+}
+.btn-icon:active:not(:disabled) > * {
+  transform: scale(0.92);
+  transition-duration: var(--dur-press-in);
+}
+
+/* 图标按钮的小尺寸变体（聊天工具栏、弹窗关闭）——热区保持 44px，可见圆形 34px */
+.btn-icon.sm {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  position: relative;
+}
+.btn-icon.sm::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 17px;
+  background: transparent;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .btn-icon.sm:hover:not(:disabled) {
+    background-color: transparent;
+  }
+  .btn-icon.sm:hover:not(:disabled)::before {
+    background-color: var(--surface-ink-a);
+  }
+}
+.btn-icon.sm:active:not(:disabled) {
+  background-color: transparent;
+}
+.btn-icon.sm:active:not(:disabled)::before {
+  background-color: var(--surface-ink-b);
+}
+
+/* 文字 / 幽灵按钮（消息操作、横幅、语音栏取消、页脚、聊天对象按钮、分段项） */
+.chat-banner button,
+.bubble-actions button,
+.voice-bar button,
+.footer-links button,
+.footer-links a,
+.chat-peer-btn,
+.segmented-item {
+  background-color: transparent;
+  transition:
+    transform var(--dur-press-out) var(--ease-spring),
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    filter var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) {
+  .chat-banner button:hover:not(:disabled),
+  .bubble-actions button:hover:not(:disabled),
+  .voice-bar button:hover:not(:disabled),
+  .footer-links button:hover:not(:disabled),
+  .footer-links a:hover,
+  .chat-peer-btn:hover:not(:disabled),
+  .segmented-item:hover:not(:disabled) {
+    background-color: var(--surface-ink-a);
+  }
+}
+.chat-banner button:active:not(:disabled),
+.bubble-actions button:active:not(:disabled),
+.voice-bar button:active:not(:disabled),
+.footer-links button:active:not(:disabled),
+.footer-links a:active,
+.chat-peer-btn:active:not(:disabled),
+.segmented-item:active:not(:disabled) {
+  background-color: var(--surface-ink-b);
+  transform: scale(0.97);
+  transition-duration: var(--dur-press-in);
+  transition-timing-function: var(--ease-standard);
+}
+.bubble-actions button {
+  background-color: var(--rail);
+}
+@media (hover: hover) {
+  .bubble-actions button:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--brand) 10%, var(--rail));
+  }
+}
+
+/* 分段 / 标签：选中指示块用独立元素滑动 */
+.segmented {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--rail);
+  border: 1px solid var(--line);
+}
+.segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(20, 47, 42, 0.1);
+  transition:
+    transform var(--dur-base) var(--ease-decelerate),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+  pointer-events: none;
+}
+.segmented-item {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 11px;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.segmented-item[aria-selected='true'],
+.segmented-item.active {
+  color: var(--brand);
+}
+.segmented-item:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: var(--dur-press-in);
+}
+
+/* ───────────────────────────── 输入框聚焦 ───────────────────────────── */
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']),
+textarea,
+select {
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+.composer-form {
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+.composer-form:focus-within {
+  border-color: var(--brand);
+  box-shadow:
+    var(--shadow-card),
+    0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent),
+    0 6px 18px -6px color-mix(in srgb, var(--brand) 50%, transparent);
+}
+.phrase-search:focus,
+.lang-field select:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent);
+}
+
+/* ───────────────────────────── 状态过渡类 ───────────────────────────── */
+
+/* 弹窗：遮罩淡入 --dur-fast；面板窄屏自底部滑入，宽屏 scale(.96)+opacity */
+.modal-enter-active .modal-sheet {
+  transition:
+    transform var(--dur-sheet-in) var(--ease-decelerate),
+    opacity var(--dur-sheet-in) var(--ease-decelerate);
+}
+.modal-leave-active .modal-sheet {
+  transition:
+    transform var(--dur-sheet-out) var(--ease-accelerate),
+    opacity var(--dur-sheet-out) var(--ease-accelerate);
+}
+.modal-enter-active .modal-sheet,
+.modal-leave-active .modal-sheet {
+  will-change: transform, opacity;
+}
+/* 后写：transition 简写覆盖上面的子选择器（模态框内没有按钮 animation），遮罩保持 --dur-fast */
+.modal-enter-active,
+.modal-leave-active {
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.modal-enter-from,
+.modal-leave-to {
+  opacity: 0;
+}
+.modal-enter-from .modal-sheet,
+.modal-leave-to .modal-sheet {
+  transform: translateY(100%);
+  opacity: 0.6;
+}
+@media (min-width: 600px) {
+  .modal-enter-from .modal-sheet,
+  .modal-leave-to .modal-sheet {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-enter-from .modal-sheet,
+  .modal-leave-to .modal-sheet {
+    transform: none;
+  }
+}
+
+/* 消息列表：新消息从发送方一侧底角上浮入场；初次渲染（无 appear）不播放 */
+.bubble-move,
+.bubble-enter-active,
+.bubble-leave-active {
+  will-change: transform, opacity;
+}
+.bubble-enter-active {
+  transition:
+    transform var(--dur-base) var(--ease-decelerate),
+    opacity var(--dur-base) var(--ease-decelerate);
+}
+.bubble-leave-active {
+  transition:
+    transform var(--dur-fast) var(--ease-accelerate),
+    opacity var(--dur-fast) var(--ease-accelerate);
+  position: absolute;
+}
+.bubble-enter-from {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+}
+.bubble-leave-to {
+  opacity: 0;
+  transform: scale(0.98);
+}
+.bubble-move {
+  transition: transform var(--dur-base) var(--ease-decelerate);
+}
+.msg-row {
+  transform-origin: 0% 100%;
+}
+.msg-row.mine {
+  transform-origin: 100% 100%;
+}
+[dir='rtl'] .msg-row,
+:dir(rtl) .msg-row {
+  transform-origin: 100% 100%;
+}
+[dir='rtl'] .msg-row.mine,
+:dir(rtl) .msg-row.mine {
+  transform-origin: 0% 100%;
+}
+
+/* 横幅：grid-template-rows 0fr → 1fr 高度展开 + 透明度 + 上移
+ * 过渡元素是包裹层 .banner-slot（display:grid），内层 .chat-banner 做 overflow:hidden */
+.banner-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.banner-enter-active,
+.banner-leave-active {
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-decelerate),
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-base) var(--ease-decelerate);
+}
+.banner-enter-from,
+.banner-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-6px);
+}
+.banner-leave-active {
+  transition:
+    grid-template-rows var(--dur-fast) var(--ease-accelerate),
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-accelerate);
+}
+
+/* 麦克风 ↔ 发送：同格叠放，离场 scale(.6)+opacity 0，入场 scale(.6)→1 spring */
+.composer-toggle {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.composer-toggle > .composer-btn {
+  grid-area: 1 / 1;
+  position: absolute;
+  inset: 0;
+}
+.swap-enter-active {
+  transition:
+    transform var(--dur-press-out) var(--ease-spring),
+    opacity var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+.swap-leave-active {
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+  pointer-events: none;
+}
+.swap-enter-from {
+  transform: scale(0.6);
+  opacity: 0;
+}
+.swap-leave-to {
+  transform: scale(0.6);
+  opacity: 0;
+}
+
+/* 状态文字：交叉淡入；“翻译中”三点脉冲 */
+.swap-fade-enter-active,
+.swap-fade-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+.swap-fade-enter-from {
+  opacity: 0;
+  transform: translateY(3px);
+}
+.swap-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+.translating-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: 3px;
+}
+.translating-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.25;
+  animation: translating-breathe 1.2s var(--ease-standard) infinite;
+}
+.translating-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.translating-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes translating-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .translating-dots i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* 布局展开（语音状态条、状态提示） */
+.expand-enter-active,
+.expand-leave-active {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-decelerate),
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+.expand-enter-active > *,
+.expand-leave-active > * {
+  overflow: hidden;
+  min-height: 0;
+}
+.expand-enter-from,
+.expand-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.expand-leave-active {
+  transition:
+    grid-template-rows var(--dur-fast) var(--ease-accelerate),
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+/* 状态条/提示展开收放时，输入区底部内边距同步平滑（仅 padding，不动 height/top） */
+.composer-wrap {
+  transition: padding-bottom var(--dur-base) var(--ease-decelerate);
+}
+
+/* 回到底部按钮：淡入 + 上移 8px */
+.jump-enter-active,
+.jump-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+.jump-enter-from,
+.jump-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+/* 状态文字 key 变化时交叉淡入（送达、翻译中 → 可用/不可用、语音状态、字节数提示） */
+.status-text {
+  display: inline-block;
+}
+.status-text-enter-active,
+.status-text-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+.status-text-enter-from {
+  opacity: 0;
+  transform: translateY(2px);
+}
+.status-text-leave-to {
+  opacity: 0;
+  transform: translateY(-2px);
+}
+
+/* 通用淡入 + 上移（LandingView 文本、表单、提示框、busy 切换） */
+.fade-up-enter-active,
+.fade-up-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-base) var(--ease-decelerate);
+}
+.fade-up-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.fade-up-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* 徽章：scale(.9) → 1 */
+.badge-enter-active {
+  transition:
+    transform var(--dur-press-out) var(--ease-spring),
+    opacity var(--dur-fast) var(--ease-standard);
+  transform-origin: 0% 0%;
+}
+.badge-leave-active {
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+  transform-origin: 0% 0%;
+}
+.badge-enter-from,
+.badge-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}

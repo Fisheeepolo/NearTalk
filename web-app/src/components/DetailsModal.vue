@@ -37,57 +37,59 @@ const showRelayCredit = computed(() => props.transport === 'relay')
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal-sheet details-sheet" role="dialog" aria-modal="true" :aria-label="t.about">
-      <div class="modal-head">
-        <h2>{{ t.about }}</h2>
-        <button type="button" class="btn-icon" :aria-label="t.close" @click="emit('close')">
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
-      <div class="modal-scroll details-body">
-        <div class="details-card card">
-          <div class="details-tags">
-            <span class="details-tag connection">{{ connectionLabel }}</span>
-            <span class="details-tag method">{{ methodLabel }}</span>
-          </div>
-          <p class="details-pair" dir="auto">
-            {{ myLanguageName }}
-            <span class="details-arrow" aria-hidden="true">⇄</span>
-            {{ peerLanguageName }}
-          </p>
+  <Transition name="modal" appear>
+    <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
+      <section class="modal-sheet details-sheet" role="dialog" aria-modal="true" :aria-label="t.about">
+        <div class="modal-head">
+          <h2>{{ t.about }}</h2>
+          <button type="button" class="btn-icon sm" :aria-label="t.close" @click="emit('close')">
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
-        <p class="details-note">{{ t.note }}</p>
-        <p class="details-privacy">{{ privacyText }}</p>
-        <div class="details-credits" lang="en" dir="ltr">
-          <p v-if="showOpusCredit">OPUS-MT · Helsinki-NLP</p>
-          <p v-if="showRelayCredit">M2M100 418M · Meta / NearTalk Self-Hosted</p>
-          <p>
-            <a href="./voice/NOTICES.txt" target="_blank" rel="noreferrer noopener">
-              Whisper Tiny · OpenAI · whisper.cpp ↗
-            </a>
-          </p>
-          <template v-if="showGoogleCredit">
-            <p class="details-disclaimer">
-              Standard translations may be provided by Google. Google gives no express or implied
-              warranty as to accuracy, reliability, merchantability, fitness for a particular purpose
-              or non-infringement.
+        <div class="modal-scroll details-body">
+          <div class="details-card card">
+            <div class="details-tags">
+              <span class="details-tag connection">{{ connectionLabel }}</span>
+              <span class="details-tag method">{{ methodLabel }}</span>
+            </div>
+            <p class="details-pair" dir="auto">
+              {{ myLanguageName }}
+              <span class="details-arrow" aria-hidden="true">⇄</span>
+              {{ peerLanguageName }}
             </p>
+          </div>
+          <p class="details-note">{{ t.note }}</p>
+          <p class="details-privacy">{{ privacyText }}</p>
+          <div class="details-credits" lang="en" dir="ltr">
+            <p v-if="showOpusCredit">OPUS-MT · Helsinki-NLP</p>
+            <p v-if="showRelayCredit">M2M100 418M · Meta / NearTalk Self-Hosted</p>
             <p>
-              <a
-                href="https://docs.cloud.google.com/translate/attribution#disclaimer"
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                Google Translate · Disclaimer ↗
+              <a href="./voice/NOTICES.txt" target="_blank" rel="noreferrer noopener">
+                Whisper Tiny · OpenAI · whisper.cpp ↗
               </a>
             </p>
-          </template>
+            <template v-if="showGoogleCredit">
+              <p class="details-disclaimer">
+                Standard translations may be provided by Google. Google gives no express or implied
+                warranty as to accuracy, reliability, merchantability, fitness for a particular purpose
+                or non-infringement.
+              </p>
+              <p>
+                <a
+                  href="https://docs.cloud.google.com/translate/attribution#disclaimer"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  Google Translate · Disclaimer ↗
+                </a>
+              </p>
+            </template>
+          </div>
         </div>
-      </div>
-      <button type="button" class="btn-primary" @click="emit('close')">{{ t.done }}</button>
-    </section>
-  </div>
+        <button type="button" class="btn-primary" @click="emit('close')">{{ t.done }}</button>
+      </section>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>

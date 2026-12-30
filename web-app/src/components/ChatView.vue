@@ -69,6 +69,43 @@ const composeProblem = computed(() => {
   return ''
 })
 
+const preferringReducedMotion =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null
+
+const composerStatusText = computed(() =>
+  composeProblem.value || byteCount.value >= 480 ? composeProblem.value || `${byteCount.value} / ${MAX_TEXT_BYTES} B` : ''
+)
+const composerStatusKey = computed(() => (composeProblem.value ? 'problem' : composerStatusText.value ? 'count' : 'none'))
+
+const voiceBarVisible = computed(
+  () => Boolean(props.voiceState.notice) || isVoiceBusy.value || (props.voiceState.phase === 'draft' && Boolean(props.draft))
+)
+const voiceBarHeading = computed(() => {
+  const vs = props.voiceState
+  if (vs.phase === 'recording') return `rec:${vs.notice}`
+  if (vs.phase === 'downloading') return `dl:${vs.notice}`
+  return `${vs.phase}:${vs.notice}`
+})
+
+const hudBannerKind = computed(() => (props.disconnected ? 'danger' : props.onlineTransTimedOut ? 'timeout' : 'none'))
+
+function deliveryStatusText(item: ChatMessageItem): string {
+  return item.delivery === 'delivered'
+    ? props.t.delivered
+    : item.delivery === 'unknown'
+      ? props.t.deliveryUnknown
+      : props.t.sending
+}
+
+function deliveryStatusClass(item: ChatMessageItem) {
+  return {
+    delivered: item.delivery === 'delivered',
+    unknown: item.delivery === 'unknown',
+  }
+}
+
 const canSubmit = computed(
   () =>
     !props.disconnected &&
@@ -92,7 +129,16 @@ function handleScroll() {
 function scrollToBottom() {
   const el = transcriptRef.value
   if (!el) return
-  el.scrollTop = el.scrollHeight
+  const behavior: ScrollBehavior = preferringReducedMotion?.matches ? 'auto' : 'smooth'
+  if (typeof el.scrollTo === 'function') {
+    try {
+      el.scrollTo({ top: el.scrollHeight, behavior })
+    } catch {
+      el.scrollTop = el.scrollHeight
+    }
+  } else {
+    el.scrollTop = el.scrollHeight
+  }
   isNearBottom.value = true
   hasUnreadBelow.value = false
 }
@@ -178,7 +224,7 @@ function onKeydown(e: KeyboardEvent) {
 
         <button
           type="button"
-          class="btn-icon"
+          class="btn-icon sm"
           :aria-label="theme === 'dark' ? t.themeLight : t.themeDark"
           data-testid="chat-theme-toggle"
           @click="emit('toggleTheme')"
@@ -187,15 +233,21 @@ function onKeydown(e: KeyboardEvent) {
         </button>
       </div>
 
-      <div v-if="disconnected" class="chat-banner danger" role="alert" data-testid="disconnected-banner">
-        <span>{{ t.disconnectedBanner }}</span>
-        <button type="button" @click="emit('openPhrases')">{{ t.travelPhrases }}</button>
-      </div>
-
-      <div v-else-if="onlineTransTimedOut" class="chat-banner" role="status" data-testid="timeout-banner">
-        <span>{{ t.transTimeoutBanner }}</span>
-        <button type="button" @click="emit('openPhrases')">{{ t.travelPhrases }}</button>
-      </div>
+      <!-- 横幅：互相切换走 mode="out-in"，高度用 grid 0fr ↔ 1fr 展开 -->
+      <Transition name="banner" mode="out-in">
+        <div v-if="hudBannerKind === 'danger'" key="danger" class="banner-slot">
+          <div class="chat-banner danger" role="alert" data-testid="disconnected-banner">
+            <span class="chat-banner-text">{{ t.disconnectedBanner }}</span>
+            <button type="button" @click="emit('openPhrases')">{{ t.travelPhrases }}</button>
+          </div>
+        </div>
+        <div v-else-if="hudBannerKind === 'timeout'" key="timeout" class="banner-slot">
+          <div class="chat-banner" role="status" data-testid="timeout-banner">
+            <span class="chat-banner-text">{{ t.transTimeoutBanner }}</span>
+            <button type="button" @click="emit('openPhrases')">{{ t.travelPhrases }}</button>
+          </div>
+        </div>
+      </Transition>
     </header>
 
     <section
@@ -206,112 +258,128 @@ function onKeydown(e: KeyboardEvent) {
       :aria-label="t.messages"
       @scroll="handleScroll"
     >
-      <div v-if="messages.length === 0" class="session-pill">
-        🔒 {{ t.clear }}
-      </div>
+      <Transition name="fade-up">
+        <div v-if="messages.length === 0" class="session-pill">
+          🔒 {{ t.clear }}
+        </div>
+      </Transition>
 
-      <article
-        v-for="item in messages"
-        :key="item.key"
-        class="msg-row"
-        :class="{ mine: item.direction === 'out' }"
-        :data-testid="'msg-' + item.direction + '-' + item.id"
-      >
-        <div class="bubble">
-          <template v-if="item.direction === 'in' && item.translation">
-            <p class="bubble-translated" :lang="myLang" dir="auto">{{ item.translation }}</p>
-            <p class="bubble-original secondary" :lang="peerLang" dir="auto">{{ item.original }}</p>
-          </template>
-          <template v-else>
-            <p class="bubble-original" :lang="item.direction === 'out' ? myLang : peerLang" dir="auto">
-              {{ item.original }}
+      <!-- 新消息入场；初次渲染已有历史不播放（不加 appear） -->
+      <TransitionGroup name="bubble" tag="div" class="bubble-list">
+        <article
+          v-for="item in messages"
+          :key="item.key"
+          class="msg-row"
+          :class="{ mine: item.direction === 'out' }"
+          :data-testid="'msg-' + item.direction + '-' + item.id"
+        >
+          <div class="bubble">
+            <template v-if="item.direction === 'in' && item.translation">
+              <p class="bubble-translated" :lang="myLang" dir="auto">{{ item.translation }}</p>
+              <p class="bubble-original secondary" :lang="peerLang" dir="auto">{{ item.original }}</p>
+            </template>
+            <template v-else>
+              <p class="bubble-original" :lang="item.direction === 'out' ? myLang : peerLang" dir="auto">
+                {{ item.original }}
+              </p>
+            </template>
+
+            <Transition name="swap-fade" mode="out-in">
+              <p
+                v-if="item.direction === 'in' && item.translationState === 'translating'"
+                key="translating"
+                class="bubble-actions"
+              >
+                {{ t.translating }}
+                <span class="translating-dots" aria-hidden="true"><i /><i /><i /></span>
+              </p>
+              <div
+                v-else-if="item.direction === 'in' && item.translationState === 'failed'"
+                key="failed"
+                class="bubble-actions"
+              >
+                <span>{{ t.unavailable }}</span>
+                <button
+                  v-if="transport === 'relay' && !disconnected"
+                  type="button"
+                  data-testid="retry-trans-btn"
+                  @click="emit('retryTranslation', item)"
+                >
+                  {{ t.transRetry }}
+                </button>
+              </div>
+              <div v-else-if="item.direction === 'in' && item.translation" key="ready" class="bubble-actions">
+                <span data-testid="trans-source">{{ sourceLabel(item.translationSource) }}</span>
+                <button type="button" @click="emit('enlarge', item)">{{ t.largeDisplay }}</button>
+              </div>
+            </Transition>
+
+            <p v-if="item.missingDetails" class="bubble-warn">
+              {{ t.details }} · <bdi dir="ltr">{{ item.missingDetails }}</bdi>
             </p>
-          </template>
-
-          <p v-if="item.direction === 'in' && item.translationState === 'translating'" class="bubble-actions">
-            {{ t.translating }}
-          </p>
-
-          <div
-            v-if="item.direction === 'in' && item.translationState === 'failed'"
-            class="bubble-actions"
-          >
-            <span>{{ t.unavailable }}</span>
-            <button
-              v-if="transport === 'relay' && !disconnected"
-              type="button"
-              data-testid="retry-trans-btn"
-              @click="emit('retryTranslation', item)"
-            >
-              {{ t.transRetry }}
-            </button>
+            <p v-if="item.safetyHint === 'ambiguous'" class="bubble-warn">{{ t.ambiguous }}</p>
+            <p v-else-if="item.safetyHint === 'tone'" class="bubble-warn">{{ t.tone }}</p>
+            <p v-else-if="item.safetyHint === 'currency'" class="bubble-warn">{{ t.check }}</p>
           </div>
 
-          <div v-if="item.direction === 'in' && item.translation" class="bubble-actions">
-            <span data-testid="trans-source">{{ sourceLabel(item.translationSource) }}</span>
-            <button type="button" @click="emit('enlarge', item)">{{ t.largeDisplay }}</button>
+          <div v-if="item.direction === 'out'" class="msg-meta">
+            <span :class="deliveryStatusClass(item)" data-testid="delivery-status">
+              <span class="status-text" :key="item.delivery ?? 'sending'">{{ deliveryStatusText(item) }}</span>
+            </span>
           </div>
+        </article>
+      </TransitionGroup>
 
-          <p v-if="item.missingDetails" class="bubble-warn">
-            {{ t.details }} · <bdi dir="ltr">{{ item.missingDetails }}</bdi>
-          </p>
-          <p v-if="item.safetyHint === 'ambiguous'" class="bubble-warn">{{ t.ambiguous }}</p>
-          <p v-else-if="item.safetyHint === 'tone'" class="bubble-warn">{{ t.tone }}</p>
-          <p v-else-if="item.safetyHint === 'currency'" class="bubble-warn">{{ t.check }}</p>
+      <Transition name="jump">
+        <div v-if="hasUnreadBelow" class="jump-wrap">
+          <button type="button" class="jump-bottom" @click="scrollToBottom">
+            ↓ {{ t.newMessages }}
+          </button>
         </div>
-
-        <div v-if="item.direction === 'out'" class="msg-meta">
-          <span
-            :class="{
-              delivered: item.delivery === 'delivered',
-              unknown: item.delivery === 'unknown',
-            }"
-            data-testid="delivery-status"
-          >
-            {{
-              item.delivery === 'delivered'
-                ? t.delivered
-                : item.delivery === 'unknown'
-                  ? t.deliveryUnknown
-                  : t.sending
-            }}
-          </span>
-        </div>
-      </article>
-
-      <button v-if="hasUnreadBelow" type="button" class="jump-bottom" @click="scrollToBottom">
-        ↓ {{ t.newMessages }}
-      </button>
+      </Transition>
     </section>
 
     <div class="composer-wrap">
-      <div
-        v-if="voiceState.notice || isVoiceBusy || (voiceState.phase === 'draft' && draft)"
-        class="voice-bar"
-        role="status"
-      >
-        <span>
-          {{ voiceState.notice }}
-          <strong v-if="voiceState.phase === 'recording'" dir="ltr" style="margin-inline-start: 6px">
-            0:{{ String(voiceState.remainingSec).padStart(2, '0') }}
-          </strong>
-          <strong v-else-if="voiceState.phase === 'downloading'" dir="ltr" style="margin-inline-start: 6px">
-            {{ voiceState.progress }}%
-          </strong>
-        </span>
-        <button type="button" style="font-weight: 650" @click="emit('voiceCancel')">
-          {{ voiceState.phase === 'draft' ? t.voiceDiscard : t.cancel }}
-        </button>
-      </div>
+      <Transition name="expand">
+        <div v-if="voiceBarVisible" class="voice-slot">
+          <div class="voice-bar" role="status">
+            <span>
+              <span class="status-text" :key="'voice-' + voiceBarHeading">{{ voiceState.notice }}</span>
+              <strong
+                v-if="voiceState.phase === 'recording'"
+                :key="'rec-' + voiceState.remainingSec"
+                dir="ltr"
+                style="margin-inline-start: 6px"
+              >
+                0:{{ String(voiceState.remainingSec).padStart(2, '0') }}
+              </strong>
+              <strong
+                v-else-if="voiceState.phase === 'downloading'"
+                :key="'dl-' + voiceState.progress"
+                dir="ltr"
+                style="margin-inline-start: 6px"
+              >
+                {{ voiceState.progress }}%
+              </strong>
+            </span>
+            <button type="button" @click="emit('voiceCancel')">
+              {{ voiceState.phase === 'draft' ? t.voiceDiscard : t.cancel }}
+            </button>
+          </div>
+        </div>
+      </Transition>
 
-      <p
-        v-if="composeProblem || byteCount >= 480"
-        class="composer-status"
-        :class="{ problem: Boolean(composeProblem) }"
-        role="status"
-      >
-        {{ composeProblem || `${byteCount} / ${MAX_TEXT_BYTES} B` }}
-      </p>
+      <Transition name="expand">
+        <p
+          v-if="composerStatusText"
+          :key="composerStatusKey"
+          class="composer-status"
+          :class="{ problem: Boolean(composeProblem) }"
+          role="status"
+        >
+          <span class="status-text" :key="'status-' + composerStatusText">{{ composerStatusText }}</span>
+        </p>
+      </Transition>
 
       <form class="composer-form" autocomplete="off" @submit.prevent="canSubmit && emit('send')">
         <textarea
@@ -330,50 +398,58 @@ function onKeydown(e: KeyboardEvent) {
           @keydown="onKeydown"
         />
 
-        <button
-          v-if="showMicButton"
-          type="button"
-          class="composer-btn mic"
-          :class="{ recording: voiceState.phase === 'recording' }"
-          :aria-pressed="voiceState.phase === 'recording'"
-          :aria-label="voiceState.phase === 'recording' ? t.voiceStop : t.dictate"
-          :disabled="disconnected"
-          data-testid="voice-btn"
-          @click="emit('voiceTap')"
-        >
-          {{ voiceState.phase === 'recording' ? '■' : '🎤' }}
-        </button>
-
-        <button
-          v-if="showSendButton"
-          type="submit"
-          class="composer-btn"
-          :disabled="!canSubmit"
-          :aria-label="t.send"
-          data-testid="send-btn"
-        >
-          ↑
-        </button>
+        <!-- 麦克风 ↔ 发送：同格叠放，不引起输入框宽度跳动 -->
+        <div class="composer-toggle">
+          <Transition name="swap">
+            <button
+              v-if="showMicButton"
+              key="mic"
+              type="button"
+              class="composer-btn mic"
+              :class="{ recording: voiceState.phase === 'recording' }"
+              :aria-pressed="voiceState.phase === 'recording'"
+              :aria-label="voiceState.phase === 'recording' ? t.voiceStop : t.dictate"
+              :disabled="disconnected"
+              data-testid="voice-btn"
+              @click="emit('voiceTap')"
+            >
+              {{ voiceState.phase === 'recording' ? '■' : '🎤' }}
+            </button>
+            <button
+              v-else-if="showSendButton"
+              key="send"
+              type="submit"
+              class="composer-btn"
+              :disabled="!canSubmit"
+              :aria-label="t.send"
+              data-testid="send-btn"
+            >
+              ↑
+            </button>
+          </Transition>
+        </div>
       </form>
     </div>
 
     <!-- Whisper offline speech pack confirmation dialog -->
-    <div v-if="voiceState.needConfirmSize" class="modal-backdrop" @click.self="emit('voiceDismissDownload')">
-      <div class="modal-sheet" role="dialog" aria-modal="true">
-        <div class="modal-head">
-          <h2>{{ t.voiceHeading }}</h2>
-          <button type="button" class="btn-icon" :aria-label="t.close" @click="emit('voiceDismissDownload')">✕</button>
+    <Transition name="modal" appear>
+      <div v-if="voiceState.needConfirmSize" class="modal-backdrop" @click.self="emit('voiceDismissDownload')">
+        <div class="modal-sheet" role="dialog" aria-modal="true">
+          <div class="modal-head">
+            <h2>{{ t.voiceHeading }}</h2>
+            <button type="button" class="btn-icon sm" :aria-label="t.close" @click="emit('voiceDismissDownload')">✕</button>
+          </div>
+          <p style="font-size: 14.5px; color: var(--soft); line-height: 1.55">
+            {{ t.voiceIntro.replace('{size}', voiceState.needConfirmSize) }}
+          </p>
+          <button type="button" class="btn-primary" @click="emit('voiceConfirmDownload')">
+            {{ t.voiceGet }}
+          </button>
+          <button type="button" class="btn-secondary" @click="emit('voiceDismissDownload')">
+            {{ t.cancel }}
+          </button>
         </div>
-        <p style="font-size: 14.5px; color: var(--soft); line-height: 1.55">
-          {{ t.voiceIntro.replace('{size}', voiceState.needConfirmSize) }}
-        </p>
-        <button type="button" class="btn-primary" @click="emit('voiceConfirmDownload')">
-          {{ t.voiceGet }}
-        </button>
-        <button type="button" class="btn-secondary" @click="emit('voiceDismissDownload')">
-          {{ t.cancel }}
-        </button>
       </div>
-    </div>
+    </Transition>
   </main>
 </template>

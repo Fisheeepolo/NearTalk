@@ -65,50 +65,52 @@ function choosePhrase(item: PhrasePairItem): void {
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal-sheet phrase-sheet" role="dialog" aria-modal="true" :aria-label="t.travelPhrases">
-      <div class="modal-head">
-        <h2>{{ t.travelPhrases }}</h2>
-        <button type="button" class="btn-icon" :aria-label="t.close" @click="emit('close')">
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
-      <div class="lang-row">
-        <div class="lang-field">
-          <select v-model="from" :aria-label="`${t.language} A`">
-            <option v-for="option in langOptions" :key="`from-${option.tag}`" :value="option.tag">
-              {{ option.name }}
-            </option>
-          </select>
-        </div>
-        <button type="button" class="btn-icon swap-btn" aria-label="Swap languages" @click="swapLanguages">
-          <span aria-hidden="true">⇄</span>
-        </button>
-        <div class="lang-field">
-          <select v-model="to" :aria-label="`${t.language} B`">
-            <option v-for="option in langOptions" :key="`to-${option.tag}`" :value="option.tag">
-              {{ option.name }}
-            </option>
-          </select>
-        </div>
-      </div>
-      <input
-        v-model="query"
-        type="search"
-        class="phrase-search"
-        :placeholder="t.searchPhrases"
-        :aria-label="t.searchPhrases"
-      />
-      <ul class="phrase-list">
-        <li v-for="item in pairs" :key="item.index">
-          <button type="button" class="phrase-row" @click="choosePhrase(item)">
-            <span class="phrase-target" dir="auto">{{ item.target }}</span>
-            <span class="phrase-source" dir="auto">{{ item.source }}</span>
+  <Transition name="modal" appear>
+    <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
+      <section class="modal-sheet phrase-sheet" role="dialog" aria-modal="true" :aria-label="t.travelPhrases">
+        <div class="modal-head">
+          <h2>{{ t.travelPhrases }}</h2>
+          <button type="button" class="btn-icon sm" :aria-label="t.close" @click="emit('close')">
+            <span aria-hidden="true">×</span>
           </button>
-        </li>
-      </ul>
-    </section>
-  </div>
+        </div>
+        <div class="lang-row">
+          <div class="lang-field">
+            <select v-model="from" :aria-label="`${t.language} A`">
+              <option v-for="option in langOptions" :key="`from-${option.tag}`" :value="option.tag">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <button type="button" class="btn-icon sm swap-btn" aria-label="Swap languages" @click="swapLanguages">
+            <span aria-hidden="true">⇄</span>
+          </button>
+          <div class="lang-field">
+            <select v-model="to" :aria-label="`${t.language} B`">
+              <option v-for="option in langOptions" :key="`to-${option.tag}`" :value="option.tag">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+        </div>
+        <input
+          v-model="query"
+          type="search"
+          class="phrase-search"
+          :placeholder="t.searchPhrases"
+          :aria-label="t.searchPhrases"
+        />
+        <TransitionGroup name="fade-up" tag="ul" class="phrase-list">
+          <li v-for="item in pairs" :key="item.index">
+            <button type="button" class="phrase-row" @click="choosePhrase(item)">
+              <span class="phrase-target" dir="auto">{{ item.target }}</span>
+              <span class="phrase-source" dir="auto">{{ item.source }}</span>
+            </button>
+          </li>
+        </TransitionGroup>
+      </section>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -140,6 +142,7 @@ function choosePhrase(item: PhrasePairItem): void {
   flex: none;
   font-size: 18px;
   color: var(--brand);
+  margin: 0 -4px;
 }
 .phrase-search {
   flex: none;
@@ -168,6 +171,9 @@ function choosePhrase(item: PhrasePairItem): void {
   min-height: 0;
   flex: 1;
 }
+.phrase-list li {
+  display: flex;
+}
 .phrase-row {
   width: 100%;
   display: flex;
@@ -178,9 +184,6 @@ function choosePhrase(item: PhrasePairItem): void {
   gap: 3px;
   padding: 11px 14px;
   border-radius: 16px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-card);
   white-space: normal;
 }
 .phrase-target {
