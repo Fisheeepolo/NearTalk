@@ -61,6 +61,15 @@ function phone(...args) {
 }
 const capture = () => phone('exec-out', 'screencap', '-p')
 const ui = () => phone('exec-out', 'uiautomator', 'dump', '/dev/tty').toString()
+if (QR_IMG === '-') {
+  // UI Automator clips the bounds of a partially scrolled-off square to the viewport.
+  const qr = ui().match(/resource-id="[^"]+:id\/invite_qr_image"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+  assert(qr, 'Live invitation image missing on the first screen')
+  const width = +qr[3] - qr[1]
+  const height = +qr[4] - qr[2]
+  assert(width > 0 && height > 0 && Math.abs(width - height) <= 1, 'Live invitation image clipped')
+  console.log(`PASS: full QR image visible (${width}x${height})`)
+}
 const inviteUrl = decodeQrMacVision(QR_IMG)
 const webBase = process.env.NT_WEB_BASE || 'https://47.116.21.242/neartalk'
 assert(inviteUrl.startsWith(webBase + '/#R1:'), 'Unexpected QR content prefix')
