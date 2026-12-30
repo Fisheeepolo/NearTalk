@@ -700,6 +700,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             inviteRefreshBtn = v.findViewById(R.id.invite_refresh_btn);
             inviteNoticeText = v.findViewById(R.id.invite_notice_text);
             inviteAltBtn = v.findViewById(R.id.invite_alt_btn);
+            v.findViewById(R.id.invite_scroll).addOnLayoutChangeListener((scroll, x, y, r, b, ox, oy, or, ob) -> {
+                if (v != currentScreen || (b - y == ob - oy && r - x == or - ox)) return;
+                fitInviteCode(b - y);
+                styleInviteTabs(false);
+            });
 
             wireXmlClick(v.findViewById(R.id.invite_back_btn), 0, Motion.TAP, this::back);
             wireXmlClick(inviteTabOnline, 0, Motion.TAP, () -> {
@@ -718,6 +723,23 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
     }
 
+    private void fitInviteCode(int height) {
+        // The selected tab already names this mode. Keep the hint accessible
+        // below the code when the viewport cannot also fit it above the code.
+        LinearLayout card = (LinearLayout) inviteQrCard;
+        boolean compact = height < dp(408);
+        if (compact != (inviteQrHeading.getVisibility() == View.GONE)) {
+            inviteQrHeading.setVisibility(compact ? View.GONE : View.VISIBLE);
+            card.removeView(inviteQrSub);
+            card.addView(inviteQrSub, compact ? card.getChildCount() : 1);
+        }
+        LinearLayout.LayoutParams qr = (LinearLayout.LayoutParams) inviteQrImage.getLayoutParams();
+        qr.topMargin = compact ? 0 : dp(16);
+        // Allow for the card margin, top padding, and a small gap beneath the image.
+        qr.width = qr.height = Math.max(dp(144), Math.min(dp(232), height - dp(36)));
+        inviteQrImage.setLayoutParams(qr);
+    }
+
     private void switchInviteMode(InviteMode mode, boolean animate) {
         if (link != null) { link.close(); link = null; }
         page++;
@@ -726,6 +748,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         host = true;
         inviteMode = mode;
         guestInvite = (mode == InviteMode.BLE_GUEST);
+        ((ScrollView) currentScreen.findViewById(R.id.invite_scroll)).scrollTo(0, 0);
         styleInviteTabs(animate);
 
         if (mode == InviteMode.ONLINE) {
@@ -788,6 +811,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         for (int i = 0; i < tabs.length; i++) {
             boolean sel = modes[i] == inviteMode;
             if (sel) selected = tabs[i];
+            tabs[i].setSelected(sel);
             tabs[i].setTextColor(c(sel ? R.color.nt_primary : R.color.nt_soft));
             tabs[i].setTypeface(Typeface.create("sans-serif", sel ? Typeface.BOLD : Typeface.NORMAL));
         }
@@ -801,7 +825,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 lp.width = target.getWidth();
                 inviteTabIndicator.setLayoutParams(lp);
             }
-            float x = target.getLeft();
+            float x = target.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                    ? target.getRight() - ((View) target.getParent()).getWidth() : target.getLeft();
             inviteTabIndicator.animate().cancel();
             if (animate && !firstMeasure && Motion.enabled(this)) {
                 inviteTabIndicator.animate().translationX(x).setDuration(Motion.BASE)

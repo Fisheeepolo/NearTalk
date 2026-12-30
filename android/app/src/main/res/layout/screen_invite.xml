@@ -73,6 +73,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <TextView
@@ -84,7 +85,7 @@
                 android:ellipsize="end"
                 android:focusable="true"
                 android:gravity="center"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:stateListAnimator="@animator/press_icon"
@@ -102,7 +103,7 @@
                 android:ellipsize="end"
                 android:focusable="true"
                 android:gravity="center"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:stateListAnimator="@animator/press_icon"
@@ -119,7 +120,7 @@
                 android:ellipsize="end"
                 android:focusable="true"
                 android:gravity="center"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
                 android:stateListAnimator="@animator/press_icon"
@@ -130,6 +131,7 @@
     </FrameLayout>
 
     <ScrollView
+        android:id="@+id/invite_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="14dp"
@@ -144,112 +146,117 @@
             android:clipToPadding="false"
             android:orientation="vertical">
 
-            <!-- Loading state -->
-            <LinearLayout
-                android:id="@+id/invite_loading_box"
+            <!-- Overlay the fading loader so its removal never moves the code. -->
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_card"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="16dp"
-                android:visibility="gone">
-
-                <ProgressBar
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_marginEnd="12dp"
-                    android:indeterminateTint="@color/nt_primary"
-                    style="?android:attr/progressBarStyleSmall" />
-
-                <TextView
-                    android:id="@+id/invite_loading_text"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/nt_invite_creating"
-                    android:textColor="@color/nt_soft"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- QR card -->
-            <LinearLayout
-                android:id="@+id/invite_qr_card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_card"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:padding="18dp">
-
-                <TextView
-                    android:id="@+id/invite_qr_heading"
+                android:layout_height="wrap_content">
+                <!-- Loading state -->
+                <LinearLayout
+                    android:id="@+id/invite_loading_box"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center"
-                    android:text="@string/nt_invite_tab_online"
-                    android:textColor="@color/nt_ink"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:background="@drawable/bg_card"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="16dp"
+                    android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/invite_qr_sub"
+                    <ProgressBar
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_marginEnd="12dp"
+                        android:indeterminateTint="@color/nt_primary"
+                        style="?android:attr/progressBarStyleSmall" />
+
+                    <TextView
+                        android:id="@+id/invite_loading_text"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nt_invite_creating"
+                        android:textColor="@color/nt_soft"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- QR card -->
+                <LinearLayout
+                    android:id="@+id/invite_qr_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center"
-                    android:lineSpacingExtra="2dp"
-                    android:text="@string/nt_invite_online_hint"
-                    android:textColor="@color/nt_soft"
-                    android:textSize="12sp" />
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:padding="18dp">
 
-                <ImageView
-                    android:id="@+id/invite_qr_image"
-                    android:layout_width="232dp"
-                    android:layout_height="232dp"
-                    android:layout_marginTop="16dp"
-                    android:background="@drawable/bg_qr_surface"
-                    android:clipToOutline="true"
-                    android:contentDescription="@string/nt_home_scan"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter" />
+                    <TextView
+                        android:id="@+id/invite_qr_heading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="@string/nt_invite_tab_online"
+                        android:textColor="@color/nt_ink"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/invite_timer_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center"
-                    android:text="@string/nt_invite_waiting_sec"
-                    android:textColor="@color/nt_primary"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/invite_qr_sub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/nt_invite_online_hint"
+                        android:textColor="@color/nt_soft"
+                        android:textSize="12sp" />
 
-                <TextView
-                    android:id="@+id/invite_refresh_btn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_secondary_btn"
-                    android:clickable="true"
-                    android:elevation="1dp"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:minHeight="42dp"
-                    android:paddingStart="18dp"
-                    android:paddingTop="10dp"
-                    android:paddingEnd="18dp"
-                    android:paddingBottom="10dp"
-                    android:stateListAnimator="@animator/press_secondary"
-                    android:text="@string/nt_invite_refresh"
-                    android:textColor="@color/nt_ink"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </LinearLayout>
+                    <ImageView
+                        android:id="@+id/invite_qr_image"
+                        android:layout_width="232dp"
+                        android:layout_height="232dp"
+                        android:layout_marginTop="16dp"
+                        android:background="@drawable/bg_qr_surface"
+                        android:clipToOutline="true"
+                        android:contentDescription="@string/nt_home_scan"
+                        android:padding="10dp"
+                        android:scaleType="fitCenter" />
+
+                    <TextView
+                        android:id="@+id/invite_timer_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="@string/nt_invite_waiting_sec"
+                        android:textColor="@color/nt_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/invite_refresh_btn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_secondary_btn"
+                        android:clickable="true"
+                        android:elevation="1dp"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minHeight="42dp"
+                        android:paddingStart="18dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="18dp"
+                        android:paddingBottom="10dp"
+                        android:stateListAnimator="@animator/press_secondary"
+                        android:text="@string/nt_invite_refresh"
+                        android:textColor="@color/nt_ink"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </FrameLayout>
 
             <!-- Privacy / hint banner -->
             <TextView

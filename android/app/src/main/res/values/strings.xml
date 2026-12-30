@@ -17,7 +17,7 @@
     <string name="nt_home_pack_ready">Language pack ready</string>
     <string name="nt_home_pack_missing">Language pack missing</string>
     <!-- Invite mode -->
-    <string name="nt_invite_title">Invite the other phone</string>
+    <string name="nt_invite_title">Invite</string>
     <string name="nt_invite_tab_online">Online invite</string>
     <string name="nt_invite_tab_ble_guest">Bluetooth guest</string>
     <string name="nt_invite_tab_ble_app">Bluetooth app</string>
