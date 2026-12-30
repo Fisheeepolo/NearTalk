@@ -25,6 +25,7 @@ final class VoiceSettings {
     private TextView card,summary;
     private Button manage,remove;
     private ProgressBar progress;
+    private LinearLayout group;
 
     VoiceSettings(Context context,boolean chinese,ModelPack pack,VoiceCapture capture){
         this.context=context;zh=chinese;this.pack=pack;this.capture=capture;
@@ -49,7 +50,8 @@ final class VoiceSettings {
         LinearLayout row=new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);row.setBaselineAligned(false);
         row.setMinimumHeight(dp(56));row.setPadding(dp(14),dp(7),dp(12),dp(7));
-        row.setBackground(Sheet.ripple(dp(18),col(R.color.nt_surface)));
+        Surfaces.apply(row,Surfaces.Kind.SECONDARY,col(R.color.nt_surface),18,col(R.color.nt_line));
+        row.setClipChildren(false);row.setClipToPadding(false);
         row.addView(new Artwork(context,Artwork.WAVE,col(R.color.nt_brand)),dp(21),dp(21));
         TextView title=label(t("语音输入","Voice input"),15,col(R.color.nt_ink),true);
         title.setPadding(dp(10),0,dp(4),0);
@@ -58,7 +60,7 @@ final class VoiceSettings {
         card.setPadding(0,0,dp(6),0);
         row.addView(card,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
         row.addView(new Artwork(context,Artwork.NEXT,col(R.color.nt_soft)),dp(17),dp(17));
-        row.setFocusable(true);row.setOnClickListener(v->show());
+        row.setFocusable(true);row.setOnClickListener(v->{Motion.haptic(v,Motion.TAP);show();});
         update();
         return row;
     }
@@ -82,12 +84,23 @@ final class VoiceSettings {
             case READY,PREPARING,CHECKING->col(R.color.nt_brand);
             default->col(R.color.nt_soft);
         };
-        if(card!=null){card.setText(status());card.setTextColor(color);}
+        String status=status();
+        boolean preparing=pack.state()==ModelPack.State.PREPARING;
+        if(card!=null){
+            card.setTextColor(color);
+            // Download percentage changes every tick; only state changes cross-fade.
+            if(preparing)card.setText(status);else Motion.crossfadeText(card,status);
+        }
         if(summary==null)return;
-        summary.setText(status());summary.setTextColor(color);
-        progress.setVisibility(pack.state()==ModelPack.State.PREPARING?View.VISIBLE:View.GONE);
-        progress.setProgress(pack.progress());
-        manage.setEnabled(!pack.busy() || pack.state()==ModelPack.State.PREPARING);
+        summary.setTextColor(color);
+        if(preparing)summary.setText(status);else Motion.crossfadeText(summary,status);
+        int progressVisibility=preparing?View.VISIBLE:View.GONE;
+        if(progress.getVisibility()!=progressVisibility){
+            Motion.beginLayout(group);
+            progress.setVisibility(progressVisibility);
+        }
+        Motion.progress(progress,pack.progress());
+        Surfaces.setEnabled(manage,!pack.busy() || preparing);
         manage.setText(switch(pack.state()){
             case PREPARING->t("取消","Cancel");
             case READY->t("停用","Turn off");
@@ -96,13 +109,21 @@ final class VoiceSettings {
             default->pack.bundled()?t("离线恢复","Restore offline"):t("下载语音包","Download pack");
         });
         boolean primary=!pack.busy() && !pack.ready();
-        if(manage.isActivated()!=primary){
-            manage.setActivated(primary);
-            manage.setTextColor(primary?col(R.color.nt_primary_on):col(R.color.nt_brand));
-            manage.setBackground(Sheet.ripple(dp(15),primary?col(R.color.nt_primary):col(R.color.nt_rail)));
+        // Text and surface are applied every tick and again after Surfaces.setEnabled, which
+        // resets alpha; neither depends on the button's enabled state.
+        manage.setTextColor(primary?col(R.color.nt_primary_on):col(R.color.nt_brand));
+        Surfaces.apply(manage,primary?Surfaces.Kind.PRIMARY:Surfaces.Kind.SECONDARY,
+                primary?col(R.color.nt_primary):col(R.color.nt_rail),15,
+                primary?0:col(R.color.nt_line));
+        manage.setActivated(primary);
+        boolean enabled=!pack.busy() || preparing;
+        if(manage.isEnabled()!=enabled)Surfaces.setEnabled(manage,enabled);
+        else manage.setAlpha(enabled?1f:Surfaces.DISABLED_ALPHA);
+        int removeVisibility=!pack.busy() && pack.hasFiles()?View.VISIBLE:View.GONE;
+        if(remove.getVisibility()!=removeVisibility){
+            Motion.beginLayout(group);
+            remove.setVisibility(removeVisibility);
         }
-        manage.setAlpha(manage.isEnabled()?1f:.62f);
-        remove.setVisibility(!pack.busy() && pack.hasFiles()?View.VISIBLE:View.GONE);
     }
     private void toggle(Sheet sheet,String text,String key,boolean checked){
         Switch check=new Switch(context);
@@ -123,8 +144,9 @@ final class VoiceSettings {
         Sheet sheet=new Sheet(context,name());
         sheet.header.addView(sheet.button(t("完成","Done"),col(R.color.nt_brand),0x00000000,sheet.dialog::dismiss),
                 WRAP_CONTENT,WRAP_CONTENT);
-        LinearLayout group=new LinearLayout(context);
+        group=new LinearLayout(context);
         group.setOrientation(LinearLayout.VERTICAL);
+        group.setClipChildren(false);group.setClipToPadding(false);
         group.setPadding(dp(14),dp(14),dp(14),dp(14));
         group.setBackground(Sheet.round(dp(18),col(R.color.nt_surface_variant)));
         LinearLayout head=sheet.row();
@@ -149,7 +171,7 @@ final class VoiceSettings {
         update();
         panel=sheet.dialog;
         panel.setOnDismissListener(d->{
-            panel=null;summary=null;progress=null;remove=null;manage=null;
+            panel=null;summary=null;progress=null;remove=null;manage=null;group=null;
         });
         panel.show();
     }

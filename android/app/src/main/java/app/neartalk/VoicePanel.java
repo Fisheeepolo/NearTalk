@@ -39,7 +39,7 @@ final class VoicePanel implements VoiceButton.Listener {
     private final Handler timer=new Handler(Looper.getMainLooper());
     private final List<VoiceButton> keys=new ArrayList<>();
     private VoiceButton current;
-    private boolean foreground,closing,sliding,decoding,handsFree,requesting;
+    private boolean foreground,closing,sliding,decoding,handsFree,requesting,stripPulsing;
     private long since,screen,permissionScreen=-1;
     private AlertDialog overlay;
     private TextView strip;
@@ -73,11 +73,11 @@ final class VoicePanel implements VoiceButton.Listener {
     View options(){
         FrameLayout row=new FrameLayout(app);
         row.addView(new Artwork(app,Artwork.WAVE,app.getColor(R.color.nt_brand)),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
-        row.setBackground(Sheet.ripple(dp(24),0x00000000));
+        Surfaces.apply(row,Surfaces.Kind.ICON,0x00000000,24,0);
         row.setContentDescription(settings.name());
         row.setTooltipText(settings.name());
         row.setFocusable(true);
-        row.setOnClickListener(v->{cancel();settings.show();});
+        row.setOnClickListener(v->{Motion.haptic(v,Motion.TAP);cancel();settings.show();});
         return row;
     }
     View key(boolean shared,boolean primary,Supplier<String> tag,BooleanSupplier allowed,Predicate<String> confirm){
@@ -115,7 +115,16 @@ final class VoicePanel implements VoiceButton.Listener {
         strip.setBackground(Sheet.round(dp(18), warn ? app.getColor(R.color.nt_rose) : app.getColor(R.color.nt_rail)));
         strip.setText(text);
         strip.setContentDescription(description+" · "+t("点按取消","Tap to cancel"));
-        strip.setVisibility(View.VISIBLE);
+        if(strip.getVisibility()!=View.VISIBLE)Motion.show(strip,true);
+    }
+    private void pulseStrip(boolean on){
+        if(strip==null || stripPulsing==on)return;
+        stripPulsing=on;
+        if(on)Motion.pulse(strip);else Motion.stopPulse(strip);
+    }
+    private void hideStrip(){
+        pulseStrip(false);
+        if(strip!=null && strip.getVisibility()!=View.GONE)Motion.show(strip,false);
     }
     private void tick(){
         timer.removeCallbacksAndMessages(null);
@@ -159,13 +168,17 @@ final class VoicePanel implements VoiceButton.Listener {
             // moves the key under the pointer and can cause a false cancellation.
         }
         key.showHeld(true,false);
+        if(tap)Motion.haptic(key,Motion.TAP);
         if(onAvailability!=null)onAvailability.run();
         show(t("准备中…","Starting…"),false);
         capture.begin(key.tag(),settings.cantonese(),settings.preferPack(),new VoiceCapture.Events(){
             @Override public void ready(){since=SystemClock.elapsedRealtime();tick();}
             @Override public void decoding(){
                 decoding=true;
-                if(!sliding)show(t("识别中…","Transcribing…"),false);
+                if(!sliding){
+                    show(t("识别中…","Transcribing…"),false);
+                    pulseStrip(true);
+                }
             }
             @Override public void review(String text){
                 boolean canceled=sliding;
@@ -180,8 +193,13 @@ final class VoicePanel implements VoiceButton.Listener {
         if(current!=key)return;
         sliding=cancel;
         key.showHeld(true,cancel);
-        if(cancel)show(t("松开取消","Release to cancel"),true);
-        else if(decoding)show(t("识别中…","Transcribing…"),false);
+        if(cancel){
+            pulseStrip(false);
+            show(t("松开取消","Release to cancel"),true);
+        }else if(decoding){
+            show(t("识别中…","Transcribing…"),false);
+            pulseStrip(true);
+        }
         else if(since!=0)tick();
         else show(t("准备中…","Starting…"),false);
     }
@@ -196,7 +214,7 @@ final class VoicePanel implements VoiceButton.Listener {
     }
     private void reset(){
         timer.removeCallbacksAndMessages(null);
-        if(strip!=null)strip.setVisibility(View.GONE);
+        hideStrip();
         if(current!=null)current.showHeld(false,false);
         current=null;
         if(field!=null && !field.isEnabled())field.setEnabled(true);
@@ -248,6 +266,7 @@ final class VoicePanel implements VoiceButton.Listener {
             ScrollView area=new ScrollView(context);
             content=new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
+            content.setClipChildren(false);content.setClipToPadding(false);
             content.setPadding(dp(20),dp(16),dp(20),dp(18));
             area.addView(content,MATCH_PARENT,WRAP_CONTENT);
             dialog=new AlertDialog.Builder(context).setView(area).create();
@@ -265,8 +284,8 @@ final class VoicePanel implements VoiceButton.Listener {
             drawable.setCornerRadius(radius);drawable.setColor(color);
             return drawable;
         }
-        static RippleDrawable ripple(int radius,int color){
-            return new RippleDrawable(ColorStateList.valueOf(0x26007565),round(radius,color),round(radius,0xffffffff));
+        static RippleDrawable ripple(Context context,int radius,int color){
+            return new RippleDrawable(ColorStateList.valueOf(context.getColor(R.color.nt_ripple)),round(radius,color),round(radius,0xffffffff));
         }
         void add(View view,int margin){
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT);
@@ -275,6 +294,7 @@ final class VoicePanel implements VoiceButton.Listener {
         LinearLayout row(){
             LinearLayout layout=new LinearLayout(context);
             layout.setBaselineAligned(false);layout.setGravity(Gravity.CENTER_VERTICAL);
+            layout.setClipChildren(false);layout.setClipToPadding(false);
             return layout;
         }
         TextView label(String text,int size,int color,boolean bold){
@@ -285,14 +305,23 @@ final class VoicePanel implements VoiceButton.Listener {
         Button button(String caption,int ink,int fill,Runnable click){
             Button button=new Button(context,null,android.R.attr.borderlessButtonStyle);
             button.setAllCaps(false);button.setText(caption);button.setTextColor(ink);button.setTextSize(14);
-            button.setSingleLine(false);button.setTypeface(Typeface.DEFAULT_BOLD);button.setStateListAnimator(null);
-            button.setBackground(ripple(dp(15),fill));button.setPadding(dp(9),dp(9),dp(9),dp(9));
+            button.setSingleLine(false);button.setTypeface(Typeface.DEFAULT_BOLD);
+            Surfaces.Kind kind=fill==context.getColor(R.color.nt_primary)?Surfaces.Kind.PRIMARY
+                    :fill==0?Surfaces.Kind.GHOST:Surfaces.Kind.SECONDARY;
+            int border=kind==Surfaces.Kind.SECONDARY?context.getColor(R.color.nt_line):0;
+            // Surfaces.apply replaces the background and state list animator, so do not preset either.
+            Surfaces.apply(button,kind,fill,15,border);
+            button.setPadding(dp(9),dp(9),dp(9),dp(9));
             button.setMinHeight(dp(48));button.setMinWidth(dp(48));
-            button.setOnClickListener(v->click.run());
+            button.setOnClickListener(v->{
+                Motion.haptic(v,kind==Surfaces.Kind.PRIMARY?Motion.CONFIRM:Motion.TAP);
+                click.run();
+            });
             return button;
         }
         LinearLayout actions(Button first,Button second){
             LinearLayout row=row();
+            row.setClipChildren(false);row.setClipToPadding(false);
             row.addView(first,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,WRAP_CONTENT,1.2f);
             params.setMarginStart(dp(10));row.addView(second,params);
@@ -330,6 +359,8 @@ final class VoicePanel implements VoiceButton.Listener {
             if(!key.confirm.test(message)){
                 toast(t("暂时无法提交，原文已保留。","Not ready. Your draft is still here."));return;
             }
+            // Haptic feedback after the draft is accepted and the sheet is about to close.
+            Motion.haptic(app.getWindow().getDecorView(),Motion.CONFIRM);
             app.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(text.getWindowToken(),0);
             dialog.dismiss();
         });
