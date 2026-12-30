@@ -1,0 +1,31 @@
+server:
+  port: ${SERVER_PORT:18080}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+neartalk:
+  relay-enabled: ${NEARTALK_RELAY_ENABLED:true}
+  translation-enabled: ${NEARTALK_TRANSLATION_ENABLED:true}
+  invite-ttl-sec: ${NEARTALK_INVITE_TTL_SEC:90}
+  session-max-sec: ${NEARTALK_SESSION_MAX_SEC:3600}
+  idle-timeout-sec: ${NEARTALK_IDLE_TIMEOUT_SEC:600}
+  join-timeout-sec: ${NEARTALK_JOIN_TIMEOUT_SEC:5}
+  room-rate-limit-per-min: ${NEARTALK_ROOM_RATE_LIMIT:20}
+  translation-rate-limit-per-min: ${NEARTALK_TRANS_RATE_LIMIT:60}
+  same-phone-rate-limit-per-min: ${NEARTALK_SAME_PHONE_RATE_LIMIT:30}
+  translator-base-url: ${NEARTALK_TRANSLATOR_URL:http://127.0.0.1:18100}
+  translator-internal-token: ${NEARTALK_INTERNAL_TOKEN:}
+  translator-timeout-ms: ${NEARTALK_TRANSLATOR_TIMEOUT_MS:12000}
+  allowed-origins:
+    - https://47.116.21.242
+    - https://fisheeepolo.github.io
+    - http://127.0.0.1:5173
+    - http://localhost:5173
+    - http://127.0.0.1:4173
+    - http://localhost:4173
+    - http://127.0.0.1:8080
+    - http://localhost:8080
+
+logging:
+  level:
+    root: INFO
+    app.neartalk.relay: INFO

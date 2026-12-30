@@ -1,0 +1,17 @@
+[Unit]
+Description=NearTalk Relay & Translation Gateway (Spring Boot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/neartalk-relay
+EnvironmentFile=-/etc/neartalk/relay.env
+ExecStart=/usr/bin/java -Xms128m -Xmx320m -XX:+UseSerialGC -jar /opt/neartalk-relay/neartalk-relay.jar
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
