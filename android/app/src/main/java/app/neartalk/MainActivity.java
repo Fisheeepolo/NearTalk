@@ -331,10 +331,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         thread = null; input = null; send = null; sendSlot = null; speakButton = null; emptyState = null; chatScroll = null;
         composeWasBlank = true;
         scanHint = null; heading = null; detail = null; chatTitle = null; languageBar = null; packNotice = null;
-        root.setKeepScreenOn(inside);
     }
 
-    private void mountScreen(View next) {
+    private void mountScreen(View next, boolean keepAwake) {
         boolean forward = navForward;
         navForward = true;
         View leaving = currentScreen;
@@ -343,6 +342,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         root.getOverlay().clear();
         if (leaving == next) {
             currentScreen = next;
+            next.animate().cancel();
+            next.setAlpha(1f);
+            next.setTranslationX(0f);
+            root.setKeepScreenOn(keepAwake);
             return;
         }
         if (leaving != null && leaving == cachedHome) {
@@ -366,18 +369,25 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (next.getParent() == null) {
             root.addView(next, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
         }
-        if (leaving != null) {
-            Motion.screenIn(next, forward);
-        }
+        // A change to KEEP_SCREEN_ON can force a window relayout. Keep that
+        // work off the first frame and ignore any superseded transition.
+        if (leaving == null) root.setKeepScreenOn(keepAwake);
+        else Motion.screenIn(next, forward, () -> {
+            if (currentScreen == next) root.setKeepScreenOn(keepAwake);
+        });
     }
 
     private View inflateScreen(int layoutRes) {
         View v = getLayoutInflater().inflate(layoutRes, root, false);
-        mountScreen(v);
+        mountScreen(v, true);
         return v;
     }
 
     private LinearLayout page(boolean scrollable) {
+        return page(scrollable, inside);
+    }
+
+    private LinearLayout page(boolean scrollable, boolean keepAwake) {
         LinearLayout content = stack(false);
         View mounted;
         if (scrollable) {
@@ -392,7 +402,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
         int margin = dp(scrollable ? 20 : 14);
         content.setPadding(margin, dp(scrollable ? 12 : 6), margin, dp(scrollable ? 18 : 10));
-        mountScreen(mounted);
+        mountScreen(mounted, keepAwake);
         return content;
     }
 
@@ -480,7 +490,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             getLayoutInflater().inflate(R.layout.screen_home, cachedHome, true);
             wireHome(cachedHome);
         }
-        mountScreen(cachedHome);
+        mountScreen(cachedHome, false);
         packSummary = cachedHome.findViewById(R.id.home_status_bar);
         homeHeroBadge = cachedHome.findViewById(R.id.home_hero_badge);
         Motion.crossfadeText(cachedHome.findViewById(R.id.home_my_lang), Wire.display(language));
@@ -678,7 +688,6 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             guestInvite = (mode == InviteMode.BLE_GUEST);
 
             View v = inflateScreen(R.layout.screen_invite);
-            root.setKeepScreenOn(true);
             inviteTabIndicator = v.findViewById(R.id.invite_tab_indicator);
             inviteTabOnline = v.findViewById(R.id.invite_tab_online);
             inviteTabBleGuest = v.findViewById(R.id.invite_tab_ble_guest);
@@ -1010,8 +1019,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
     private void downloadCode() {
         inside = true;
-        LinearLayout l = page(true);
-        root.setKeepScreenOn(false);
+        LinearLayout l = page(true, false);
         top(l, s(R.string.nt_home_share_app));
         flex(l, new Space(this));
         line(l, t("扫码下载 NearTalk", "NearTalk for Android"), 22, c(R.color.nt_ink), true, 12);
@@ -1296,8 +1304,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private void languagePage() {
         settings = true;
         inside = true;
-        LinearLayout l = page(false);
-        root.setKeepScreenOn(false);
+        LinearLayout l = page(false, false);
         top(l, s(R.string.nt_settings_title));
         ScrollView list = new ScrollView(this);
         list.setVerticalScrollBarEnabled(false);
@@ -2089,7 +2096,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (next == null || !language.equals(next.tags[0]) || !partnerLanguage().equals(next.tags[1])) {
             next = new SharedConversation();
         }
-        mountScreen(next.screen);
+        mountScreen(next.screen, true);
         shared = next;
         next.bind();
     }
@@ -2751,8 +2758,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             languagePage();
             return;
         }
-        LinearLayout l = page(true);
-        root.setKeepScreenOn(false);
+        LinearLayout l = page(true, false);
         top(l, "NearTalk");
         flex(l, new Space(this));
         boolean left = p == BleLink.Problem.LEFT;

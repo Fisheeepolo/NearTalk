@@ -121,17 +121,18 @@ final class Motion {
                 }).start();
     }
 
-    static void screenIn(View entering, boolean forward) {
+    static void screenIn(View entering, boolean forward, Runnable onEntered) {
         // cancel() also drops the old removal action when home is reused mid-flight.
         entering.animate().cancel();
         if (!enabled(entering.getContext())) {
             finishScreen(entering);
+            onEntered.run();
             return;
         }
         entering.setTranslationX(screenTravel(entering, forward ? 1f : -1f));
         entering.setAlpha(0f);
         entering.animate().translationX(0f).alpha(1f).setDuration(SCREEN_IN)
-                .setInterpolator(decelerate()).start();
+                .setInterpolator(decelerate()).withEndAction(onEntered).start();
     }
 
     private static void finishScreen(View v) {

@@ -38,12 +38,29 @@ def home_button():
     raise RuntimeError('Start with the face-to-face button visible on Home')
 
 
-def run(label):
+def check_awake(expected):
+    """Optional on Android versions that show textual window flags in dumpsys."""
+    require_app()
+    windows = adb('shell', 'dumpsys', 'window', 'windows').decode()
+    for window in re.split(r'(?m)^\s*Window #\d+ ', windows):
+        if PACKAGE + '/app.neartalk.MainActivity' not in window.partition('\n')[0]:
+            continue
+        flags = re.search(r'(?m)^\s*fl=(.*)$', window)
+        if flags and 'HARDWARE_ACCELERATED' in flags[1]:
+            if ('KEEP_SCREEN_ON' in flags[1].split()) != expected:
+                raise RuntimeError(f'Expected KEEP_SCREEN_ON={expected}')
+            return
+    raise RuntimeError('Window flags unavailable on this system')
+
+
+def run(label, check_window=False):
     if not re.fullmatch(r'[a-zA-Z0-9_-]+', label):
         raise ValueError('Use letters, digits, hyphens or underscores for the label')
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / ('android-' + label + '.txt')
     initial = home_button()
+    if check_window:
+        check_awake(False)
     adb('shell', 'dumpsys', 'gfxinfo', PACKAGE, 'reset')
     for iteration in range(5):
         point = home_button()
@@ -56,9 +73,13 @@ def run(label):
         nodes = visible_nodes()
         if not any(n.get('class') == 'android.widget.EditText' for n in nodes):
             raise RuntimeError('Face-to-face editor missing')
+        if check_window:
+            check_awake(True)
         require_app()
         adb('shell', 'input', 'keyevent', '4')
         time.sleep(.9)
+        if check_window:
+            check_awake(False)
     if home_button() != initial:
         raise RuntimeError('Final home position changed')
     result = adb('shell', 'dumpsys', 'gfxinfo', PACKAGE, 'framestats')
@@ -73,4 +94,6 @@ def run(label):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('label', help='Evidence filename suffix, e.g. top or scrolled')
-    run(parser.parse_args().label)
+    parser.add_argument('--check-awake', action='store_true', help='Also verify the active window stays awake only while interpreting')
+    args = parser.parse_args()
+    run(args.label, args.check_awake)
