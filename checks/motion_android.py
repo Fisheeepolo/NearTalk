@@ -45,8 +45,12 @@ def check_awake(expected):
     for window in re.split(r'(?m)^\s*Window #\d+ ', windows):
         if PACKAGE + '/app.neartalk.MainActivity' not in window.partition('\n')[0]:
             continue
-        flags = re.search(r'(?m)^\s*fl=(.*)$', window)
-        if flags and 'HARDWARE_ACCELERATED' in flags[1]:
+        # A dialog may share the activity title. Select the base window by type,
+        # independent of whether this dump lists hardware acceleration.
+        if not re.search(r'\bty=BASE_APPLICATION\b', window):
+            continue
+        flags = re.search(r'(?m)^[ \t]*fl=(.+)$', window)
+        if flags and re.fullmatch(r'[A-Z_0-9 \t]+', flags[1]) and re.search('[A-Z]', flags[1]):
             if ('KEEP_SCREEN_ON' in flags[1].split()) != expected:
                 raise RuntimeError(f'Expected KEEP_SCREEN_ON={expected}')
             return
