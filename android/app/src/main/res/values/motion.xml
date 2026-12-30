@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NearTalk motion constants (mirrors app.neartalk.Motion) and view tags for running animators. -->
+<resources>
+    <!-- Durations in ms -->
+    <integer name="motion_press_in">90</integer>
+    <integer name="motion_press_out">220</integer>
+    <integer name="motion_fast">150</integer>
+    <integer name="motion_base">240</integer>
+    <integer name="motion_screen_in">300</integer>
+    <integer name="motion_screen_out">200</integer>
+    <integer name="motion_sheet_in">320</integer>
+    <integer name="motion_sheet_out">220</integer>
+
+    <!-- View tags: keyed with setTag(id, value) so a new animation on the same view cancels the previous one. -->
+    <item name="motion_tag_state" type="id" />
+    <item name="motion_tag_secondary" type="id" />
+    <item name="motion_tag_swap_out" type="id" />
+    <item name="motion_tag_swap_in" type="id" />
+    <item name="motion_tag_pulse" type="id" />
+    <item name="motion_tag_banner" type="id" />
+</resources>

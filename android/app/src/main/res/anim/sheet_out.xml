@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom sheet exit: slide down one full height (0 -> 100%) while fading out, 220 ms, accelerate. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="220"
+    android:interpolator="@android:interpolator/linear"
+    android:shareInterpolator="false">
+    <translate
+        android:duration="220"
+        android:fromYDelta="0"
+        android:interpolator="@android:interpolator/fast_out_linear_in"
+        android:toYDelta="100%p" />
+    <alpha
+        android:duration="220"
+        android:fromAlpha="1.0"
+        android:interpolator="@android:interpolator/fast_out_linear_in"
+        android:toAlpha="0.0" />
+</set>

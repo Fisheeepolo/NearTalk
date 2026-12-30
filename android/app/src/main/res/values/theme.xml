@@ -17,5 +17,30 @@
         <item name="android:textColorPrimary">@color/nt_ink</item>
         <item name="android:textColorSecondary">@color/nt_soft</item>
         <item name="android:backgroundDimAmount">0.40</item>
+        <item name="android:windowAnimationStyle">@style/NearDialogAnim</item>
+    </style>
+
+    <!-- UI-A window animations (durations/curves in 前端动效与质感优化方案 §2). -->
+    <style name="NearDialogAnim" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/dialog_out</item>
+    </style>
+    <!-- Use for bottom sheets (e.g. language picker): slides up from the bottom edge. -->
+    <style name="NearSheetAnim" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
+    </style>
+    <!-- Use with android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen for the large display. -->
+    <style name="NearFullscreen" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/nt_page</item>
+        <item name="android:windowAnimationStyle">@style/NearFullscreenAnim</item>
+    </style>
+    <style name="NearFullscreenAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/fade_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/fade_out</item>
+        <item name="android:windowEnterAnimation">@anim/fade_in</item>
+        <item name="android:windowExitAnimation">@anim/fade_out</item>
     </style>
 </resources>

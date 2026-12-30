@@ -4,6 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/nt_page"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical"
     android:paddingStart="20dp"
     android:paddingTop="16dp"
@@ -28,6 +30,7 @@
             android:maxLines="1"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
+            android:stateListAnimator="@animator/press_icon"
             android:text="@string/nt_settings_back"
             android:textColor="@color/nt_soft"
             android:textSize="12sp" />
@@ -62,10 +65,12 @@
         android:layout_weight="1"
         android:background="@drawable/bg_result_card"
         android:clickable="true"
+        android:elevation="1.5dp"
         android:focusable="true"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="24dp"
+        android:stateListAnimator="@animator/press_secondary">
 
         <TextView
             android:id="@+id/large_lang_label"
@@ -113,6 +118,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -124,6 +131,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_primary_btn"
             android:clickable="true"
+            android:elevation="3dp"
             android:focusable="true"
             android:gravity="center"
             android:minHeight="50dp"
@@ -131,6 +139,7 @@
             android:paddingTop="14dp"
             android:paddingEnd="12dp"
             android:paddingBottom="14dp"
+            android:stateListAnimator="@animator/press_primary"
             android:text="@string/nt_local_rotate"
             android:textColor="@color/nt_primary_on"
             android:textSize="14sp"
@@ -143,6 +152,7 @@
             android:layout_marginEnd="6dp"
             android:background="@drawable/bg_secondary_btn"
             android:clickable="true"
+            android:elevation="1dp"
             android:focusable="true"
             android:gravity="center"
             android:minWidth="52dp"
@@ -151,6 +161,7 @@
             android:paddingTop="14dp"
             android:paddingEnd="12dp"
             android:paddingBottom="14dp"
+            android:stateListAnimator="@animator/press_secondary"
             android:text="A-"
             android:textColor="@color/nt_ink"
             android:textSize="15sp"
@@ -163,6 +174,7 @@
             android:layout_height="wrap_content"
             android:background="@drawable/bg_secondary_btn"
             android:clickable="true"
+            android:elevation="1dp"
             android:focusable="true"
             android:gravity="center"
             android:minWidth="52dp"
@@ -171,6 +183,7 @@
             android:paddingTop="14dp"
             android:paddingEnd="12dp"
             android:paddingBottom="14dp"
+            android:stateListAnimator="@animator/press_secondary"
             android:text="A+"
             android:textColor="@color/nt_ink"
             android:textSize="15sp"

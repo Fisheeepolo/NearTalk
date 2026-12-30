@@ -25,4 +25,13 @@
     <color name="nt_qr_bg">#FFFFFF</color>
     <color name="nt_banner_bg">#FFF0D5</color>
     <color name="nt_banner_ink">#9C570F</color>
+
+    <!-- UI-A motion & surface tokens (appended; see 前端动效与质感优化方案 §2–3). -->
+    <color name="nt_ripple">#1F055B4C</color>
+    <color name="nt_ripple_on_primary">#33FFFFFF</color>
+    <color name="nt_primary_top">#0B6E5C</color>
+    <color name="nt_highlight">#2EFFFFFF</color>
+    <color name="nt_shadow_primary">#8C055B4C</color>
+    <color name="nt_shadow_ink">#26142F2A</color>
+    <color name="nt_scrim">#66142F2A</color>
 </resources>
