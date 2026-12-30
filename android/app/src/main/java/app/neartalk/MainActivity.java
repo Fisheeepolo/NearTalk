@@ -60,6 +60,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private View send, sendSlot, speakButton, emptyState, chatTitle, languageBar, packNotice;
     private View currentScreen, inviteTabIndicator;
     private FrameLayout cachedHome;
+    private ThemeChange themeChange;
+    private ScrollView settingsScroll;
     private boolean navForward = true, composeWasBlank = true, imeAnimating;
     private long lastRoundTrip = -1, page, lastForeign;
     private int transSeq;
@@ -91,6 +93,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        themeChange = new androidx.lifecycle.ViewModelProvider(this).get(ThemeChange.class);
         String uiTag = AppPrefs.uiLanguage(this);
         zh = uiTag.startsWith("zh");
         Locale locale = getResources().getConfiguration().getLocales().get(0);
@@ -323,6 +326,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (opusEngine != null) opusEngine.release();
         opusStatus = null; opusProgress = null; saveChoice = null; alternateChoice = null;
         packLabels.clear(); packSummary = null; settingsStatus = null;
+        settingsScroll = null;
         homeHeroBadge = null; chatBanner = null; chatOnlineToggleBtn = null;
         inviteLoadingBox = null; inviteQrCard = null; inviteRefreshBtn = null;
         inviteLoadingText = null; inviteQrHeading = null; inviteQrSub = null; inviteTimerText = null;
@@ -516,8 +520,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
         langBtn.setText(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)));
         String theme = s(dark ? R.string.nt_settings_theme_light : R.string.nt_settings_theme_dark);
-        String icon = dark ? "☀" : "🌙";
-        themeBtn.setText(icon + " " + theme);
+        themeBtn.setText(theme);
+        themeBtn.setCompoundDrawablesRelativeWithIntrinsicBounds(dark ? R.drawable.ic_sun : R.drawable.ic_moon, 0, 0, 0);
+        themeBtn.setCompoundDrawablePadding(dp(6));
+        themeBtn.setTextColor(c(R.color.nt_brand));
         themeBtn.setContentDescription(theme);
         TextView brand = v.findViewById(R.id.home_brand);
         // Reserve the logo and margins even when the activity survives rotation.
@@ -526,15 +532,15 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         themeBtn.measure(0, 0);
         langBtn.measure(0, 0);
         if (brandWidth + themeBtn.getMeasuredWidth() + langBtn.getMeasuredWidth() > available) {
-            themeBtn.setText(icon);
-            themeBtn.setPadding(0, 0, 0, 0);
-            themeBtn.setWidth(dp(40));
-            langBtn.setMaxWidth(Math.max(dp(64), available - brandWidth - dp(40)));
+            themeBtn.setText("");
+            themeBtn.setCompoundDrawablePadding(0);
+            themeBtn.setPaddingRelative(dp(13), 0, dp(13), 0);
+            themeBtn.setMinWidth(dp(44));
+            themeBtn.setWidth(dp(44));
+            langBtn.setPaddingRelative(dp(8), dp(6), dp(8), dp(6));
+            langBtn.setMaxWidth(Math.max(dp(56), available - brandWidth - dp(44)));
         }
-        wireXmlClick(themeBtn, 0, Motion.TAP, () -> {
-            AppPrefs.setThemeMode(this, dark ? "light" : "dark");
-            recreate();
-        });
+        wireXmlClick(themeBtn, 0, Motion.TAP, () -> changeTheme(dark ? "light" : "dark"));
 
         wireXmlClick(langBtn, 0, Motion.TAP, this::showUiLanguageDialog);
 
@@ -672,7 +678,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             d.getWindow().setBackgroundDrawable(new ColorDrawable(c(R.color.nt_page)));
             d.getWindow().setLayout(MATCH_PARENT, MATCH_PARENT);
         }
-        Motion.popIn(rotateZone);
+        // The dialog window already fades in. Keep text still while it becomes readable.
     }
 
     // ====================== INVITE SCREEN (Online / BLE Guest / BLE App) ======================
@@ -861,7 +867,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 if (page != token || inviteTimerText == null) return;
                 long seconds = Math.max(0, (until - SystemClock.elapsedRealtime() + 999) / 1000);
                 if (seconds > 0) {
-                    Motion.crossfadeText(inviteTimerText, s(R.string.nt_invite_waiting_sec, seconds));
+                    inviteTimerText.setText(s(R.string.nt_invite_waiting_sec, seconds));
                     main.postDelayed(this, Math.max(1, until - SystemClock.elapsedRealtime() - (seconds - 1) * 1000));
                 } else {
                     Motion.crossfadeText(inviteTimerText, s(R.string.nt_invite_expired));
@@ -1057,7 +1063,20 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         opus.watch(opusListener);
         packs = new OfflinePacks(this);
         packs.observe(this::packStatus);
-        home();
+        if (themeChange.pending) {
+            homePartner = themeChange.partner;
+            serverReachable = themeChange.relayAvailable;
+            serverTransAvailable = themeChange.translationAvailable;
+            if (themeChange.editingLanguage != null) {
+                editingLanguage = themeChange.editingLanguage;
+                editingTrips.addAll(themeChange.editingTrips);
+                languagePage();
+                int offset = themeChange.scrollY;
+                ScrollView list = settingsScroll;
+                OneShotPreDrawListener.add(list, () -> list.scrollTo(0, offset));
+            } else home();
+            themeChange.reveal(root);
+        } else home();
         packs.refresh(() -> {
             modelsChecked = true;
             if (saveRequested) packs.enqueue(selected(language, trips), false, false);
@@ -1268,7 +1287,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 } else {
                     languagePage();
                 }
-            }), dp(42), dp(42), 0);
+            }), dp(44), dp(44), 0);
             row.setBackground(shape(c(R.color.nt_surface), 16, c(R.color.nt_line)));
         }
         return row;
@@ -1306,7 +1325,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         inside = true;
         LinearLayout l = page(false, false);
         top(l, s(R.string.nt_settings_title));
-        ScrollView list = new ScrollView(this);
+        ScrollView list = settingsScroll = new ScrollView(this);
         list.setVerticalScrollBarEnabled(false);
         LinearLayout panel = stack(false);
         panel.setPadding(dp(1), 0, dp(1), dp(12));
@@ -1372,6 +1391,21 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         packStatus();
     }
 
+    private void changeTheme(String mode) {
+        if (themeChange.pending || mode.equals(AppPrefs.themeMode(this))) return;
+        themeChange.partner = homePartner;
+        themeChange.relayAvailable = serverReachable;
+        themeChange.translationAvailable = serverTransAvailable;
+        if (settings && settingsScroll != null) {
+            themeChange.editingLanguage = editingLanguage;
+            themeChange.editingTrips.addAll(editingTrips);
+            themeChange.scrollY = settingsScroll.getScrollY();
+        }
+        themeChange.capture(root);
+        AppPrefs.setThemeMode(this, mode);
+        recreate();
+    }
+
     private void showThemeDialog() {
         String[] labels = {s(R.string.nt_settings_theme_system), s(R.string.nt_settings_theme_light), s(R.string.nt_settings_theme_dark)};
         String[] values = {"system", "light", "dark"};
@@ -1379,9 +1413,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         dialog = new AlertDialog.Builder(this)
                 .setTitle(s(R.string.nt_settings_theme))
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    AppPrefs.setThemeMode(this, values[which]);
                     d.dismiss();
-                    recreate();
+                    changeTheme(values[which]);
                 })
                 .setNegativeButton(s(R.string.nt_settings_cancel), null)
                 .show();
@@ -1856,7 +1889,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             chatOnlineToggleBtn = label(onlineTransInSession ? "🌐" : "📱", 14, c(R.color.nt_brand), true);
             chatOnlineToggleBtn.setContentDescription(s(onlineTransInSession ? R.string.nt_local_online_mode : R.string.nt_local_offline_mode));
             chatOnlineToggleBtn.setGravity(Gravity.CENTER);
-            chatOnlineToggleBtn.setPadding(dp(10), dp(7), dp(10), dp(7));
+            chatOnlineToggleBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
+            chatOnlineToggleBtn.setMinWidth(dp(44));
+            chatOnlineToggleBtn.setMinHeight(dp(44));
             clickable(chatOnlineToggleBtn, c(R.color.nt_rail), 18, c(R.color.nt_line), () -> {
                 if (relayDisconnected || link == null) return;
                 onlineTransInSession = !onlineTransInSession;
@@ -1882,6 +1917,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         leave.setGravity(Gravity.CENTER);
         clickable(leave, c(R.color.nt_surface), 20, c(R.color.nt_line), this::back);
         leave.setPadding(dp(12), dp(8), dp(12), dp(8));
+        leave.setMinHeight(dp(44));
+        leave.setMinWidth(dp(52));
         add(h, leave, WRAP_CONTENT, WRAP_CONTENT, 0);
 
         LinearLayout topBar = stack(false);
@@ -2118,7 +2155,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             LinearLayout l = screen;
             l.setPadding(dp(14), dp(6), dp(14), dp(10));
             LinearLayout title = stack(true);
-            add(title, iconButton(Artwork.BACK, s(R.string.nt_settings_back), MainActivity.this::back), dp(42), dp(46), 0);
+            add(title, iconButton(Artwork.BACK, s(R.string.nt_settings_back), MainActivity.this::back), dp(44), dp(46), 0);
             TextView name = label(s(R.string.nt_local_title), 18, c(R.color.nt_ink), true);
             name.setMinHeight(dp(46));
             name.setGravity(Gravity.CENTER_VERTICAL);
@@ -2126,6 +2163,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
             modePill = label(useOnline ? s(R.string.nt_local_online_mode) : s(R.string.nt_local_offline_mode), 11, c(R.color.nt_brand), true);
             modePill.setPadding(dp(10), dp(6), dp(10), dp(6));
+            modePill.setMinHeight(dp(44));
+            modePill.setGravity(Gravity.CENTER);
             clickable(modePill, c(R.color.nt_rail), 14, c(R.color.nt_line), () -> {
                 useOnline = !useOnline;
                 if (!useOnline) {
@@ -2145,7 +2184,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                     modePill.getPaint().measureText(s(R.string.nt_local_offline_mode)));
             float textWidth = modeWidth + name.getPaint().measureText(name.getText().toString());
             int screenWidth = dp(Math.min(540, getResources().getConfiguration().smallestScreenWidthDp));
-            boolean split = textWidth + dp(28 + 42 + 8 + 20 + 4 + 42 + 44 + 42) > screenWidth;
+            boolean split = textWidth + dp(28 + 44 + 8 + 20 + 4 + 44 * 3) > screenWidth;
             LinearLayout tools = title;
             if (split) {
                 LinearLayout header = stack(false);
@@ -2160,7 +2199,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 titleRow = add(l, title, MATCH_PARENT, WRAP_CONTENT, 0);
             }
             space(tools, 4);
-            add(tools, iconButton(Artwork.BOOK, s(R.string.nt_phrases_title), () -> { voice.cancel(); showPhrases(tags[0], tags[1]); }), dp(42), dp(46), 0);
+            add(tools, iconButton(Artwork.BOOK, s(R.string.nt_phrases_title), () -> { voice.cancel(); showPhrases(tags[0], tags[1]); }), dp(44), dp(46), 0);
             add(tools, voice.options(), dp(44), dp(46), 0);
             clearAction = iconButton(Artwork.TRASH, s(R.string.nt_local_clear), () -> {
                 voice.cancel();
@@ -2170,7 +2209,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                         .setPositiveButton(s(R.string.nt_local_clear), (d, w) -> reset())
                         .setNegativeButton(s(R.string.nt_settings_cancel), null).show();
             });
-            add(tools, clearAction, dp(42), dp(46), 0);
+            add(tools, clearAction, dp(44), dp(46), 0);
             clearAction.setVisibility(View.GONE);
 
             LinearLayout languages = stack(true);
@@ -2566,7 +2605,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                     }
                     if (showResultFirst) {
                         TextView bigBtn = label(s(R.string.nt_local_enlarge), 11, c(R.color.nt_brand), true);
-                        bigBtn.setPadding(dp(8), dp(3), dp(8), dp(3));
+                        bigBtn.setGravity(Gravity.CENTER);
+                        bigBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+                        bigBtn.setMinHeight(dp(44));
                         clickable(bigBtn, c(R.color.nt_rail), 10, 0, () -> showLargeDisplay(result, original, Wire.display(toLang)));
                         add(actionRow, bigBtn, WRAP_CONTENT, WRAP_CONTENT, 0);
                     }

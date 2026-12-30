@@ -38,15 +38,15 @@ final class Motion {
             SCREEN_IN = 300, SCREEN_OUT = 200, SHEET_IN = 320, SHEET_OUT = 220;
     static final int TAP = 0, CONFIRM = 1, REJECT = 2, LONG = 3;
 
-    private static final float SCREEN_TRAVEL = 24f;  // dp, shared X axis
+    private static final float SCREEN_TRAVEL = 16f;  // dp, shared X axis
     private static final float SHOW_TRAVEL = 6f;     // dp
-    private static final float BUBBLE_TRAVEL = 10f;  // dp
-    private static final float BUBBLE_FROM = 0.96f;
-    private static final float SWAP_FROM = 0.6f;
-    private static final float POP_FROM = 0.94f;
+    private static final float BUBBLE_TRAVEL = 5f;  // dp
+    private static final float BUBBLE_FROM = 0.99f;
+    private static final float SWAP_FROM = 0.96f;
+    private static final float POP_FROM = 0.985f;
     private static final long TEXT_OUT = 75, TEXT_IN = 120;
     private static final long PULSE_HALF = 450;      // 900 ms round trip
-    private static final float PULSE_MIN = 0.45f;
+    private static final float PULSE_MIN = 0.72f;
 
     private static final Property<View, Float> SCALE_X = new FloatProperty<View>("scaleX") {
         @Override public Float get(View v) { return v.getScaleX(); }
@@ -96,8 +96,8 @@ final class Motion {
 
     /**
      * Page transition, shared X axis. forward=true (going to the next level): the old page
-     * slides out to -24dp while fading out (200 ms, accelerate) and the new page slides in
-     * from +24dp ({@link #screenIn}); forward=false mirrors the direction. RTL mirrors X.
+     * slides out to -16dp while fading out (200 ms, accelerate) and the new page slides in
+     * from +16dp ({@link #screenIn}); forward=false mirrors the direction. RTL mirrors X.
      */
     static void screenOut(final View leaving, final boolean forward, final Runnable removed) {
         if (leaving == null) {
@@ -216,7 +216,7 @@ final class Motion {
 
     /**
      * New message bubble: pivot at the bottom edge on the sender's side (mine = end side, RTL
-     * mirrors), scale 0.96->1, translationY 10dp->0, alpha 0->1, BASE, decelerate.
+     * mirrors), scale 0.99->1, translationY 5dp->0, alpha 0->1, BASE, decelerate.
      */
     static void bubbleIn(final View bubble, final boolean mine) {
         if (bubble == null) return;
@@ -252,8 +252,7 @@ final class Motion {
     // ================================================================ send <-> mic swap
 
     /**
-     * out shrinks to 0.6 and fades out (FAST, standard), then GONE; in becomes VISIBLE at 0.6
-     * and springs back to 1 (PRESS_OUT, spring) while fading in (FAST, decelerate).
+     * Crossfade in place so typing never causes a large bounce in the composer.
      */
     static void swap(final View out, final View in) {
         if (out == null && in == null) return;
@@ -302,25 +301,25 @@ final class Motion {
         in.setScaleX(SWAP_FROM);
         in.setScaleY(SWAP_FROM);
         in.setAlpha(0f);
-        ObjectAnimator bounce = ObjectAnimator.ofPropertyValuesHolder(in,
+        ObjectAnimator scaleIn = ObjectAnimator.ofPropertyValuesHolder(in,
                 PropertyValuesHolder.ofFloat(SCALE_X, SWAP_FROM, 1f),
                 PropertyValuesHolder.ofFloat(SCALE_Y, SWAP_FROM, 1f));
-        bounce.setDuration(PRESS_OUT);
-        bounce.setInterpolator(spring());
-        bounce.addListener(new AnimatorListenerAdapter() {
+        scaleIn.setDuration(FAST);
+        scaleIn.setInterpolator(decelerate());
+        scaleIn.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator a) {
                 in.setScaleX(1f);
                 in.setScaleY(1f);
             }
         });
-        ci.running.add(bounce);
+        ci.running.add(scaleIn);
         ci.running.add(animate(in, View.ALPHA, 0f, 1f, FAST, decelerate(), () -> in.setAlpha(1f)));
         for (Animator a : ci.running) a.start();
     }
 
     // ================================================================ pop in (QR, result card)
 
-    /** QR code / result card appear: scale 0.94->1 + alpha 0->1, SHEET_IN, decelerate, centred. */
+    /** QR code / result card appear: scale 0.985->1 + alpha 0->1, SHEET_IN, decelerate, centred. */
     static void popIn(final View v) {
         if (v == null) return;
         Cancelable c = begin(v);
@@ -405,7 +404,7 @@ final class Motion {
 
     // ================================================================ waiting pulse
 
-    /** "Translating" breath: alpha 1 <-> 0.45, 900 ms per round trip, forever. */
+    /** "Translating" breath: alpha 1 <-> 0.72, 900 ms per round trip, forever. */
     static void pulse(final View v) {
         if (v == null) return;
         Cancelable c = begin(v);

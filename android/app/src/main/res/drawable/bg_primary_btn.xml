@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Primary button (17dp radius). Same spec as Surfaces.button(c, PRIMARY, nt_primary, 17, 0):
-  vertical nt_primary_top -> nt_primary fill, 1dp top-edge highlight drawn with an inset
-  (material 3 style: only the inner top edge is visible, 17dp from the ends, 1dp tall, so the
-  highlight follows the corner radius), white 20% ripple masked to the rounded rectangle.
--->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="@color/nt_ripple_on_primary">
+    android:color="@color/nt_ripple_on_primary_pressed">
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
             <solid android:color="@android:color/white" />
@@ -14,12 +8,13 @@
         </shape>
     </item>
     <item>
-        <layer-list>
+        <layer-list android:paddingMode="stack">
             <item>
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="270"
-                        android:endColor="@color/nt_primary"
+                        android:centerColor="@color/nt_primary"
+                        android:endColor="@color/nt_primary_foot"
                         android:startColor="@color/nt_primary_top"
                         android:type="linear" />
                     <corners android:radius="17dp" />
@@ -27,11 +22,28 @@
             </item>
             <item
                 android:gravity="top|fill_horizontal"
-                android:height="1dp"
-                android:left="13dp"
-                android:right="13dp">
+                android:left="17dp"
+                android:right="17dp"
+                android:height="1dp">
                 <shape android:shape="rectangle">
-                    <solid android:color="@color/nt_highlight" />
+                    <gradient
+                        android:angle="270"
+                        android:endColor="#00FFFFFF"
+                        android:startColor="@color/nt_highlight"
+                        android:type="linear" />
+                </shape>
+            </item>
+            <item
+                android:gravity="bottom|fill_horizontal"
+                android:left="17dp"
+                android:right="17dp"
+                android:height="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:endColor="@color/nt_rim_dark"
+                        android:startColor="#00000000"
+                        android:type="linear" />
                 </shape>
             </item>
         </layer-list>

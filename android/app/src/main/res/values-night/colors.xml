@@ -34,4 +34,14 @@
     <color name="nt_shadow_primary">#994C7DF7</color>
     <color name="nt_shadow_ink">#80000000</color>
     <color name="nt_scrim">#99050810</color>
+    <color name="nt_ripple_pressed">#4D7DA8FF</color>
+    <color name="nt_ripple_on_primary_pressed">#4DFFFFFF</color>
+    <color name="nt_primary_foot">#436ED9</color>
+    <color name="nt_rail_top">#232D45</color>
+    <color name="nt_rail_foot">#19233B</color>
+    <color name="nt_butter_top">#2C2B40</color>
+    <color name="nt_butter_foot">#222136</color>
+    <color name="nt_rim_light">#2EFFFFFF</color>
+    <color name="nt_rim_shadow">#66000000</color>
+    <color name="nt_rim_dark">#9920263A</color>
 </resources>
