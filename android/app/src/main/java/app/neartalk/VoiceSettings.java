@@ -126,15 +126,26 @@ final class VoiceSettings {
         }
     }
     private void toggle(Sheet sheet,String text,String key,boolean checked){
-        Switch check=new Switch(context);
-        check.setText(text);check.setTextSize(15);check.setTextColor(col(R.color.nt_ink));
-        check.setSwitchPadding(dp(12));check.setGravity(Gravity.CENTER_VERTICAL);
-        check.setMinHeight(dp(52));check.setChecked(checked);
-        check.setOnCheckedChangeListener((v,on)->{
+        LinearLayout row=sheet.row();
+        row.setMinimumHeight(dp(52));
+        row.setPadding(dp(4),dp(8),dp(4),dp(8));
+        TextView title=sheet.label(text,15,col(R.color.nt_ink),false);
+        row.addView(title,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+        ToggleSwitch check=new ToggleSwitch(context,checked);
+        check.setContentDescription(text);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(50),dp(28));
+        lp.setMarginStart(dp(12));
+        row.addView(check,lp);
+        Surfaces.apply(row,Surfaces.Kind.GHOST,0x00000000,14,0);
+        row.setFocusable(true);row.setClickable(true);
+        row.setOnClickListener(v->{
+            Motion.haptic(v,Motion.TAP);
+            boolean on=!check.isChecked();
+            check.setChecked(on,true);
             prefs.edit().putBoolean(key,on).apply();
             capture.recheck();
         });
-        sheet.add(check,0);
+        sheet.add(row,4);
     }
 
     boolean visible(){return panel!=null;}

@@ -1,21 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dialog exit: fade ->0 + scale ->0.97 toward the center, 160 ms, accelerate (0.3, 0, 0.8, 0.15). -->
+<!-- Dialog exit: fade ->0 + scale ->0.94 + drop 3%, 200 ms, accelerate. -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="160"
+    android:duration="200"
     android:interpolator="@android:interpolator/linear"
     android:shareInterpolator="false">
     <alpha
-        android:duration="160"
+        android:duration="200"
         android:fromAlpha="1.0"
         android:interpolator="@android:interpolator/fast_out_linear_in"
         android:toAlpha="0.0" />
     <scale
-        android:duration="160"
+        android:duration="200"
         android:fromXScale="1.0"
         android:fromYScale="1.0"
         android:interpolator="@android:interpolator/fast_out_linear_in"
         android:pivotX="50%"
         android:pivotY="50%"
-        android:toXScale="0.97"
-        android:toYScale="0.97" />
+        android:toXScale="0.94"
+        android:toYScale="0.94" />
+    <translate
+        android:duration="200"
+        android:fromYDelta="0"
+        android:interpolator="@android:interpolator/fast_out_linear_in"
+        android:toYDelta="3%p" />
 </set>

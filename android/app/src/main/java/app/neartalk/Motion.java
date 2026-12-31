@@ -9,6 +9,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Build;
+import android.provider.Settings;
 import android.transition.ChangeBounds;
 import android.transition.Fade;
 import android.transition.TransitionManager;
@@ -22,31 +23,40 @@ import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import androidx.core.view.OneShotPreDrawListener;
 
 import java.util.ArrayList;
 
 /**
- * NearTalk motion vocabulary shared by the Android screens (前端动效与质感优化方案 §2).
+ * NearTalk motion vocabulary shared by the Android screens.
  *
- * <p>All durations and curves come from one table; XML copies live in
- * res/interpolator/{standard,decelerate,accelerate,spring}.xml and res/animator/press_*.xml.
+ * <p>All enter/screen transitions synchronize on {@link OneShotPreDrawListener} so main-thread
+ * view inflation, measurement, and layout never consume the animation timeline before frame 1.
  * When the system animator duration scale is 0 ({@link #enabled}) every transform animation
  * finishes on its end state immediately, while colour and ripple feedback stay untouched.
  */
 final class Motion {
-    static final long PRESS_IN = 90, PRESS_OUT = 220, FAST = 150, BASE = 240,
-            SCREEN_IN = 300, SCREEN_OUT = 200, SHEET_IN = 320, SHEET_OUT = 220;
+    static final long PRESS_IN = 90, PRESS_OUT = 220, FAST = 190, BASE = 260,
+            SCREEN_IN = 340, SCREEN_OUT = 250, SHEET_IN = 340, SHEET_OUT = 230,
+            TAP_SETTLE = 65;
     static final int TAP = 0, CONFIRM = 1, REJECT = 2, LONG = 3;
 
-    private static final float SCREEN_TRAVEL = 16f;  // dp, shared X axis
-    private static final float SHOW_TRAVEL = 6f;     // dp
-    private static final float BUBBLE_TRAVEL = 5f;  // dp
-    private static final float BUBBLE_FROM = 0.99f;
-    private static final float SWAP_FROM = 0.96f;
-    private static final float POP_FROM = 0.985f;
-    private static final long TEXT_OUT = 75, TEXT_IN = 120;
-    private static final long PULSE_HALF = 450;      // 900 ms round trip
-    private static final float PULSE_MIN = 0.72f;
+    private static final float SCREEN_ENTER_FORWARD = 38f;  // dp
+    private static final float SCREEN_LEAVE_FORWARD = 20f;  // dp
+    private static final float SCREEN_ENTER_BACK = 22f;     // dp
+    private static final float SCREEN_LEAVE_BACK = 40f;     // dp
+    private static final float SCREEN_SCALE_FROM = 0.985f;
+    private static final float SHOW_TRAVEL = 10f;           // dp
+    private static final float BUBBLE_TRAVEL = 14f;         // dp
+    private static final float BUBBLE_FROM = 0.94f;
+    private static final float SWAP_FROM = 0.85f;
+    private static final float POP_FROM = 0.92f;
+    private static final float POP_TRAVEL = 12f;            // dp
+    private static final float TEXT_TRAVEL = 3f;            // dp
+    private static final long TEXT_OUT = 95, TEXT_IN = 160;
+    private static final long PULSE_HALF = 480;             // 960 ms round trip
+    private static final float PULSE_MIN = 0.68f;
+    private static final float MAX_SCALE_COMPENSATION = 2.2f;
 
     private static final Property<View, Float> SCALE_X = new FloatProperty<View>("scaleX") {
         @Override public Float get(View v) { return v.getScaleX(); }
@@ -61,7 +71,7 @@ final class Motion {
 
     private Motion() { }
 
-    // ================================================================ curves
+    // ================================================================ curves & timing
 
     static Interpolator standard() {
         if (sStandard == null) sStandard = new PathInterpolator(0.2f, 0f, 0f, 1f);
@@ -69,7 +79,7 @@ final class Motion {
     }
 
     static Interpolator decelerate() {
-        if (sDecelerate == null) sDecelerate = new PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
+        if (sDecelerate == null) sDecelerate = new PathInterpolator(0.16f, 0.84f, 0.3f, 1f);
         return sDecelerate;
     }
 
@@ -89,54 +99,151 @@ final class Motion {
      * and ripple feedback.
      */
     static boolean enabled(Context c) {
-        return c != null && ValueAnimator.areAnimatorsEnabled();
+        return c != null && ValueAnimator.areAnimatorsEnabled() && animatorScale(c) > 0f;
+    }
+
+    static float animatorScale(Context c) {
+        if (c == null) return 0f;
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                return ValueAnimator.getDurationScale();
+            }
+            return Settings.Global.getFloat(c.getContentResolver(),
+                    Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        } catch (RuntimeException ignored) {
+            return 1f;
+        }
+    }
+
+    /**
+     * Keep animations noticeably snappier when the user selected a sub-1x system scale
+     * (e.g. 0.5x on HarmonyOS/Android) without collapsing them below human visibility:
+     * wall-clock time scales with sqrt(scale) for 0 < scale < 1, stays exact at 1x,
+     * and stays 0 when animations are disabled.
+     */
+    static long adjustDuration(long baseMs, float scale) {
+        if (baseMs <= 0 || scale <= 0f) return 0L;
+        if (scale >= 1f) return baseMs;
+        double factor = Math.min(MAX_SCALE_COMPENSATION, 1.0 / Math.sqrt(scale));
+        return Math.round(baseMs * factor);
+    }
+
+    static long duration(Context c, long baseMs) {
+        if (!enabled(c)) return 0L;
+        return adjustDuration(baseMs, animatorScale(c));
+    }
+
+    /** Cancel any running Motion animators or pending pre-draw callbacks on {@code v}. */
+    static void cancel(View v) {
+        if (v == null) return;
+        v.animate().cancel();
+        Cancelable c = peek(v);
+        if (c != null) c.supersede();
     }
 
     // ================================================================ screens
 
     /**
-     * Page transition, shared X axis. forward=true (going to the next level): the old page
-     * slides out to -16dp while fading out (200 ms, accelerate) and the new page slides in
-     * from +16dp ({@link #screenIn}); forward=false mirrors the direction. RTL mirrors X.
+     * Synchronized shared-axis screen transition.
+     *
+     * <p>Places {@code entering} at its off-screen initial pose immediately and waits for
+     * {@link OneShotPreDrawListener} on {@code entering} so XML inflation, child construction,
+     * measure, and layout finish before frame 1. Both {@code leaving} and {@code entering}
+     * then start together on the exact first rendered frame.
      */
-    static void screenOut(final View leaving, final boolean forward, final Runnable removed) {
-        if (leaving == null) {
-            if (removed != null) removed.run();
+    static void screenTransition(final View leaving, final View entering, final boolean forward,
+                                 final Runnable onLeavingDone, final Runnable onEntered) {
+        if (entering == null) {
+            if (leaving != null) {
+                cancel(leaving);
+                finishScreen(leaving);
+            }
+            if (onLeavingDone != null) onLeavingDone.run();
+            if (onEntered != null) onEntered.run();
             return;
         }
-        leaving.animate().cancel();
-        float dist = screenTravel(leaving, forward ? -1f : 1f);
-        if (!enabled(leaving.getContext()) || !leaving.isAttachedToWindow()
-                || (leaving.getWidth() == 0 && leaving.getHeight() == 0)) {
-            finishScreen(leaving);
-            if (removed != null) removed.run();
-            return;
-        }
-        // Let the renderer manage its layers. Forcing a pair of full-resolution
-        // textures on every navigation stalls the first frame on older phones.
-        leaving.animate().translationX(dist).alpha(0f).setDuration(SCREEN_OUT)
-                .setInterpolator(accelerate()).withEndAction(() -> {
-                    if (removed != null) removed.run();
-                    finishScreen(leaving);
-                }).start();
-    }
+        cancel(entering);
+        if (leaving != null) cancel(leaving);
 
-    static void screenIn(View entering, boolean forward, Runnable onEntered) {
-        // cancel() also drops the old removal action when home is reused mid-flight.
-        entering.animate().cancel();
-        if (!enabled(entering.getContext())) {
+        Context ctx = entering.getContext();
+        if (!enabled(ctx)) {
             finishScreen(entering);
-            onEntered.run();
+            if (leaving != null) {
+                finishScreen(leaving);
+                if (onLeavingDone != null) onLeavingDone.run();
+            }
+            if (onEntered != null) onEntered.run();
             return;
         }
-        entering.setTranslationX(screenTravel(entering, forward ? 1f : -1f));
+
+        final Cancelable ce = begin(entering);
+        final Cancelable cl = leaving != null ? begin(leaving) : null;
+        final int enterTicket = ce.ticket;
+        final int leaveTicket = cl != null ? cl.ticket : 0;
+
+        final float dir = isRtl(entering) ? -1f : 1f;
+        final float enterFromX = dp(entering, forward ? SCREEN_ENTER_FORWARD : -SCREEN_ENTER_BACK) * dir;
+        final float leaveToX = dp(entering, forward ? -SCREEN_LEAVE_FORWARD : SCREEN_LEAVE_BACK) * dir;
+        final float enterFromScale = forward ? SCREEN_SCALE_FROM : 1f;
+        final float leaveToScale = forward ? 1f : SCREEN_SCALE_FROM;
+
+        entering.setTranslationX(enterFromX);
         entering.setAlpha(0f);
-        entering.animate().translationX(0f).alpha(1f).setDuration(SCREEN_IN)
-                .setInterpolator(decelerate()).withEndAction(onEntered).start();
+        entering.setScaleX(enterFromScale);
+        entering.setScaleY(enterFromScale);
+        entering.setTranslationZ(forward ? dp(entering, 2f) : 0f);
+        if (leaving != null) {
+            leaving.setTranslationZ(forward ? 0f : dp(leaving, 2f));
+        }
+
+        onPreDraw(entering, ce, () -> {
+            if (ce.ticket != enterTicket) return;
+            long inDur = duration(entering.getContext(), SCREEN_IN);
+            centerPivot(entering, ce);
+            ce.running.add(animate(entering, View.TRANSLATION_X, enterFromX, 0f, inDur, decelerate(), null));
+            if (enterFromScale != 1f) {
+                ce.running.add(animate(entering, SCALE_X, enterFromScale, 1f, inDur, decelerate(), null));
+                ce.running.add(animate(entering, SCALE_Y, enterFromScale, 1f, inDur, decelerate(), null));
+            }
+            ce.running.add(animate(entering, View.ALPHA, 0f, 1f, inDur, decelerate(), () -> {
+                finishScreen(entering);
+                if (onEntered != null) onEntered.run();
+            }));
+            for (Animator a : ce.running) a.start();
+
+            if (leaving != null && cl != null && cl.ticket == leaveTicket) {
+                if (!leaving.isAttachedToWindow() || (leaving.getWidth() == 0 && leaving.getHeight() == 0)) {
+                    finishScreen(leaving);
+                    if (onLeavingDone != null) onLeavingDone.run();
+                } else {
+                    long outDur = duration(leaving.getContext(), SCREEN_OUT);
+                    centerPivot(leaving, cl);
+                    Interpolator leaveCurve = forward ? standard() : accelerate();
+                    cl.running.add(animate(leaving, View.TRANSLATION_X, leaving.getTranslationX(), leaveToX,
+                            outDur, leaveCurve, null));
+                    if (leaveToScale != 1f) {
+                        cl.running.add(animate(leaving, SCALE_X, leaving.getScaleX(), leaveToScale,
+                                outDur, leaveCurve, null));
+                        cl.running.add(animate(leaving, SCALE_Y, leaving.getScaleY(), leaveToScale,
+                                outDur, leaveCurve, null));
+                    }
+                    cl.running.add(animate(leaving, View.ALPHA, leaving.getAlpha(), 0f, outDur, leaveCurve, () -> {
+                        if (onLeavingDone != null) onLeavingDone.run();
+                        finishScreen(leaving);
+                    }));
+                    for (Animator a : cl.running) a.start();
+                }
+            }
+        });
+        entering.invalidate();
     }
 
-    private static void finishScreen(View v) {
+    static void finishScreen(View v) {
+        if (v == null) return;
         v.setTranslationX(0f);
+        v.setTranslationZ(0f);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
         v.setAlpha(1f);
     }
 
@@ -156,7 +263,7 @@ final class Motion {
         set.addTransition(new ChangeBounds());
         set.addTransition(new Fade(Fade.IN));
         set.setOrdering(TransitionSet.ORDERING_TOGETHER);
-        set.setDuration(BASE);
+        set.setDuration(duration(parent.getContext(), BASE));
         set.setInterpolator(standard());
         TransitionManager.beginDelayedTransition(parent, set);
     }
@@ -164,9 +271,9 @@ final class Motion {
     // ================================================================ show / hide one view
 
     /**
-     * Show: VISIBLE, alpha 0->1 and translationY 6dp->0 (FAST, decelerate).
-     * Hide: alpha->0 (FAST, accelerate), then GONE.
-     * During initial page build (before parent is laid out), applies end state directly.
+     * Show: VISIBLE, alpha 0->1 and translationY 10dp->0 (BASE, decelerate) synchronized on
+     * pre-draw so newly visible views never lose their initial frames.
+     * Hide: alpha->0 and slight upward drift (FAST, accelerate), then GONE.
      */
     static void show(final View v, final boolean visible) {
         if (v == null) return;
@@ -187,15 +294,28 @@ final class Motion {
             v.setVisibility(visible ? View.VISIBLE : View.GONE);
             return;
         }
+        final long dur = duration(v.getContext(), visible ? BASE : FAST);
         if (visible) {
-            if (v.getVisibility() != View.VISIBLE) {
+            boolean wasHidden = v.getVisibility() != View.VISIBLE;
+            if (wasHidden) {
                 v.setAlpha(0f);
                 v.setTranslationY(dp(v, SHOW_TRAVEL));
                 v.setVisibility(View.VISIBLE);
+                final int ticket = c.ticket;
+                onPreDraw(v, c, () -> {
+                    if (c.ticket != ticket) return;
+                    c.running.add(animate(v, View.ALPHA, 0f, 1f, dur, decelerate(), () -> v.setAlpha(1f)));
+                    c.running.add(animate(v, View.TRANSLATION_Y, v.getTranslationY(), 0f, dur, decelerate(),
+                            () -> v.setTranslationY(0f)));
+                    for (Animator a : c.running) a.start();
+                });
+                v.invalidate();
+            } else {
+                c.running.add(animate(v, View.ALPHA, v.getAlpha(), 1f, dur, decelerate(), () -> v.setAlpha(1f)));
+                c.running.add(animate(v, View.TRANSLATION_Y, v.getTranslationY(), 0f, dur, decelerate(),
+                        () -> v.setTranslationY(0f)));
+                for (Animator a : c.running) a.start();
             }
-            c.running.add(animate(v, View.ALPHA, v.getAlpha(), 1f, FAST, decelerate(), () -> v.setAlpha(1f)));
-            c.running.add(animate(v, View.TRANSLATION_Y, v.getTranslationY(), 0f, FAST, decelerate(),
-                    () -> v.setTranslationY(0f)));
         } else {
             if (v.getVisibility() != View.VISIBLE) {
                 v.setTranslationY(0f);
@@ -203,20 +323,22 @@ final class Motion {
                 v.setVisibility(View.GONE);
                 return;
             }
-            c.running.add(animate(v, View.ALPHA, v.getAlpha(), 0f, FAST, accelerate(), () -> {
+            c.running.add(animate(v, View.TRANSLATION_Y, v.getTranslationY(), -dp(v, 4f), dur, accelerate(), null));
+            c.running.add(animate(v, View.ALPHA, v.getAlpha(), 0f, dur, accelerate(), () -> {
                 v.setVisibility(View.GONE);
                 v.setAlpha(1f);
                 v.setTranslationY(0f);
             }));
+            for (Animator a : c.running) a.start();
         }
-        for (Animator a : c.running) a.start();
     }
 
     // ================================================================ chat bubble
 
     /**
      * New message bubble: pivot at the bottom edge on the sender's side (mine = end side, RTL
-     * mirrors), scale 0.99->1, translationY 5dp->0, alpha 0->1, BASE, decelerate.
+     * mirrors), scale 0.94->1, translationY 14dp->0, alpha 0->1, BASE, decelerate, starting on
+     * pre-draw after the bubble is measured.
      */
     static void bubbleIn(final View bubble, final boolean mine) {
         if (bubble == null) return;
@@ -229,30 +351,32 @@ final class Motion {
             return;
         }
         final int ticket = c.ticket;
-        float travel = dp(bubble, BUBBLE_TRAVEL);
+        final float travel = dp(bubble, BUBBLE_TRAVEL);
         bubble.setScaleX(BUBBLE_FROM);
         bubble.setScaleY(BUBBLE_FROM);
         bubble.setTranslationY(travel);
         bubble.setAlpha(0f);
-        onLaidOut(bubble, c, () -> {
+        onPreDraw(bubble, c, () -> {
             if (c.ticket != ticket) return;
             boolean rtl = isRtl(bubble);
             boolean rightEdge = mine != rtl;
             bubble.setPivotX(rightEdge ? bubble.getWidth() : 0f);
             bubble.setPivotY(bubble.getHeight());
+            long dur = duration(bubble.getContext(), BASE);
+            c.running.add(animate(bubble, SCALE_X, BUBBLE_FROM, 1f, dur, decelerate(), () -> bubble.setScaleX(1f)));
+            c.running.add(animate(bubble, SCALE_Y, BUBBLE_FROM, 1f, dur, decelerate(), () -> bubble.setScaleY(1f)));
+            c.running.add(animate(bubble, View.TRANSLATION_Y, travel, 0f, dur, decelerate(),
+                    () -> bubble.setTranslationY(0f)));
+            c.running.add(animate(bubble, View.ALPHA, 0f, 1f, dur, decelerate(), () -> bubble.setAlpha(1f)));
+            for (Animator a : c.running) a.start();
         });
-        c.running.add(animate(bubble, SCALE_X, BUBBLE_FROM, 1f, BASE, decelerate(), () -> bubble.setScaleX(1f)));
-        c.running.add(animate(bubble, SCALE_Y, BUBBLE_FROM, 1f, BASE, decelerate(), () -> bubble.setScaleY(1f)));
-        c.running.add(animate(bubble, View.TRANSLATION_Y, travel, 0f, BASE, decelerate(),
-                () -> bubble.setTranslationY(0f)));
-        c.running.add(animate(bubble, View.ALPHA, 0f, 1f, BASE, decelerate(), () -> bubble.setAlpha(1f)));
-        for (Animator a : c.running) a.start();
+        bubble.invalidate();
     }
 
     // ================================================================ send <-> mic swap
 
     /**
-     * Crossfade in place so typing never causes a large bounce in the composer.
+     * Crisp scale + opacity swap in place so typing never changes composer width.
      */
     static void swap(final View out, final View in) {
         if (out == null && in == null) return;
@@ -274,10 +398,11 @@ final class Motion {
                 out.setScaleY(1f);
                 out.setAlpha(1f);
             } else {
+                long dur = duration(out.getContext(), FAST);
                 centerPivot(out, co);
-                co.running.add(animate(out, SCALE_X, out.getScaleX(), SWAP_FROM, FAST, standard(), null));
-                co.running.add(animate(out, SCALE_Y, out.getScaleY(), SWAP_FROM, FAST, standard(), null));
-                co.running.add(animate(out, View.ALPHA, out.getAlpha(), 0f, FAST, standard(), () -> {
+                co.running.add(animate(out, SCALE_X, out.getScaleX(), SWAP_FROM, dur, accelerate(), null));
+                co.running.add(animate(out, SCALE_Y, out.getScaleY(), SWAP_FROM, dur, accelerate(), null));
+                co.running.add(animate(out, View.ALPHA, out.getAlpha(), 0f, dur, accelerate(), () -> {
                     out.setVisibility(View.GONE);
                     out.setScaleX(1f);
                     out.setScaleY(1f);
@@ -288,7 +413,7 @@ final class Motion {
         }
         if (in == null) return;
         boolean wasVisible = in.getVisibility() == View.VISIBLE && in.getAlpha() == 1f && in.getScaleX() == 1f;
-        Cancelable ci = begin(in);
+        final Cancelable ci = begin(in);
         in.bringToFront();
         in.setVisibility(View.VISIBLE);
         if (!enabled(in.getContext()) || !parentLaidOut(in) || wasVisible) {
@@ -297,54 +422,80 @@ final class Motion {
             in.setAlpha(1f);
             return;
         }
-        centerPivot(in, ci);
+        final int ticket = ci.ticket;
         in.setScaleX(SWAP_FROM);
         in.setScaleY(SWAP_FROM);
         in.setAlpha(0f);
-        ObjectAnimator scaleIn = ObjectAnimator.ofPropertyValuesHolder(in,
-                PropertyValuesHolder.ofFloat(SCALE_X, SWAP_FROM, 1f),
-                PropertyValuesHolder.ofFloat(SCALE_Y, SWAP_FROM, 1f));
-        scaleIn.setDuration(FAST);
-        scaleIn.setInterpolator(decelerate());
-        scaleIn.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator a) {
-                in.setScaleX(1f);
-                in.setScaleY(1f);
-            }
-        });
-        ci.running.add(scaleIn);
-        ci.running.add(animate(in, View.ALPHA, 0f, 1f, FAST, decelerate(), () -> in.setAlpha(1f)));
-        for (Animator a : ci.running) a.start();
+        Runnable startIn = () -> {
+            if (ci.ticket != ticket) return;
+            long dur = duration(in.getContext(), FAST);
+            centerPivot(in, ci);
+            ObjectAnimator scaleIn = ObjectAnimator.ofPropertyValuesHolder(in,
+                    PropertyValuesHolder.ofFloat(SCALE_X, SWAP_FROM, 1f),
+                    PropertyValuesHolder.ofFloat(SCALE_Y, SWAP_FROM, 1f));
+            scaleIn.setDuration(dur);
+            scaleIn.setInterpolator(decelerate());
+            scaleIn.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator a) {
+                    in.setScaleX(1f);
+                    in.setScaleY(1f);
+                }
+            });
+            ci.running.add(scaleIn);
+            ci.running.add(animate(in, View.ALPHA, 0f, 1f, dur, decelerate(), () -> in.setAlpha(1f)));
+            for (Animator a : ci.running) a.start();
+        };
+        if (in.isLaidOut() && in.getWidth() > 0) {
+            startIn.run();
+        } else {
+            onPreDraw(in, ci, startIn);
+            in.invalidate();
+        }
     }
 
     // ================================================================ pop in (QR, result card)
 
-    /** QR code / result card appear: scale 0.985->1 + alpha 0->1, SHEET_IN, decelerate, centred. */
+    /**
+     * QR code / result card appear: scale 0.92->1 + translationY 12dp->0 + alpha 0->1,
+     * SHEET_IN, decelerate, centred, starting after first-frame pre-draw so bitmap decode
+     * and layout never eat the entrance animation.
+     */
     static void popIn(final View v) {
         if (v == null) return;
-        Cancelable c = begin(v);
+        final Cancelable c = begin(v);
         v.setVisibility(View.VISIBLE);
         if (!enabled(v.getContext())) {
             v.setScaleX(1f);
             v.setScaleY(1f);
+            v.setTranslationY(0f);
             v.setAlpha(1f);
             return;
         }
-        centerPivot(v, c);
+        final int ticket = c.ticket;
+        final float travel = dp(v, POP_TRAVEL);
         v.setScaleX(POP_FROM);
         v.setScaleY(POP_FROM);
+        v.setTranslationY(travel);
         v.setAlpha(0f);
-        c.running.add(animate(v, SCALE_X, POP_FROM, 1f, SHEET_IN, decelerate(), () -> v.setScaleX(1f)));
-        c.running.add(animate(v, SCALE_Y, POP_FROM, 1f, SHEET_IN, decelerate(), () -> v.setScaleY(1f)));
-        c.running.add(animate(v, View.ALPHA, 0f, 1f, SHEET_IN, decelerate(), () -> v.setAlpha(1f)));
-        for (Animator a : c.running) a.start();
+        onPreDraw(v, c, () -> {
+            if (c.ticket != ticket) return;
+            long dur = duration(v.getContext(), SHEET_IN);
+            centerPivot(v, c);
+            c.running.add(animate(v, SCALE_X, POP_FROM, 1f, dur, decelerate(), () -> v.setScaleX(1f)));
+            c.running.add(animate(v, SCALE_Y, POP_FROM, 1f, dur, decelerate(), () -> v.setScaleY(1f)));
+            c.running.add(animate(v, View.TRANSLATION_Y, travel, 0f, dur, decelerate(),
+                    () -> v.setTranslationY(0f)));
+            c.running.add(animate(v, View.ALPHA, 0f, 1f, dur, decelerate(), () -> v.setAlpha(1f)));
+            for (Animator a : c.running) a.start();
+        });
+        v.invalidate();
     }
 
     // ================================================================ text swap
 
     /**
-     * Text swap: identical text returns at once; otherwise alpha->0 (75 ms, accelerate),
-     * setText, alpha->1 (120 ms, decelerate). A newer call supersedes a running one.
+     * Text swap: identical text returns at once; otherwise fade + slight vertical glide out,
+     * setText, glide + fade in. A newer call supersedes a running one.
      */
     static void crossfadeText(final TextView tv, final CharSequence text) {
         if (tv == null) return;
@@ -357,28 +508,44 @@ final class Motion {
             if (previous != null && previous.pendingText != null) {
                 previous.supersede();
                 tv.setAlpha(1f);
+                tv.setTranslationY(0f);
             }
             return;
         }
         final Cancelable c = begin(tv);
         if (!enabled(tv.getContext()) || !tv.isLaidOut() || tv.getVisibility() != View.VISIBLE) {
             tv.setAlpha(1f);
+            tv.setTranslationY(0f);
             tv.setText(next);
             return;
         }
         final int ticket = c.ticket;
+        final float shift = dp(tv, TEXT_TRAVEL);
+        final long outDur = duration(tv.getContext(), TEXT_OUT);
+        tv.setTranslationY(0f);
         c.pendingText = next.toString();
-        c.running.add(animate(tv, View.ALPHA, tv.getAlpha(), 0f, TEXT_OUT, accelerate(), () -> {
-            if (c.ticket != ticket) return;
+        c.running.add(animate(tv, View.TRANSLATION_Y, 0f, -shift, outDur, accelerate(), null));
+        c.running.add(animate(tv, View.ALPHA, tv.getAlpha(), 0f, outDur, accelerate(), () -> {
+            if (c.ticket != ticket) {
+                tv.setTranslationY(0f);
+                return;
+            }
             c.pendingText = null;
             tv.setText(next);
             if (!enabled(tv.getContext())) {
                 tv.setAlpha(1f);
+                tv.setTranslationY(0f);
                 return;
             }
-            ObjectAnimator in = animate(tv, View.ALPHA, 0f, 1f, TEXT_IN, decelerate(),
+            long inDur = duration(tv.getContext(), TEXT_IN);
+            tv.setTranslationY(shift);
+            ObjectAnimator ty = animate(tv, View.TRANSLATION_Y, shift, 0f, inDur, decelerate(),
+                    () -> tv.setTranslationY(0f));
+            ObjectAnimator in = animate(tv, View.ALPHA, 0f, 1f, inDur, decelerate(),
                     () -> tv.setAlpha(1f));
+            c.running.add(ty);
             c.running.add(in);
+            ty.start();
             in.start();
         }));
         for (Animator a : c.running) a.start();
@@ -396,7 +563,7 @@ final class Motion {
             return;
         }
         ObjectAnimator a = ObjectAnimator.ofInt(bar, "progress", bar.getProgress(), to);
-        a.setDuration(BASE);
+        a.setDuration(duration(bar.getContext(), BASE));
         a.setInterpolator(standard());
         c.running.add(a);
         a.start();
@@ -404,14 +571,14 @@ final class Motion {
 
     // ================================================================ waiting pulse
 
-    /** "Translating" breath: alpha 1 <-> 0.72, 900 ms per round trip, forever. */
+    /** "Translating" breath: alpha 1 <-> 0.68, 960 ms per round trip, forever. */
     static void pulse(final View v) {
         if (v == null) return;
         Cancelable c = begin(v);
         v.setAlpha(1f);
         if (!enabled(v.getContext())) return;
         ObjectAnimator a = ObjectAnimator.ofFloat(v, View.ALPHA, 1f, PULSE_MIN);
-        a.setDuration(PULSE_HALF);
+        a.setDuration(duration(v.getContext(), PULSE_HALF));
         a.setInterpolator((TimeInterpolator) t -> (float) (0.5 - 0.5 * Math.cos(Math.PI * t)));
         a.setRepeatCount(ValueAnimator.INFINITE);
         a.setRepeatMode(ValueAnimator.REVERSE);
@@ -455,19 +622,21 @@ final class Motion {
         final int ticket = c.ticket;
         banner.setVisibility(View.VISIBLE);
         banner.setAlpha(0f);
-        onLaidOut(banner, c, () -> {
+        onPreDraw(banner, c, () -> {
             if (c.ticket != ticket) return;
+            long dur = duration(banner.getContext(), BASE);
             float from = banner.getHeight() > 0 ? -banner.getHeight() : -dp(banner, 48f);
             banner.setTranslationY(from);
-            ObjectAnimator ty = animate(banner, View.TRANSLATION_Y, from, 0f, BASE, decelerate(),
+            ObjectAnimator ty = animate(banner, View.TRANSLATION_Y, from, 0f, dur, decelerate(),
                     () -> banner.setTranslationY(0f));
-            ObjectAnimator al = animate(banner, View.ALPHA, 0f, 1f, BASE, decelerate(),
+            ObjectAnimator al = animate(banner, View.ALPHA, 0f, 1f, dur, decelerate(),
                     () -> banner.setAlpha(1f));
             c.running.add(ty);
             c.running.add(al);
             ty.start();
             al.start();
         });
+        banner.invalidate();
     }
 
     /**
@@ -488,14 +657,15 @@ final class Motion {
             if (end != null) end.run();
             return;
         }
+        long dur = duration(banner.getContext(), FAST);
         c.running.add(animate(banner, View.TRANSLATION_Y, banner.getTranslationY(), -banner.getHeight(),
-                FAST, accelerate(), () -> {
+                dur, accelerate(), () -> {
                     banner.setVisibility(View.GONE);
                     banner.setTranslationY(0f);
                     banner.setAlpha(1f);
                     if (end != null) end.run();
                 }));
-        c.running.add(animate(banner, View.ALPHA, banner.getAlpha(), 0f, FAST, accelerate(), null));
+        c.running.add(animate(banner, View.ALPHA, banner.getAlpha(), 0f, dur, accelerate(), null));
         for (Animator a : c.running) a.start();
     }
 
@@ -577,32 +747,26 @@ final class Motion {
             return;
         }
         final int ticket = c.ticket;
-        onLaidOut(v, c, () -> {
+        if (v.getWidth() > 0 && v.getHeight() > 0) {
+            v.setPivotX(v.getWidth() / 2f);
+            v.setPivotY(v.getHeight() / 2f);
+            return;
+        }
+        onPreDraw(v, c, () -> {
             if (c.ticket != ticket) return;
             v.setPivotX(v.getWidth() / 2f);
             v.setPivotY(v.getHeight() / 2f);
         });
     }
 
-    private static void onLaidOut(final View v, final Cancelable c, final Runnable action) {
-        if (v.getWidth() > 0 && v.getHeight() > 0) {
+    private static void onPreDraw(final View v, final Cancelable c, final Runnable action) {
+        final int ticket = c.ticket;
+        OneShotPreDrawListener listener = OneShotPreDrawListener.add(v, () -> {
+            c.layoutWatcher = null;
+            if (c.ticket != ticket) return;
             action.run();
-            return;
-        }
-        View.OnLayoutChangeListener listener = new View.OnLayoutChangeListener() {
-            @Override
-            public void onLayoutChange(View view, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
-                view.removeOnLayoutChangeListener(this);
-                c.layoutWatcher = null;
-                action.run();
-            }
-        };
-        c.layoutWatcher = () -> v.removeOnLayoutChangeListener(listener);
-        v.addOnLayoutChangeListener(listener);
-    }
-
-    private static float screenTravel(View v, float direction) {
-        return dp(v, SCREEN_TRAVEL) * direction * (isRtl(v) ? -1f : 1f);
+        });
+        c.layoutWatcher = listener::removeListener;
     }
 
     private static float dp(View v, float value) {

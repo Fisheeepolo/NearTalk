@@ -22,19 +22,19 @@
     <item android:state_pressed="true">
         <set>
             <objectAnimator
-                android:duration="80"
+                android:duration="90"
                 android:interpolator="@interpolator/standard"
                 android:propertyName="scaleX"
-                android:valueTo="0.985"
+                android:valueTo="0.968"
                 android:valueType="floatType" />
             <objectAnimator
-                android:duration="80"
+                android:duration="90"
                 android:interpolator="@interpolator/standard"
                 android:propertyName="scaleY"
-                android:valueTo="0.985"
+                android:valueTo="0.968"
                 android:valueType="floatType" />
             <objectAnimator
-                android:duration="80"
+                android:duration="90"
                 android:interpolator="@interpolator/standard"
                 android:propertyName="translationZ"
                 android:valueTo="-1dp"
@@ -44,20 +44,20 @@
     <item>
         <set>
             <objectAnimator
-                android:duration="165"
-                android:interpolator="@interpolator/standard"
+                android:duration="220"
+                android:interpolator="@interpolator/spring"
                 android:propertyName="scaleX"
                 android:valueTo="1"
                 android:valueType="floatType" />
             <objectAnimator
-                android:duration="165"
-                android:interpolator="@interpolator/standard"
+                android:duration="220"
+                android:interpolator="@interpolator/spring"
                 android:propertyName="scaleY"
                 android:valueTo="1"
                 android:valueType="floatType" />
             <objectAnimator
-                android:duration="165"
-                android:interpolator="@interpolator/standard"
+                android:duration="220"
+                android:interpolator="@interpolator/decelerate"
                 android:propertyName="translationZ"
                 android:valueTo="0"
                 android:valueType="floatType" />

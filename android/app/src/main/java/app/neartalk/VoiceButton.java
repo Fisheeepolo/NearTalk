@@ -136,7 +136,7 @@ final class VoiceButton extends LinearLayout {
             scale=ObjectAnimator.ofPropertyValuesHolder(this,
                     PropertyValuesHolder.ofFloat(SCALE_X,getScaleX(),HELD_SCALE),
                     PropertyValuesHolder.ofFloat(SCALE_Y,getScaleY(),HELD_SCALE));
-            scale.setDuration(Motion.PRESS_IN);scale.setInterpolator(Motion.standard());
+            scale.setDuration(Motion.duration(ctx, Motion.PRESS_IN));scale.setInterpolator(Motion.standard());
             scale.start();
             setTranslationZ(-dpf(primary?2f:1f));
             fade(icon,0f);
@@ -155,7 +155,7 @@ final class VoiceButton extends LinearLayout {
                 scale=ObjectAnimator.ofPropertyValuesHolder(this,
                         PropertyValuesHolder.ofFloat(SCALE_X,getScaleX(),1f),
                         PropertyValuesHolder.ofFloat(SCALE_Y,getScaleY(),1f));
-                scale.setDuration(Motion.PRESS_OUT);scale.setInterpolator(Motion.spring());
+                scale.setDuration(Motion.duration(ctx, Motion.PRESS_OUT));scale.setInterpolator(Motion.spring());
                 scale.start();
             }else{
                 setScaleX(1f);setScaleY(1f);
@@ -172,7 +172,7 @@ final class VoiceButton extends LinearLayout {
     private void fade(final Artwork view,float target){
         if(view.getAlpha()==target)return;
         ObjectAnimator a=ObjectAnimator.ofFloat(view,ALPHA,view.getAlpha(),target);
-        a.setDuration(Motion.FAST);a.setInterpolator(Motion.standard());
+        a.setDuration(Motion.duration(getContext(), Motion.FAST));a.setInterpolator(Motion.standard());
         a.addListener(new AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(Animator anim){view.setAlpha(target);}
         });

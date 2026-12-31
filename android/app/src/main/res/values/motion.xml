@@ -4,12 +4,12 @@
     <!-- Durations in ms -->
     <integer name="motion_press_in">90</integer>
     <integer name="motion_press_out">220</integer>
-    <integer name="motion_fast">150</integer>
-    <integer name="motion_base">240</integer>
-    <integer name="motion_screen_in">300</integer>
-    <integer name="motion_screen_out">200</integer>
-    <integer name="motion_sheet_in">320</integer>
-    <integer name="motion_sheet_out">220</integer>
+    <integer name="motion_fast">190</integer>
+    <integer name="motion_base">260</integer>
+    <integer name="motion_screen_in">340</integer>
+    <integer name="motion_screen_out">250</integer>
+    <integer name="motion_sheet_in">340</integer>
+    <integer name="motion_sheet_out">230</integer>
 
     <!-- View tags: keyed with setTag(id, value) so a new animation on the same view cancels the previous one. -->
     <item name="motion_tag_state" type="id" />

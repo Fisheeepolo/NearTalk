@@ -191,7 +191,8 @@
                     android:background="@drawable/bg_card"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
-                    android:padding="18dp">
+                    android:padding="18dp"
+                    android:visibility="gone">
 
                     <TextView
                         android:id="@+id/invite_qr_heading"

@@ -53,8 +53,8 @@ public final class ThemeChange extends ViewModel {
             overlay.setBounds(0, 0, root.getWidth(), root.getHeight());
             root.getOverlay().add(overlay);
             ObjectAnimator fade = ObjectAnimator.ofInt(overlay, "alpha", 255, 0);
-            fade.setDuration(320);
-            fade.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            fade.setDuration(Motion.duration(root.getContext(), 360));
+            fade.setInterpolator(Motion.standard());
             fade.addListener(new AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(Animator animator) {
                     root.getOverlay().remove(overlay);

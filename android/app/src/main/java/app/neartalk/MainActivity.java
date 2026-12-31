@@ -57,9 +57,11 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private ScrollView chatScroll;
     private EditText input;
     private VoicePanel voice;
-    private View send, sendSlot, speakButton, emptyState, chatTitle, languageBar, packNotice;
+    private View send, sendSlot, speakButton, emptyState, chatTitle, languageBar, packNotice, saveButton;
     private View currentScreen, inviteTabIndicator;
-    private FrameLayout cachedHome;
+    private final ArrayList<View> departingScreens = new ArrayList<>();
+    private Runnable pendingTapNav;
+    private ScreenHost cachedHome;
     private ThemeChange themeChange;
     private ScrollView settingsScroll;
     private boolean navForward = true, composeWasBlank = true, imeAnimating;
@@ -191,6 +193,47 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         return g;
     }
 
+    private final class ScreenHost extends FrameLayout {
+        ScreenHost() {
+            super(MainActivity.this);
+            setBackgroundColor(c(R.color.nt_page));
+        }
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            return currentScreen == this && super.dispatchTouchEvent(event);
+        }
+    }
+
+    private void cancelPendingNav() {
+        if (pendingTapNav != null) {
+            main.removeCallbacks(pendingTapNav);
+            pendingTapNav = null;
+        }
+    }
+
+    private void tapNav(Runnable action) {
+        if (pendingTapNav != null) return;
+        if (!Motion.enabled(this)) {
+            action.run();
+            return;
+        }
+        Runnable task = new Runnable() {
+            @Override public void run() {
+                if (pendingTapNav != this) return;
+                pendingTapNav = null;
+                if (!isFinishing() && !isDestroyed()) action.run();
+            }
+        };
+        pendingTapNav = task;
+        main.postDelayed(task, Motion.TAP_SETTLE);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void suppressWindowTransition() {
+        if (Build.VERSION.SDK_INT < 34) {
+            overridePendingTransition(0, 0);
+        }
+    }
+
     private void clickable(View v, Surfaces.Kind kind, int bg, int radius, int border, int haptic, Runnable r) {
         Surfaces.apply(v, kind, bg, radius, border);
         v.setOnClickListener(x -> {
@@ -199,6 +242,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         });
         v.setFocusable(true);
         v.setClickable(true);
+    }
+
+    private void clickableNav(View v, Surfaces.Kind kind, int bg, int radius, int border, int haptic, Runnable r) {
+        clickable(v, kind, bg, radius, border, haptic, () -> tapNav(r));
     }
 
     private void clickable(View v, int bg, int radius, int border, Runnable r) {
@@ -230,6 +277,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             Motion.haptic(x, haptic);
             r.run();
         });
+    }
+
+    private void wireXmlNav(View v, int shadowColorRes, int haptic, Runnable r) {
+        wireXmlClick(v, shadowColorRes, haptic, () -> tapNav(r));
     }
 
     private TextView label(String text, int size, int color, boolean bold) {
@@ -303,12 +354,17 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         return b;
     }
 
+    private View iconNavButton(int kind, String desc, Runnable click) {
+        return iconButton(kind, desc, () -> tapNav(click));
+    }
+
     private void stopCamera() {
         if (camera != null) camera.close();
         camera = null;
     }
 
     private void clear() {
+        cancelPendingNav();
         main.removeCallbacks(prepareShared);
         preparedShared = null;
         voice.detach();
@@ -328,7 +384,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         timeouts.removeCallbacksAndMessages(null);
         if (packs != null) packs.releaseTranslator();
         if (opusEngine != null) opusEngine.release();
-        opusStatus = null; opusProgress = null; saveChoice = null; alternateChoice = null;
+        opusStatus = null; opusProgress = null; saveChoice = null; saveButton = null; alternateChoice = null;
         packLabels.clear(); packSummary = null; settingsStatus = null;
         settingsScroll = null;
         homeHeroBadge = null; chatBanner = null; chatOnlineToggleBtn = null;
@@ -348,25 +404,32 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         currentScreen = null;
         clear();
         root.getOverlay().clear();
+
+        if (!departingScreens.isEmpty()) {
+            ArrayList<View> stale = new ArrayList<>(departingScreens);
+            departingScreens.clear();
+            for (View old : stale) {
+                if (old == leaving || old == next) continue;
+                Motion.cancel(old);
+                Motion.finishScreen(old);
+                if (old == cachedHome) old.setVisibility(View.INVISIBLE);
+                else root.removeView(old);
+            }
+        }
+
         if (leaving == next) {
             currentScreen = next;
-            next.animate().cancel();
-            next.setAlpha(1f);
-            next.setTranslationX(0f);
+            Motion.cancel(next);
+            Motion.finishScreen(next);
             root.setKeepScreenOn(keepAwake);
             return;
         }
-        if (leaving != null && leaving == cachedHome) {
-            // Keep the large static hierarchy attached. Do not let touches, keyboard
-            // focus or screen readers reach the departing page during the fade.
-            cachedHome.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-            cachedHome.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            Motion.screenOut(leaving, forward, () -> {
-                if (currentScreen != leaving) leaving.setVisibility(View.INVISIBLE);
-            });
-        } else if (leaving != null) {
-            root.getOverlay().add(leaving);
-            Motion.screenOut(leaving, forward, () -> root.getOverlay().remove(leaving));
+        if (leaving != null) {
+            if (leaving instanceof ViewGroup vg) {
+                vg.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            }
+            leaving.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            departingScreens.add(leaving);
         }
         currentScreen = next;
         if (next == cachedHome) {
@@ -377,18 +440,35 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (next.getParent() == null) {
             root.addView(next, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
         }
+        if (forward) {
+            next.bringToFront();
+        } else if (leaving != null) {
+            leaving.bringToFront();
+        }
         // A change to KEEP_SCREEN_ON can force a window relayout. Keep that
         // work off the first frame and ignore any superseded transition.
-        if (leaving == null) root.setKeepScreenOn(keepAwake);
-        else Motion.screenIn(next, forward, () -> {
-            if (currentScreen == next) root.setKeepScreenOn(keepAwake);
-        });
+        if (leaving == null) {
+            Motion.finishScreen(next);
+            root.setKeepScreenOn(keepAwake);
+        } else {
+            Motion.screenTransition(leaving, next, forward, () -> {
+                departingScreens.remove(leaving);
+                if (leaving == cachedHome) {
+                    if (currentScreen != leaving) leaving.setVisibility(View.INVISIBLE);
+                } else if (leaving != currentScreen) {
+                    root.removeView(leaving);
+                }
+            }, () -> {
+                if (currentScreen == next) root.setKeepScreenOn(keepAwake);
+            });
+        }
     }
 
     private View inflateScreen(int layoutRes) {
-        View v = getLayoutInflater().inflate(layoutRes, root, false);
-        mountScreen(v, true);
-        return v;
+        ScreenHost host = new ScreenHost();
+        getLayoutInflater().inflate(layoutRes, host, true);
+        mountScreen(host, true);
+        return host;
     }
 
     private LinearLayout page(boolean scrollable) {
@@ -410,13 +490,15 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
         int margin = dp(scrollable ? 20 : 14);
         content.setPadding(margin, dp(scrollable ? 12 : 6), margin, dp(scrollable ? 18 : 10));
-        mountScreen(mounted, keepAwake);
+        ScreenHost host = new ScreenHost();
+        host.addView(mounted, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        mountScreen(host, keepAwake);
         return content;
     }
 
     private void top(LinearLayout l, String title) {
         LinearLayout r = stack(true);
-        add(r, iconButton(Artwork.BACK, s(R.string.nt_settings_back), this::back), dp(46), dp(46), 0);
+        add(r, iconNavButton(Artwork.BACK, s(R.string.nt_settings_back), this::back), dp(46), dp(46), 0);
         TextView v = label(title, 17, c(R.color.nt_ink), true);
         v.setGravity(Gravity.CENTER);
         flex(r, v);
@@ -490,11 +572,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         // The home page is static apart from language and availability. Activity
         // recreation for locale or theme changes invalidates the entire hierarchy.
         if (cachedHome == null) {
-            cachedHome = new FrameLayout(this) {
-                @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                    return currentScreen == this && super.dispatchTouchEvent(event);
-                }
-            };
+            cachedHome = new ScreenHost();
             getLayoutInflater().inflate(R.layout.screen_home, cachedHome, true);
             wireHome(cachedHome);
         }
@@ -505,7 +583,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         Motion.crossfadeText(cachedHome.findViewById(R.id.home_partner_lang), Wire.display(partnerLanguage()) + " ▾");
         packStatus();
         probeServer();
-        main.postDelayed(prepareShared, Motion.SCREEN_IN + 150);
+        main.postDelayed(prepareShared, Motion.SCREEN_IN + 180);
     }
 
     private void wireHome(View v) {
@@ -544,16 +622,13 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             langBtn.setPaddingRelative(dp(8), dp(6), dp(8), dp(6));
             langBtn.setMaxWidth(Math.max(dp(56), available - brandWidth - dp(44)));
         }
-        wireXmlClick(themeBtn, 0, Motion.TAP, () -> changeTheme(dark ? "light" : "dark"));
+        wireXmlNav(themeBtn, 0, Motion.TAP, () -> changeTheme(dark ? "light" : "dark"));
 
-        wireXmlClick(langBtn, 0, Motion.TAP, this::showUiLanguageDialog);
+        wireXmlNav(langBtn, 0, Motion.TAP, this::showUiLanguageDialog);
 
-        v.findViewById(R.id.home_status_bar).setOnClickListener(x -> {
-            Motion.haptic(x, Motion.TAP);
-            openSettings();
-        });
-        wireXmlClick(myLangChip, 0, Motion.TAP, this::openSettings);
-        wireXmlClick(partnerChip, 0, Motion.TAP, () -> pickPartnerForHome(partnerChip));
+        wireXmlNav(v.findViewById(R.id.home_status_bar), 0, Motion.TAP, this::openSettings);
+        wireXmlNav(myLangChip, 0, Motion.TAP, this::openSettings);
+        wireXmlNav(partnerChip, 0, Motion.TAP, () -> pickPartnerForHome(partnerChip));
         wireXmlClick(swapBtn, 0, Motion.TAP, () -> {
             String prevMy = language;
             String prevPartner = partnerLanguage();
@@ -561,22 +636,23 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             homePartner = prevMy;
             getPreferences(MODE_PRIVATE).edit().putString("language", language).apply();
             if (Motion.enabled(this)) {
-                swapBtn.animate().rotationBy(180f).setDuration(Motion.BASE).setInterpolator(Motion.standard()).start();
+                swapBtn.animate().rotationBy(180f).setDuration(Motion.duration(this, Motion.BASE))
+                        .setInterpolator(Motion.decelerate()).start();
             }
             Motion.crossfadeText(myLangChip, Wire.display(language) + " ▾");
             Motion.crossfadeText(partnerChip, Wire.display(partnerLanguage()) + " ▾");
             packStatus();
         });
 
-        wireXmlClick(v.findViewById(R.id.home_face_btn), R.color.nt_shadow_primary, Motion.CONFIRM, this::sharedPage);
-        wireXmlClick(v.findViewById(R.id.home_invite_tile), R.color.nt_shadow_ink, Motion.TAP, () -> openInviteScreen(
+        wireXmlNav(v.findViewById(R.id.home_face_btn), R.color.nt_shadow_primary, Motion.CONFIRM, this::sharedPage);
+        wireXmlNav(v.findViewById(R.id.home_invite_tile), R.color.nt_shadow_ink, Motion.TAP, () -> openInviteScreen(
                 AppPrefs.relayEnabled(this) ? InviteMode.ONLINE : InviteMode.BLE_APP
         ));
-        wireXmlClick(v.findViewById(R.id.home_scan_tile), R.color.nt_shadow_ink, Motion.TAP, this::startScan);
-        wireXmlClick(v.findViewById(R.id.home_phrases_card), R.color.nt_shadow_ink, Motion.TAP,
+        wireXmlNav(v.findViewById(R.id.home_scan_tile), R.color.nt_shadow_ink, Motion.TAP, this::startScan);
+        wireXmlNav(v.findViewById(R.id.home_phrases_card), R.color.nt_shadow_ink, Motion.TAP,
                 () -> showPhrases(language, partnerLanguage()));
-        wireXmlClick(v.findViewById(R.id.home_share_btn), 0, Motion.TAP, this::downloadCode);
-        wireXmlClick(v.findViewById(R.id.home_settings_btn), 0, Motion.TAP, this::openSettings);
+        wireXmlNav(v.findViewById(R.id.home_share_btn), 0, Motion.TAP, this::downloadCode);
+        wireXmlNav(v.findViewById(R.id.home_settings_btn), 0, Motion.TAP, this::openSettings);
     }
 
     private void pickPartnerForHome(TextView partnerChip) {
@@ -618,11 +694,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     private void showLargeDisplay(String primary, String secondary, String langLabelText) {
         View sheet = getLayoutInflater().inflate(R.layout.screen_large_display, null, false);
         TextView backBtn = sheet.findViewById(R.id.large_back_btn);
-        LinearLayout rotateZone = sheet.findViewById(R.id.large_rotate_zone);
         TextView langChip = sheet.findViewById(R.id.large_lang_label);
         TextView primaryTv = sheet.findViewById(R.id.large_primary_text);
         TextView secondaryTv = sheet.findViewById(R.id.large_secondary_text);
-        TextView rotateBtn = sheet.findViewById(R.id.large_rotate_btn);
         TextView smallerBtn = sheet.findViewById(R.id.large_smaller_btn);
         TextView largerBtn = sheet.findViewById(R.id.large_larger_btn);
 
@@ -637,21 +711,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
 
         final float[] spSize = {40f};
-        final boolean[] flipped = {false};
         final ValueAnimator[] sizeAnim = {null};
         primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, spSize[0]);
-        Runnable toggleFlip = () -> {
-            flipped[0] = !flipped[0];
-            float target = flipped[0] ? 180f : 0f;
-            if (Motion.enabled(this)) {
-                rotateZone.animate().rotation(target).setDuration(Motion.SCREEN_IN)
-                        .setInterpolator(Motion.standard()).start();
-            } else {
-                rotateZone.setRotation(target);
-            }
-        };
-        wireXmlClick(rotateBtn, R.color.nt_shadow_primary, Motion.TAP, toggleFlip);
-        wireXmlClick(rotateZone, R.color.nt_shadow_ink, Motion.TAP, toggleFlip);
         java.util.function.Consumer<Float> resizeTo = nextSize -> {
             float from = spSize[0];
             spSize[0] = nextSize;
@@ -661,7 +722,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 return;
             }
             ValueAnimator va = ValueAnimator.ofFloat(from, nextSize);
-            va.setDuration(Motion.FAST);
+            va.setDuration(Motion.duration(this, Motion.FAST));
             va.setInterpolator(Motion.standard());
             va.addUpdateListener(a -> primaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (Float) a.getAnimatedValue()));
             sizeAnim[0] = va;
@@ -669,13 +730,13 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         };
         wireXmlClick(smallerBtn, R.color.nt_shadow_ink, Motion.TAP,
                 () -> resizeTo.accept(Math.max(25f, spSize[0] - 5f)));
-        wireXmlClick(largerBtn, R.color.nt_shadow_ink, Motion.TAP,
+        wireXmlClick(largerBtn, R.color.nt_shadow_primary, Motion.TAP,
                 () -> resizeTo.accept(Math.min(60f, spSize[0] + 5f)));
 
         AlertDialog d = new AlertDialog.Builder(this, R.style.NearFullscreen)
                 .setView(sheet)
                 .create();
-        wireXmlClick(backBtn, 0, Motion.TAP, d::dismiss);
+        wireXmlNav(backBtn, 0, Motion.TAP, d::dismiss);
         dialog = d;
         d.show();
         if (d.getWindow() != null) {
@@ -718,7 +779,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 styleInviteTabs(false);
             });
 
-            wireXmlClick(v.findViewById(R.id.invite_back_btn), 0, Motion.TAP, this::back);
+            wireXmlNav(v.findViewById(R.id.invite_back_btn), 0, Motion.TAP, this::back);
             wireXmlClick(inviteTabOnline, 0, Motion.TAP, () -> {
                 if (inviteMode != InviteMode.ONLINE) openInviteScreen(InviteMode.ONLINE);
             });
@@ -773,7 +834,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 inviteQrSub.setText(s(R.string.nt_invite_online_hint));
                 inviteAltBtn.setText(s(R.string.nt_invite_switch_ble));
             }
-            wireXmlClick(inviteAltBtn, R.color.nt_shadow_ink, Motion.TAP, () -> openInviteScreen(InviteMode.BLE_APP));
+            wireXmlNav(inviteAltBtn, R.color.nt_shadow_ink, Motion.TAP, () -> openInviteScreen(InviteMode.BLE_APP));
 
             if (!AppPrefs.relayEnabled(this)) {
                 Motion.show(inviteLoadingBox, false);
@@ -805,7 +866,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 inviteNoticeText.setText(s(R.string.nt_invite_in_person_only));
                 inviteAltBtn.setText(s(R.string.nt_invite_switch_local));
             }
-            wireXmlClick(inviteAltBtn, R.color.nt_shadow_ink, Motion.TAP, () -> {
+            wireXmlNav(inviteAltBtn, R.color.nt_shadow_ink, Motion.TAP, () -> {
                 if (link != null) { link.close(); link = null; }
                 sharedPage();
             });
@@ -841,8 +902,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                     ? target.getRight() - ((View) target.getParent()).getWidth() : target.getLeft();
             inviteTabIndicator.animate().cancel();
             if (animate && !firstMeasure && Motion.enabled(this)) {
-                inviteTabIndicator.animate().translationX(x).setDuration(Motion.BASE)
-                        .setInterpolator(Motion.standard()).start();
+                inviteTabIndicator.animate().translationX(x).setDuration(Motion.duration(this, Motion.BASE))
+                        .setInterpolator(Motion.decelerate()).start();
             } else {
                 inviteTabIndicator.setTranslationX(x);
             }
@@ -877,7 +938,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                     Motion.crossfadeText(inviteTimerText, s(R.string.nt_invite_expired));
                     if (inviteQrImage != null) {
                         if (Motion.enabled(MainActivity.this)) {
-                            inviteQrImage.animate().alpha(0.18f).setDuration(Motion.BASE).start();
+                            inviteQrImage.animate().alpha(0.18f).setDuration(Motion.duration(MainActivity.this, Motion.BASE)).start();
                         } else {
                             inviteQrImage.setAlpha(0.18f);
                         }
@@ -1068,6 +1129,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         packs = new OfflinePacks(this);
         packs.observe(this::packStatus);
         if (themeChange.pending) {
+            suppressWindowTransition();
             homePartner = themeChange.partner;
             serverReachable = themeChange.relayAvailable;
             serverTransAvailable = themeChange.translationAvailable;
@@ -1229,13 +1291,23 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             String primary = s(R.string.nt_settings_save);
             if (!havePacks) primary = t("保存并下载", "Save & download") + " · " + n * 30 + " MB";
             Motion.crossfadeText(saveChoice, primary);
-            saveChoice.setOnClickListener(v -> {
+            View primaryTarget = saveButton != null ? saveButton : saveChoice;
+            primaryTarget.setOnClickListener(v -> {
                 Motion.haptic(v, Motion.CONFIRM);
                 if (havePacks) persist(n == 0 && saveRequested, false);
                 else saveLanguages();
             });
-            Motion.show(alternateChoice, n != 0);
-            if (n != 0) Motion.crossfadeText(alternateChoice, havePacks ? download : t("仅保存语言", "Save without downloading"));
+            if (n != 0) {
+                String altText = havePacks ? download : t("仅保存语言", "Save without downloading");
+                if (alternateChoice.getVisibility() != View.VISIBLE) {
+                    alternateChoice.setText(altText);
+                    Motion.show(alternateChoice, true);
+                } else {
+                    Motion.crossfadeText(alternateChoice, altText);
+                }
+            } else {
+                Motion.show(alternateChoice, false);
+            }
             alternateChoice.setOnClickListener(v -> {
                 Motion.haptic(v, Motion.TAP);
                 if (havePacks) saveLanguages();
@@ -1299,9 +1371,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
     private View settingToggleRow(String title, String subtitle, boolean initialChecked,
                                   java.util.function.Consumer<Boolean> onToggle) {
-        final boolean[] state = {initialChecked};
         LinearLayout row = stack(true);
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        row.setMinimumHeight(dp(58));
         LinearLayout copy = stack(false);
         copy.setGravity(Gravity.START);
         add(copy, label(title, 15, c(R.color.nt_ink), true), MATCH_PARENT, WRAP_CONTENT, 0);
@@ -1309,17 +1381,14 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             add(copy, label(subtitle, 12, c(R.color.nt_soft), false), MATCH_PARENT, WRAP_CONTENT, 4);
         }
         flex(row, copy);
-        space(row, 10);
-        TextView pill = label(state[0] ? "ON" : "OFF", 12, state[0] ? c(R.color.nt_primary_on) : c(R.color.nt_soft), true);
-        pill.setPadding(dp(12), dp(6), dp(12), dp(6));
-        pill.setBackground(shape(state[0] ? c(R.color.nt_primary) : c(R.color.nt_surface_variant), 14, 0));
-        add(row, pill, WRAP_CONTENT, WRAP_CONTENT, 0);
+        space(row, 12);
+        ToggleSwitch toggle = new ToggleSwitch(this, initialChecked);
+        toggle.setContentDescription(title);
+        add(row, toggle, dp(50), dp(28), 0);
         clickable(row, c(R.color.nt_surface), 16, c(R.color.nt_line), () -> {
-            state[0] = !state[0];
-            pill.setTextColor(state[0] ? c(R.color.nt_primary_on) : c(R.color.nt_soft));
-            pill.setBackground(shape(state[0] ? c(R.color.nt_primary) : c(R.color.nt_surface_variant), 14, 0));
-            Motion.crossfadeText(pill, state[0] ? "ON" : "OFF");
-            onToggle.accept(state[0]);
+            boolean next = !toggle.isChecked();
+            toggle.setChecked(next, true);
+            onToggle.accept(next);
         });
         return row;
     }
@@ -1328,11 +1397,19 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         settings = true;
         inside = true;
         LinearLayout l = page(false, false);
+        l.setClipChildren(true);
+        l.setClipToPadding(true);
         top(l, s(R.string.nt_settings_title));
+        add(l, new View(this), MATCH_PARENT, dp(1), 4).setBackgroundColor(c(R.color.nt_line));
+
         ScrollView list = settingsScroll = new ScrollView(this);
         list.setVerticalScrollBarEnabled(false);
+        list.setClipChildren(true);
+        list.setClipToPadding(true);
+        list.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        list.setClipToOutline(true);
         LinearLayout panel = stack(false);
-        panel.setPadding(dp(1), 0, dp(1), dp(12));
+        panel.setPadding(dp(2), dp(4), dp(2), dp(14));
         list.addView(panel, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         flex(l, list);
 
@@ -1382,16 +1459,28 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         flex(tools, smallAction(t("已下载", "My packs"), -1, Color.TRANSPARENT, c(R.color.nt_brand), 0, this::installed));
         add(tools, new View(this), dp(1), dp(16), 0).setBackgroundColor(c(R.color.nt_line));
         flex(tools, smallAction(t("翻译说明", "About"), -1, Color.TRANSPARENT, c(R.color.nt_brand), 0, this::aboutTranslation));
-        add(panel, tools, MATCH_PARENT, WRAP_CONTENT, 6);
+        add(panel, tools, MATCH_PARENT, WRAP_CONTENT, 8);
 
-        settingsStatus = line(l, "", 13, c(R.color.nt_rust), false, 4);
-        saveChoice = line(l, "", 16, c(R.color.nt_primary_on), true, 8);
-        saveChoice.setMinimumHeight(dp(50));
-        saveChoice.setPadding(dp(8), dp(10), dp(8), dp(10));
-        clickable(saveChoice, c(R.color.nt_primary), 17, 0, this::saveLanguages);
-        alternateChoice = line(l, "", 14, c(R.color.nt_brand), true, 2);
+        add(l, new View(this), MATCH_PARENT, dp(1), 0).setBackgroundColor(c(R.color.nt_line));
+        LinearLayout footer = stack(false);
+        footer.setBackgroundColor(c(R.color.nt_page));
+        footer.setPadding(0, dp(8), 0, dp(4));
+        settingsStatus = line(footer, "", 13, c(R.color.nt_rust), false, 0);
+        settingsStatus.setPadding(dp(4), dp(2), dp(4), dp(4));
+        FrameLayout saveWrap = new FrameLayout(this);
+        saveWrap.setMinimumHeight(dp(52));
+        saveWrap.setPadding(dp(12), dp(12), dp(12), dp(12));
+        saveChoice = label("", 16, c(R.color.nt_primary_on), true);
+        saveChoice.setGravity(Gravity.CENTER);
+        saveWrap.addView(saveChoice, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
+        clickable(saveWrap, c(R.color.nt_primary), 17, 0, this::saveLanguages);
+        saveButton = saveWrap;
+        add(footer, saveWrap, MATCH_PARENT, WRAP_CONTENT, 4);
+        alternateChoice = line(footer, "", 14, c(R.color.nt_brand), true, 4);
         alternateChoice.setMinimumHeight(dp(44));
+        alternateChoice.setPadding(dp(8), dp(8), dp(8), dp(8));
         clickable(alternateChoice, Color.TRANSPARENT, 17, 0, () -> persist(false, false));
+        add(l, footer, MATCH_PARENT, WRAP_CONTENT, 0);
         packStatus();
     }
 
@@ -1408,6 +1497,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         themeChange.capture(root);
         AppPrefs.setThemeMode(this, mode);
         recreate();
+        suppressWindowTransition();
     }
 
     private void showThemeDialog() {
@@ -1886,7 +1976,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         space(state, 6);
         add(state, label(isRelay ? s(R.string.nt_chat_connected_online) : s(R.string.nt_chat_connected_ble), 12, c(R.color.nt_brand), false), WRAP_CONTENT, WRAP_CONTENT, 0);
         add(pair, state, WRAP_CONTENT, WRAP_CONTENT, 3);
-        clickable(pair, Color.TRANSPARENT, 14, 0, () -> showConnection(peer, ms, asHost, same));
+        clickableNav(pair, Surfaces.Kind.GHOST, Color.TRANSPARENT, 14, 0, Motion.TAP, () -> showConnection(peer, ms, asHost, same));
         flex(h, pair);
 
         if (isRelay) {
@@ -1919,7 +2009,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         space(h, 4);
         TextView leave = label(s(R.string.nt_chat_end), 14, c(R.color.nt_brand), true);
         leave.setGravity(Gravity.CENTER);
-        clickable(leave, c(R.color.nt_surface), 20, c(R.color.nt_line), this::back);
+        clickableNav(leave, Surfaces.Kind.SECONDARY, c(R.color.nt_surface), 20, c(R.color.nt_line), Motion.TAP, this::back);
         leave.setPadding(dp(12), dp(8), dp(12), dp(8));
         leave.setMinHeight(dp(44));
         leave.setMinWidth(dp(52));
@@ -2038,7 +2128,18 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 int side = i;
                 TextView v = buttons[i] = chip("", () -> pick(false, side, this));
                 flex(picker, v);
-                if (i == 0) add(picker, iconButton(Artwork.SWAP, s(R.string.nt_local_swap), () -> set(0, pair[1])), dp(44), dp(44), 0);
+                if (i == 0) {
+                    View swapBtn = iconButton(Artwork.SWAP, s(R.string.nt_local_swap), () -> set(0, pair[1]));
+                    swapBtn.setOnClickListener(x -> {
+                        Motion.haptic(x, Motion.TAP);
+                        if (Motion.enabled(MainActivity.this)) {
+                            x.animate().rotationBy(180f).setDuration(Motion.duration(MainActivity.this, Motion.BASE))
+                                    .setInterpolator(Motion.decelerate()).start();
+                        }
+                        set(0, pair[1]);
+                    });
+                    add(picker, swapBtn, dp(44), dp(44), 0);
+                }
             }
             EditText search = new EditText(MainActivity.this);
             search.setHint(s(R.string.nt_phrases_search));
@@ -2088,7 +2189,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 if (!query.isEmpty() && !src.toLowerCase(Locale.ROOT).contains(query) && !tgt.toLowerCase(Locale.ROOT).contains(query)) continue;
                 LinearLayout row = stack(false);
                 row.setPadding(dp(14), dp(12), dp(14), dp(12));
-                clickable(row, c(R.color.nt_surface), 16, c(R.color.nt_line), () -> {
+                clickableNav(row, Surfaces.Kind.SECONDARY, c(R.color.nt_surface), 16, c(R.color.nt_line), Motion.TAP, () -> {
                     if (dialog != null) dialog.dismiss();
                     showLargeDisplay(tgt, src, book.name(pair[1]));
                 });
@@ -2123,7 +2224,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             int height = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom();
             if (width <= 0 || height <= 0) return false;
             preparedShared = new SharedConversation();
-            View screen = preparedShared.screen;
+            View screen = preparedShared.host;
             screen.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
             screen.layout(0, 0, width, height);
@@ -2137,12 +2238,13 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (next == null || !language.equals(next.tags[0]) || !partnerLanguage().equals(next.tags[1])) {
             next = new SharedConversation();
         }
-        mountScreen(next.screen, true);
+        mountScreen(next.host, true);
         shared = next;
         next.bind();
     }
 
     private final class SharedConversation {
+        final ScreenHost host = new ScreenHost();
         final LinearLayout screen = stack(false);
         final View titleRow, languagesRow, noticeRow;
         final ConversationArea area;
@@ -2157,9 +2259,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
 
         SharedConversation() {
             LinearLayout l = screen;
+            host.addView(screen, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
             l.setPadding(dp(14), dp(6), dp(14), dp(10));
             LinearLayout title = stack(true);
-            add(title, iconButton(Artwork.BACK, s(R.string.nt_settings_back), MainActivity.this::back), dp(44), dp(46), 0);
+            add(title, iconNavButton(Artwork.BACK, s(R.string.nt_settings_back), MainActivity.this::back), dp(44), dp(46), 0);
             TextView name = label(s(R.string.nt_local_title), 18, c(R.color.nt_ink), true);
             name.setMinHeight(dp(46));
             name.setGravity(Gravity.CENTER_VERTICAL);
@@ -2203,9 +2306,9 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 titleRow = add(l, title, MATCH_PARENT, WRAP_CONTENT, 0);
             }
             space(tools, 4);
-            add(tools, iconButton(Artwork.BOOK, s(R.string.nt_phrases_title), () -> { voice.cancel(); showPhrases(tags[0], tags[1]); }), dp(44), dp(46), 0);
+            add(tools, iconNavButton(Artwork.BOOK, s(R.string.nt_phrases_title), () -> { voice.cancel(); showPhrases(tags[0], tags[1]); }), dp(44), dp(46), 0);
             add(tools, voice.options(), dp(44), dp(46), 0);
-            clearAction = iconButton(Artwork.TRASH, s(R.string.nt_local_clear), () -> {
+            clearAction = iconNavButton(Artwork.TRASH, s(R.string.nt_local_clear), () -> {
                 voice.cancel();
                 if (count == 0 && input.length() == 0) return;
                 dialog = new AlertDialog.Builder(MainActivity.this)
@@ -2226,14 +2329,21 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 choice.setGravity(Gravity.CENTER);
                 choice.setMinimumHeight(dp(48));
                 choice.setPadding(dp(8), dp(6), dp(8), dp(6));
-                clickable(choice, Surfaces.Kind.GHOST, Color.TRANSPARENT, 14, 0, Motion.TAP, () -> { voice.cancel(); pick(false, side); });
+                clickableNav(choice, Surfaces.Kind.GHOST, Color.TRANSPARENT, 14, 0, Motion.TAP, () -> { voice.cancel(); pick(false, side); });
                 flex(languages, choice);
                 if (i == 0) {
                     FrameLayout swap = new FrameLayout(MainActivity.this);
                     swap.addView(art(Artwork.SWAP, c(R.color.nt_swap_ink)),
                             new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
                     swap.setContentDescription(s(R.string.nt_local_swap));
-                    clickable(swap, Surfaces.Kind.ICON, Color.TRANSPARENT, 22, 0, Motion.TAP, () -> { voice.cancel(); choose(0, tags[1]); });
+                    clickable(swap, Surfaces.Kind.ICON, Color.TRANSPARENT, 22, 0, Motion.TAP, () -> {
+                        voice.cancel();
+                        if (Motion.enabled(MainActivity.this)) {
+                            swap.animate().rotationBy(180f).setDuration(Motion.duration(MainActivity.this, Motion.BASE))
+                                    .setInterpolator(Motion.decelerate()).start();
+                        }
+                        choose(0, tags[1]);
+                    });
                     swap.setBackgroundResource(R.drawable.bg_swap_circle);
                     add(languages, swap, dp(44), dp(44), 0);
                 }
@@ -2628,7 +2738,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                         bigBtn.setGravity(Gravity.CENTER);
                         bigBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
                         bigBtn.setMinHeight(dp(40));
-                        clickable(bigBtn, Surfaces.Kind.SECONDARY, c(R.color.nt_read_btn_bg), 13, c(R.color.nt_read_btn_line), Motion.TAP,
+                        clickableNav(bigBtn, Surfaces.Kind.SECONDARY, c(R.color.nt_read_btn_bg), 13, c(R.color.nt_read_btn_line), Motion.TAP,
                                 () -> showLargeDisplay(result, original, Wire.display(toLang)));
                         add(actionRow, bigBtn, WRAP_CONTENT, WRAP_CONTENT, 0);
                     }
@@ -2781,6 +2891,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
 
     private void back() {
+        cancelPendingNav();
         if (voice.active()) { voice.cancel(); return; }
         if (chatting && (link != null || relayDisconnected)) {
             dialog = new AlertDialog.Builder(this).setTitle(s(R.string.nt_chat_end_title))
@@ -2854,7 +2965,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
     }
 
     @Override protected void onResume() { super.onResume(); voice.resume(); }
-    @Override protected void onPause() { voice.pause(); super.onPause(); }
+    @Override protected void onPause() { cancelPendingNav(); voice.pause(); super.onPause(); }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused && voice != null && voice.active()) voice.cancel();
@@ -2868,8 +2979,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             main.removeCallbacks(prepareShared);
             preparedShared = null;
-            if (cachedHome != null && cachedHome != currentScreen) {
-                cachedHome.animate().cancel();
+            if (cachedHome != null && cachedHome != currentScreen && !departingScreens.contains(cachedHome)) {
+                Motion.cancel(cachedHome);
                 root.removeView(cachedHome);
                 cachedHome = null;
             }
@@ -2878,6 +2989,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         }
     }
     @Override protected void onDestroy() {
+        cancelPendingNav();
+        departingScreens.clear();
         main.removeCallbacksAndMessages(null);
         timeouts.removeCallbacksAndMessages(null);
         if (onlineTranslator != null) onlineTranslator.cancelAll();
