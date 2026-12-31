@@ -27,10 +27,10 @@
   --brand-a: color-mix(in srgb, var(--brand) 30%, transparent);
   --brand-edge: color-mix(in srgb, var(--brand) 34%, transparent);
   --focus-ring: #805104;
-  --action-top: color-mix(in srgb, var(--forest) 89%, white);
-  --action-bottom: color-mix(in srgb, var(--forest) 91%, black);
-  --action-pressed: color-mix(in srgb, var(--forest) 83%, black);
-  --action-hover: color-mix(in srgb, var(--action-top) 94%, white);
+  --action-top: #096958;
+  --action-bottom: #055b4c;
+  --action-pressed: #044a3d;
+  --action-hover: #0b7360;
   --danger-top: color-mix(in srgb, var(--rust) 91%, white);
   --danger-bottom: color-mix(in srgb, var(--rust) 92%, black);
   --danger-pressed: color-mix(in srgb, var(--rust) 91%, black);
@@ -44,10 +44,10 @@
   --focus-ring: #ffd184;
   --on-danger: #1a0f12;
   --danger-edge: rgba(255, 190, 190, 0.26);
-  --action-top: color-mix(in srgb, var(--forest) 95%, white);
-  --action-bottom: color-mix(in srgb, var(--forest) 88%, black);
-  --action-pressed: color-mix(in srgb, var(--forest) 82%, black);
-  --action-hover: color-mix(in srgb, var(--action-top) 94%, white);
+  --action-top: #4c7df7;
+  --action-bottom: #3967e2;
+  --action-pressed: #2f59cc;
+  --action-hover: #5887fa;
   --danger-top: color-mix(in srgb, var(--rust) 88%, white);
   --danger-bottom: color-mix(in srgb, var(--rust) 93%, black);
   --danger-pressed: color-mix(in srgb, var(--rust) 87%, black);
@@ -96,9 +96,9 @@ a:focus-visible,
 
 /* ───────────────────────────── 主操作 / 次操作 ───────────────────────────── */
 
-/* 主按钮与发送：同一品牌底色的窄渐变，细内沿 + 柔和投影；不抬起按钮。 */
+/* 主按钮、发送与原型实心麦克风：对齐原型渐变 + 上沿内高光 + 品牌色柔影 */
 .btn-primary,
-:is(.jump-bottom, .composer-btn:not(.mic)) {
+:is(.jump-bottom, .composer-btn:not(.recording)) {
   background-color: var(--forest);
   background-image: linear-gradient(180deg, var(--action-top), var(--action-bottom));
   color: var(--on-forest);
@@ -106,8 +106,8 @@ a:focus-visible,
   border-color: var(--action-edge);
   box-shadow:
     inset 0 1px 0 var(--action-highlight),
-    0 1px 2px var(--action-shadow),
-    0 4px 10px -2px var(--action-shadow);
+    0 2px 6px -1px var(--action-shadow),
+    0 8px 18px -6px var(--action-shadow);
   transition:
     transform var(--dur-press-out) var(--ease-release),
     box-shadow var(--dur-press-out) var(--ease-release),
@@ -151,8 +151,11 @@ a:focus-visible,
   box-shadow: none;
 }
 .btn-secondary {
-  color: var(--active);
-  min-height: 48px;
+  background-color: var(--secondary-bg);
+  border: 1px solid var(--secondary-border);
+  color: var(--secondary-ink);
+  box-shadow: inset 0 1px 0 var(--action-highlight);
+  min-height: 50px;
   line-height: 1.3;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -206,13 +209,18 @@ a:focus-visible,
     0 1px 2px var(--tile-shadow),
     0 3px 8px -3px var(--raised-edge);
 }
-:root[data-theme='dark'] .btn-secondary,
 :root[data-theme='dark'] .btn-pill,
 :root[data-theme='dark'] .phrase-row,
 :root[data-theme='dark'] .field-row,
 :root[data-theme='dark'] .select-pill {
-  box-shadow: inset 0 1px 0 var(--action-highlight);
+  box-shadow: inset 0 1px 0 rgba(214, 228, 255, 0.06);
   background-color: var(--paper);
+}
+:root[data-theme='dark'] .btn-secondary {
+  background-color: var(--secondary-bg);
+  border-color: var(--secondary-border);
+  color: var(--secondary-ink);
+  box-shadow: inset 0 1px 0 rgba(214, 228, 255, 0.06);
 }
 :root[data-theme='dark'] .phrase-row,
 :root[data-theme='dark'] .app-card {
@@ -246,7 +254,7 @@ a:focus-visible,
 
 /* 仅精细指针能在按钮真正呈现时悬停；不改变几何位置，不与触屏的点按撞状态。 */
 @media (hover: hover) and (pointer: fine) and (any-hover: hover) {
-  :is(.btn-primary, .jump-bottom, .composer-btn:not(.mic)):hover:not(:active):not(:disabled):not([aria-disabled='true']) {
+  :is(.btn-primary, .jump-bottom, .composer-btn:not(.recording)):hover:not(:active):not(:disabled):not([aria-disabled='true']) {
     background-image: linear-gradient(180deg, var(--action-hover), color-mix(in srgb, var(--action-hover) 88%, var(--action-bottom)));
   }
   .btn-danger:hover:not(:active):not(:disabled):not([aria-disabled='true']) {
@@ -312,10 +320,10 @@ a:focus-visible,
 }
 
 /* 按下从真实颜色加深，不做大面积暗层覆盖；键鼠、触屏和直接操作共用这一状态。 */
-:is(.btn-primary, .btn-danger, .jump-bottom, .composer-btn:not(.mic)):active:not(:disabled):not([aria-disabled='true']) {
+:is(.btn-primary, .btn-danger, .jump-bottom, .composer-btn:not(.recording)):active:not(:disabled):not([aria-disabled='true']) {
   background-color: var(--action-pressed);
   background-image: linear-gradient(180deg, var(--action-pressed), var(--action-pressed));
-  transform: scale(0.985);
+  transform: scale(0.975);
   box-shadow:
     inset 0 1px 2px var(--action-shadow),
     0 1px 2px var(--action-shadow);
@@ -328,14 +336,6 @@ a:focus-visible,
 :is(.btn-danger, .composer-btn.mic.recording):active:not(:disabled) {
   background-color: var(--danger-pressed);
   background-image: linear-gradient(180deg, var(--danger-pressed), var(--danger-pressed));
-}
-.composer-btn.mic:active:not(:disabled) {
-  background-color: var(--control-pressed);
-  background-image: none;
-  filter: none;
-}
-.composer-btn.mic.recording:active:not(:disabled) {
-  background-color: var(--danger-pressed);
   color: var(--on-danger);
 }
 :is(.btn-secondary, .btn-pill, .phrase-row, .app-card, .rotate-btn.active):active:not(:disabled):not([aria-disabled='true']) {
@@ -353,9 +353,10 @@ a:focus-visible,
 .btn-pill.pill-active,
 .rotate-btn.active,
 .btn-pill.pill-active:hover:not(:disabled) {
-  background-color: var(--control-tint);
-  border-color: var(--brand-edge);
-  color: var(--brand);
+  background-color: var(--pill-active-bg);
+  border-color: var(--pill-active-border);
+  color: var(--pill-active-ink);
+  box-shadow: none;
 }
 .rotate-btn.active:hover:not(:disabled) {
   background-color: var(--control-tint);
@@ -485,8 +486,8 @@ a:focus-visible,
     box-shadow var(--dur-fast) var(--ease-standard);
 }
 .bubble-actions button:not(.btn-icon) {
-  background-color: var(--rail);
-  border-color: var(--raised-edge);
+  background-color: var(--pill-active-bg);
+  border-color: var(--pill-active-border);
 }
 .msg-row.mine .bubble-actions {
   color: var(--rail);

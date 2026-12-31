@@ -31,12 +31,18 @@
   --surface-ink-a: rgba(20, 47, 42, 0.06);
   --surface-ink-b: rgba(20, 47, 42, 0.1);
   --control-tint: #edf6f2;
-  --control-pressed: #e2f0ea;
-  --action-edge: rgba(8, 64, 53, 0.2);
-  --action-highlight: rgba(255, 255, 255, 0.37);
-  --action-shadow: rgba(5, 91, 76, 0.13);
-  --tile-shadow: rgba(18, 59, 50, 0.055);
-  --raised-edge: rgba(8, 64, 53, 0.095);
+  --control-pressed: #d0e9df;
+  --action-edge: transparent;
+  --action-highlight: rgba(255, 255, 255, 0.22);
+  --action-shadow: rgba(5, 91, 76, 0.22);
+  --tile-shadow: rgba(8, 45, 36, 0.06);
+  --raised-edge: rgba(8, 64, 53, 0.11);
+  --secondary-bg: #dbefe7;
+  --secondary-border: transparent;
+  --secondary-ink: #055647;
+  --pill-active-bg: #dbefe7;
+  --pill-active-border: transparent;
+  --pill-active-ink: #076653;
   --disabled-edge: #d7e2dd;
   --disabled-fill: #edf1ef;
   --disabled-ink: #657771;
@@ -55,7 +61,7 @@
   --line: rgba(188, 208, 255, 0.11);
   --brand: #7da8ff;
   --active: #a5c4ff;
-  --forest: #4474ee;
+  --forest: #4070ec;
   --on-forest: #ffffff;
   --rail: #1a243d;
   --hint: #1c2640;
@@ -74,11 +80,17 @@
   --surface-ink-b: rgba(242, 244, 251, 0.12);
   --control-tint: #202c46;
   --control-pressed: #2b3b5b;
-  --action-edge: rgba(159, 188, 255, 0.26);
-  --action-highlight: rgba(229, 238, 255, 0.32);
-  --action-shadow: rgba(2, 5, 18, 0.36);
-  --tile-shadow: rgba(2, 5, 18, 0.2);
-  --raised-edge: rgba(185, 204, 255, 0.12);
+  --action-edge: transparent;
+  --action-highlight: rgba(255, 255, 255, 0.22);
+  --action-shadow: rgba(45, 92, 224, 0.30);
+  --tile-shadow: rgba(2, 5, 18, 0.24);
+  --raised-edge: rgba(185, 204, 255, 0.14);
+  --secondary-bg: #1e263d;
+  --secondary-border: rgba(138, 178, 255, 0.18);
+  --secondary-ink: #bdd3ff;
+  --pill-active-bg: rgba(125, 168, 255, 0.12);
+  --pill-active-border: rgba(138, 178, 255, 0.20);
+  --pill-active-ink: #a6c5ff;
   --disabled-edge: rgba(188, 208, 255, 0.08);
   --disabled-fill: #1b2131;
   --disabled-ink: #8796b1;
@@ -469,9 +481,10 @@ a.app-card:hover {
 .footer-links {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 4px 10px;
   padding-top: 8px;
 }
 .footer-links a, .footer-links button {
@@ -482,6 +495,9 @@ a.app-card:hover {
   text-decoration: none;
   padding: 8px 10px;
   border-radius: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 /* Chat view */
@@ -556,9 +572,10 @@ a.app-card:hover {
   font-size: 12.5px;
 }
 .chat-toolbar .btn-pill.pill-active {
-  background: var(--rail);
-  color: var(--brand);
-  border-color: var(--brand);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-ink);
+  border-color: var(--pill-active-border);
+  box-shadow: none;
 }
 .chat-toolbar .btn-icon {
   /* 48px 热区 + .sm 可见圆角底 36px */
@@ -657,8 +674,8 @@ a.app-card:hover {
 }
 
 .bubble {
-  border-radius: 20px 20px 20px 6px;
-  padding: 12px 15px;
+  border-radius: 21px 21px 21px 6px;
+  padding: 13px 16px;
   background: var(--bubble-in);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
@@ -670,7 +687,10 @@ a.app-card:hover {
   background: var(--bubble-out);
   color: #ffffff;
   border-color: transparent;
-  border-radius: 20px 20px 6px 20px;
+  border-radius: 21px 21px 6px 21px;
+}
+:root[data-theme='dark'] .msg-row.mine .bubble {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 5px 16px rgba(24, 52, 140, 0.34);
 }
 
 .bubble-translated {
@@ -704,14 +724,14 @@ a.app-card:hover {
   color: var(--soft);
 }
 .bubble-actions button {
-  min-height: 44px;
+  min-height: 34px;
   font-size: 12px;
   font-weight: 620;
-  color: var(--brand);
-  padding: 0 10px;
-  border-radius: 12px;
-  background-color: var(--rail);
-  border: 1px solid var(--raised-edge);
+  color: var(--pill-active-ink);
+  padding: 0 11px;
+  border-radius: 11px;
+  background-color: var(--pill-active-bg);
+  border: 1px solid var(--pill-active-border);
 }
 .msg-row.mine .bubble-actions {
   color: var(--rail);
@@ -743,8 +763,8 @@ a.app-card:hover {
 }
 .msg-meta > span {
   display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
 }
 .msg-meta .status-text {
   display: inline-block;
@@ -806,14 +826,22 @@ a.app-card:hover {
 }
 .composer-form {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
-  padding: 6px;
-  padding-inline-start: 14px;
-  border-radius: 26px;
+  padding: 7px 7px 7px 10px;
+  border-radius: 30px;
+  min-height: 58px;
   background: var(--paper);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
+}
+.composer-book-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex: none;
+  color: var(--soft);
+  padding: 0;
 }
 /* .composer-form:focus-within 的边框与外发光（含 --dur-fast 过渡）见 motion.css */
 .composer-form textarea {
@@ -827,16 +855,16 @@ a.app-card:hover {
   outline: none;
 }
 .composer-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 22px;
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
   flex: none;
   font-size: 21px;
   font-weight: 650;
 }
 .composer-btn.mic {
-  background: var(--rail);
-  color: var(--brand);
+  background-color: var(--forest);
+  color: var(--on-forest);
 }
 .composer-btn.recording {
   background: var(--rust);

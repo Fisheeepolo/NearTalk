@@ -259,11 +259,18 @@ const isBusy = computed(() => Boolean(props.busyStage))
       <Transition name="fade-up">
         <footer v-if="!isBusy" class="footer-links">
           <button type="button" class="btn-phrase" data-testid="travel-open" @click="emit('openPhrases')">
-            📖 {{ t.travelPhrases }}
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex:none">
+              <path d="M2.5 5.5Q7 4 12 6.5Q17 4 21.5 5.5V18.5Q17 17 12 19.5Q7 17 2.5 18.5Z" />
+              <path d="M12 6.5V19.5" />
+            </svg>
+            <span>{{ t.travelPhrases }}</span>
           </button>
           <span style="opacity: 0.3">|</span>
           <button v-if="mode !== 'download'" type="button" class="btn-phrase" @click="emit('openDownload')">
-            ⬇ {{ t.getApp }}
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex:none">
+              <path d="M12 4v11m-4-4 4 4 4-4M4 19h16" />
+            </svg>
+            <span>{{ t.getApp }}</span>
           </button>
         </footer>
       </Transition>

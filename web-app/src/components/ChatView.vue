@@ -233,13 +233,20 @@ function onKeydown(e: KeyboardEvent) {
           @click="emit('toggleOnlineTrans')"
         >
           <span class="pill-content">
-            <span class="pill-label">{{ onlineTransEnabled ? '🌐 ' + t.onlineTransToggle : '📱 ' + t.onlineTransToggle }}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex:none">
+              <path v-if="onlineTransEnabled" d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+              <rect v-else x="6" y="3" width="12" height="18" rx="2" />
+            </svg>
+            <span class="pill-label">{{ t.onlineTransToggle }}</span>
           </span>
         </button>
 
         <button type="button" class="btn-pill phrase-btn" :aria-label="t.travelPhrases" @click="emit('openPhrases')">
           <span class="pill-content">
-            <span aria-hidden="true">📖</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex:none">
+              <path d="M2.5 5.5Q7 4 12 6.5Q17 4 21.5 5.5V18.5Q17 17 12 19.5Q7 17 2.5 18.5Z" />
+              <path d="M12 6.5V19.5" />
+            </svg>
             <span class="pill-label">{{ t.travelPhrases }}</span>
           </span>
         </button>
@@ -282,7 +289,11 @@ function onKeydown(e: KeyboardEvent) {
     >
       <Transition name="fade-up">
         <div v-if="messages.length === 0" class="session-pill">
-          🔒 {{ t.clear }}
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">
+            <rect x="5" y="10" width="14" height="11" rx="3" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+          </svg>
+          <span>{{ t.clear }}</span>
         </div>
       </Transition>
 
@@ -346,6 +357,9 @@ function onKeydown(e: KeyboardEvent) {
 
           <div v-if="item.direction === 'out'" class="msg-meta">
             <span :class="deliveryStatusClass(item)" data-testid="delivery-status">
+              <svg v-if="item.delivery === 'delivered'" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">
+                <path d="M2 13l4 4L16 7M9 13l4 4 9-10" />
+              </svg>
               <span class="status-text" :key="item.delivery ?? 'sending'">{{ deliveryStatusText(item) }}</span>
             </span>
           </div>
@@ -404,6 +418,18 @@ function onKeydown(e: KeyboardEvent) {
       </Transition>
 
       <form class="composer-form" autocomplete="off" @submit.prevent="canSubmit && emit('send')">
+        <button
+          type="button"
+          class="composer-book-btn"
+          :aria-label="t.travelPhrases"
+          @click="emit('openPhrases')"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 5.5Q7 4 12 6.5Q17 4 21.5 5.5V18.5Q17 17 12 19.5Q7 17 2.5 18.5Z" />
+            <path d="M12 6.5V19.5" />
+          </svg>
+        </button>
+
         <textarea
           :value="draft"
           rows="1"
