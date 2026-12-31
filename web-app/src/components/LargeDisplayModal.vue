@@ -23,7 +23,6 @@ const FONT_STEP = 5
 const DEFAULT_FONT_SIZE = 40
 
 const fontSize = ref(DEFAULT_FONT_SIZE)
-const rotated = ref(false)
 
 const mainStyle = computed(() => ({ fontSize: `${fontSize.value}px` }))
 const subStyle = computed(() => ({
@@ -34,14 +33,9 @@ function adjustFontSize(delta: number): void {
   fontSize.value = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize.value + delta))
 }
 
-function toggleRotate(): void {
-  rotated.value = !rotated.value
-}
-
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
     fontSize.value = DEFAULT_FONT_SIZE
-    rotated.value = false
   }
 })
 </script>
@@ -56,7 +50,7 @@ watch(() => props.open, (isOpen) => {
             <span aria-hidden="true">×</span>
           </button>
         </div>
-        <div class="large-stage" :class="{ rotated }">
+        <div class="large-stage">
           <p class="large-main" dir="auto" :style="mainStyle">{{ primaryText }}</p>
           <Transition name="fade-up">
             <p v-if="secondaryText" class="large-sub" dir="auto" :style="subStyle">{{ secondaryText }}</p>
@@ -67,28 +61,21 @@ watch(() => props.open, (isOpen) => {
           <button
             type="button"
             class="btn-pill size-step-btn"
+            data-testid="large-smaller-btn"
             :disabled="fontSize <= MIN_FONT_SIZE"
             @click="adjustFontSize(-FONT_STEP)"
           >
             <span class="pill-content">A-</span>
           </button>
-          <span class="large-size">{{ fontSize }}px</span>
+          <span class="large-size" data-testid="large-size-label">{{ fontSize }}px</span>
           <button
             type="button"
             class="btn-pill size-step-btn"
+            data-testid="large-larger-btn"
             :disabled="fontSize >= MAX_FONT_SIZE"
             @click="adjustFontSize(FONT_STEP)"
           >
             <span class="pill-content">A+</span>
-          </button>
-          <button
-            type="button"
-            class="btn-pill rotate-btn"
-            :class="{ active: rotated }"
-            :aria-pressed="rotated"
-            @click="toggleRotate"
-          >
-            <span class="pill-content">{{ t.rotate180 }}</span>
           </button>
         </div>
       </section>
@@ -126,10 +113,5 @@ watch(() => props.open, (isOpen) => {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--soft);
-}
-.rotate-btn.active {
-  background: var(--rail);
-  border-color: var(--brand);
-  color: var(--brand);
 }
 </style>

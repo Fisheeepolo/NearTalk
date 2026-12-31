@@ -146,12 +146,14 @@ const isBusy = computed(() => Boolean(props.busyStage))
         </Transition>
       </div>
 
-      <div>
-        <h1 class="landing-title">{{ heading }}</h1>
-        <Transition name="fade-up">
-          <p v-if="!isBusy" class="landing-lead">{{ lead }}</p>
-        </Transition>
-      </div>
+      <Transition name="fade-up" mode="out-in">
+        <div :key="mode">
+          <h1 class="landing-title">{{ heading }}</h1>
+          <Transition name="fade-up">
+            <p v-if="!isBusy" class="landing-lead">{{ lead }}</p>
+          </Transition>
+        </div>
+      </Transition>
 
       <Transition name="fade-up">
         <div v-if="canJoin" class="card card-fields">

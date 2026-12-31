@@ -791,14 +791,14 @@ onBeforeUnmount(() => {
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 220ms;
-  animation-timing-function: ease-in-out;
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
   pointer-events: none;
 }
 ::view-transition { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   html.theme-fade, html.theme-fade :where(body, #app, .shell, .card, .chat-header, .composer, .bubble, select, textarea) {
-    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+    transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease;
   }
 }
 </style>

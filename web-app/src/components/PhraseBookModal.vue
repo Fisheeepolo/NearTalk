@@ -25,6 +25,7 @@ function normalizeLang(tag: string, fallback: string): string {
 const from = ref(normalizeLang(props.initialFrom, 'en'))
 const to = ref(normalizeLang(props.initialTo, PHRASE_LANGS[0] || 'en'))
 const query = ref('')
+const swapTurns = ref(0)
 
 const langOptions = PHRASE_LANGS.map((tag) => ({ tag, name: phraseLangName(tag) }))
 const pairs = computed<PhrasePairItem[]>(() => getPhrasePairs(from.value, to.value, query.value))
@@ -53,6 +54,7 @@ function swapLanguages(): void {
   const previousFrom = from.value
   from.value = to.value
   to.value = previousFrom
+  swapTurns.value += 1
 }
 
 function choosePhrase(item: PhrasePairItem): void {
@@ -83,7 +85,7 @@ function choosePhrase(item: PhrasePairItem): void {
             </select>
           </div>
           <button type="button" class="btn-icon sm swap-btn" aria-label="Swap languages" @click="swapLanguages">
-            <span aria-hidden="true">⇄</span>
+            <span aria-hidden="true"><span class="swap-glyph" :style="{ '--swap-rot': `${swapTurns * 180}deg` }">⇄</span></span>
           </button>
           <div class="lang-field">
             <select v-model="to" :aria-label="`${t.language} B`">
@@ -147,6 +149,17 @@ function choosePhrase(item: PhrasePairItem): void {
   margin-inline: -6px;
   font-size: 18px;
   color: var(--brand);
+}
+.swap-glyph {
+  display: inline-block;
+  transform: rotate(var(--swap-rot, 0deg));
+  transition: transform var(--dur-base) var(--ease-decelerate);
+}
+@media (prefers-reduced-motion: reduce) {
+  .swap-glyph {
+    transition: none;
+    transform: none !important;
+  }
 }
 .phrase-search {
   flex: none;

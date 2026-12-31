@@ -7,18 +7,18 @@
 
 :root {
   /* 动效常量 */
-  --dur-press-in: 80ms;
-  --dur-press-out: 160ms;
-  --dur-fast: 120ms;
-  --dur-base: 200ms;
-  --dur-screen-in: 240ms;
-  --dur-screen-out: 180ms;
-  --dur-sheet-in: 260ms;
-  --dur-sheet-out: 180ms;
+  --dur-press-in: 90ms;
+  --dur-press-out: 190ms;
+  --dur-fast: 180ms;
+  --dur-base: 260ms;
+  --dur-screen-in: 320ms;
+  --dur-screen-out: 230ms;
+  --dur-sheet-in: 320ms;
+  --dur-sheet-out: 220ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-decelerate: cubic-bezier(0.16, 0.84, 0.3, 1);
   --ease-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
-  --ease-release: cubic-bezier(0.22, 0.5, 0.26, 1);
+  --ease-release: cubic-bezier(0.2, 0.85, 0.32, 1);
 
   /* 表面与交互色（明暗主题在 theme.css 覆盖） */
   --surface-solid: #ffffff;
@@ -89,7 +89,7 @@ a:focus-visible,
 }
 :where(.btn-primary, .btn-secondary, .btn-pill, .btn-icon, .btn-danger,
   .phrase-row, .app-card, .composer-btn, .jump-bottom, .btn-icon > *,
-  .btn-pill.pill-active, .rotate-btn.active, .toggle-switch) {
+  .btn-pill.pill-active, .toggle-switch) {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -182,8 +182,7 @@ a:focus-visible,
 .btn-secondary,
 .btn-pill,
 .phrase-row,
-.app-card,
-.rotate-btn.active {
+.app-card {
   transition:
     transform var(--dur-press-out) var(--ease-release),
     box-shadow var(--dur-press-out) var(--ease-release),
@@ -278,8 +277,7 @@ a:focus-visible,
     border-color: var(--raised-edge);
     color: var(--active);
   }
-  .btn-pill.pill-active:not(:active):hover:not(:disabled),
-  .rotate-btn.active:not(:active):hover:not(:disabled) {
+  .btn-pill.pill-active:not(:active):hover:not(:disabled) {
     background-color: var(--control-tint);
     border-color: var(--brand-edge);
     color: var(--brand);
@@ -323,7 +321,7 @@ a:focus-visible,
 :is(.btn-primary, .btn-danger, .jump-bottom, .composer-btn:not(.recording)):active:not(:disabled):not([aria-disabled='true']) {
   background-color: var(--action-pressed);
   background-image: linear-gradient(180deg, var(--action-pressed), var(--action-pressed));
-  transform: scale(0.975);
+  transform: scale(0.965);
   box-shadow:
     inset 0 1px 2px var(--action-shadow),
     0 1px 2px var(--action-shadow);
@@ -338,8 +336,8 @@ a:focus-visible,
   background-image: linear-gradient(180deg, var(--danger-pressed), var(--danger-pressed));
   color: var(--on-danger);
 }
-:is(.btn-secondary, .btn-pill, .phrase-row, .app-card, .rotate-btn.active):active:not(:disabled):not([aria-disabled='true']) {
-  transform: scale(0.985);
+:is(.btn-secondary, .btn-pill, .phrase-row, .app-card):active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(0.972);
   background-color: var(--control-pressed);
   box-shadow: inset 0 1px 2px var(--action-shadow);
   color: var(--active);
@@ -351,17 +349,11 @@ a:focus-visible,
     color 0ms;
 }
 .btn-pill.pill-active,
-.rotate-btn.active,
 .btn-pill.pill-active:hover:not(:disabled) {
   background-color: var(--pill-active-bg);
   border-color: var(--pill-active-border);
   color: var(--pill-active-ink);
   box-shadow: none;
-}
-.rotate-btn.active:hover:not(:disabled) {
-  background-color: var(--control-tint);
-  border-color: var(--brand-edge);
-  color: var(--brand);
 }
 /* 选择器行不自身缩放；文字与箭头只轻微压暗/加上触点笔迹，避免长文字改变宽度。 */
 .field-row .field-value,
@@ -448,14 +440,14 @@ a:focus-visible,
 :is(.btn-icon, .btn-icon.sm):active:not(:disabled):not([aria-disabled='true'])::before {
   background-color: var(--control-pressed);
   box-shadow: inset 0 1px 2px var(--action-shadow);
-  transform: scale(0.97);
+  transform: scale(0.94);
   transition:
     transform var(--dur-press-in) var(--ease-standard),
     background-color 0ms,
     box-shadow var(--dur-press-in) var(--ease-standard);
 }
 :is(.btn-icon, .btn-icon.sm):active:not(:disabled):not([aria-disabled='true']) > * {
-  transform: scale(0.95);
+  transform: scale(0.9);
   transition-duration: var(--dur-press-in);
   transition-timing-function: var(--ease-standard);
 }
@@ -522,7 +514,7 @@ a:focus-visible,
 .footer-links a:active,
 .chat-peer-btn:active:not(:disabled) {
   background-color: var(--surface-ink-b);
-  transform: scale(0.985);
+  transform: scale(0.972);
   transition:
     transform var(--dur-press-in) var(--ease-standard),
     background-color 0ms;
@@ -532,13 +524,13 @@ a:focus-visible,
   border-color: var(--brand-edge);
   box-shadow: inset 0 1px 2px var(--action-shadow);
   color: var(--active);
-  transform: scale(0.985);
+  transform: scale(0.972);
   transition:
     transform var(--dur-press-in) var(--ease-standard),
     background-color 0ms,
     color 0ms;
 }
-:is(.btn-secondary, .btn-pill, .btn-icon, .rotate-btn.active):active .pill-content {
+:is(.btn-secondary, .btn-pill, .btn-icon):active .pill-content {
   background-color: color-mix(in srgb, var(--brand) 10%, var(--paper));
   color: var(--active);
 }
@@ -613,12 +605,12 @@ button:is(:disabled, [aria-disabled='true']):not(.toggle-switch) {
 }
 .toggle-switch {
   position: relative;
-  width: 44px;
+  width: 50px;
   height: 44px;
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: 13px;
+  border-radius: 14px;
   background: transparent;
   transition:
     background-color var(--dur-fast) var(--ease-standard),
@@ -633,28 +625,36 @@ button:is(:disabled, [aria-disabled='true']):not(.toggle-switch) {
   pointer-events: none;
 }
 .toggle-switch::before {
-  inset-block: 9px;
+  inset-block: 8px;
   inset-inline: 0;
-  border-radius: 13px;
-  background-color: var(--light);
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--light) 65%, var(--line));
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
-  transition: background-color var(--dur-fast) var(--ease-standard);
+  transition:
+    background-color var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard);
 }
 .toggle-switch::after {
-  inset-block-start: 12px;
+  inset-block-start: 11px;
   inset-inline-start: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
   background-color: #ffffff;
-  transition: transform var(--dur-fast) var(--ease-standard);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  transition:
+    transform var(--dur-base) cubic-bezier(0.22, 1.15, 0.36, 1),
+    width var(--dur-fast) var(--ease-standard);
 }
 .toggle-switch.on::before {
   background-color: var(--forest);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
 }
-.toggle-switch.on::after { transform: translateX(18px); }
-:root[dir='rtl'] .toggle-switch.on::after { transform: translateX(-18px); }
+.toggle-switch.on::after { transform: translateX(22px); }
+:root[dir='rtl'] .toggle-switch.on::after { transform: translateX(-22px); }
+.toggle-switch:active:not(:disabled)::after { width: 25px; }
+.toggle-switch.on:active:not(:disabled)::after { transform: translateX(19px); }
+:root[dir='rtl'] .toggle-switch.on:active:not(:disabled)::after { transform: translateX(-19px); }
 @media (hover: hover) and (pointer: fine) and (any-hover: hover) {
   .toggle-switch:hover:not(:active):not(:disabled) {
     background-color: var(--surface-ink-a);
@@ -724,9 +724,22 @@ select {
 /* ───────────────────────────── 状态过渡类 ───────────────────────────── */
 
 /* The leaving screen is fixed to avoid a second viewport of scrollable content. */
+.screen-enter-active,
+.screen-leave-active {
+  will-change: transform, opacity;
+}
 .screen-enter-active {
+  position: relative;
   transition: transform var(--dur-screen-in) var(--ease-decelerate),
               opacity var(--dur-screen-in) var(--ease-decelerate);
+}
+.chat-shell.screen-enter-active,
+.chat-shell.screen-leave-active {
+  z-index: 2;
+}
+.shell.screen-enter-active,
+.shell.screen-leave-active {
+  z-index: 1;
 }
 .screen-leave-active {
   position: fixed;
@@ -736,13 +749,13 @@ select {
               opacity var(--dur-screen-out) var(--ease-accelerate);
 }
 .screen-enter-from, .screen-leave-to { opacity: 0; }
-:root { --screen-offset: 24px; }
-:root[dir='rtl'] { --screen-offset: -24px; }
+:root { --screen-offset: 40px; }
+:root[dir='rtl'] { --screen-offset: -40px; }
 .shell.screen-enter-from, .shell.screen-leave-to {
   transform: translateX(calc(-1 * var(--screen-offset)));
 }
 .chat-shell.screen-enter-from, .chat-shell.screen-leave-to {
-  transform: translateX(var(--screen-offset));
+  transform: translateX(var(--screen-offset)) scale(0.985);
 }
 .screen-leave-active, .modal-leave-active, .fade-up-leave-active,
 .swap-fade-leave-active, .banner-leave-active, .expand-leave-active {
@@ -773,13 +786,13 @@ select {
 }
 .modal-enter-from .modal-sheet,
 .modal-leave-to .modal-sheet {
-  transform: translateY(12px);
+  transform: translateY(28px) scale(0.96);
   opacity: 0;
 }
 @media (min-width: 600px) {
   .modal-enter-from .modal-sheet,
   .modal-leave-to .modal-sheet {
-    transform: translateY(6px);
+    transform: translateY(16px) scale(0.96);
     opacity: 0;
   }
 }
@@ -809,11 +822,11 @@ select {
 }
 .bubble-enter-from {
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(12px) scale(0.95);
 }
 .bubble-leave-to {
   opacity: 0;
-  transform: translateY(-2px);
+  transform: translateY(-6px) scale(0.97);
 }
 .bubble-move {
   transition: transform var(--dur-base) var(--ease-decelerate);
@@ -884,14 +897,14 @@ select {
 }
 .swap-enter-from {
   opacity: 0;
-  transform: translateY(2px);
+  transform: scale(0.84) translateY(4px);
 }
 .swap-leave-to {
   opacity: 0;
-  transform: translateY(-2px);
+  transform: scale(0.84) translateY(-4px);
 }
-:root[dir='rtl'] .swap-enter-from { transform: translateY(2px); }
-:root[dir='rtl'] .swap-leave-to { transform: translateY(-2px); }
+:root[dir='rtl'] .swap-enter-from { transform: scale(0.84) translateY(4px); }
+:root[dir='rtl'] .swap-leave-to { transform: scale(0.84) translateY(-4px); }
 :root[dir='rtl'] .composer-toggle > .composer-btn {
   position: absolute;
   inset: 0;
@@ -906,11 +919,11 @@ select {
 }
 .swap-fade-enter-from {
   opacity: 0;
-  transform: translateY(3px);
+  transform: translateY(6px);
 }
 .swap-fade-leave-to {
   opacity: 0;
-  transform: translateY(-3px);
+  transform: translateY(-5px);
 }
 
 .translating-dots {
@@ -969,47 +982,60 @@ select {
     grid-template-rows var(--dur-fast) var(--ease-accelerate),
     opacity var(--dur-fast) var(--ease-standard);
 }
-/* 回到底部按钮：淡入，不随裁切位置产生重复位移。 */
+/* 回到底部按钮：轻柔浮现，不干扰滚动容器。 */
 .jump-enter-active,
 .jump-leave-active {
-  transition: opacity var(--dur-fast) var(--ease-standard);
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-base) var(--ease-decelerate);
 }
 .jump-enter-from,
 .jump-leave-to {
   opacity: 0;
+  transform: translateY(10px);
 }
 /* 状态文字 key 变化时交叉淡入（送达、翻译中 → 可用/不可用、语音状态、字节数提示） */
 .status-text {
   display: inline-block;
 }
 .status-text, .bubble-translated {
-  animation: reveal-text var(--dur-fast) var(--ease-standard);
+  animation: reveal-text var(--dur-fast) var(--ease-decelerate);
 }
 @keyframes reveal-text {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-/* 通用淡入（LandingView 文本、提示框、busy 切换）：轻移 4px，不做大幅移动。 */
-.fade-up-enter-active,
+/* 通用淡入（LandingView 文本、提示框、busy 切换）：轻移 10px，确保肉眼清晰可辨。 */
+.fade-up-enter-active {
+  transition:
+    opacity var(--dur-base) var(--ease-decelerate),
+    transform var(--dur-base) var(--ease-decelerate);
+}
 .fade-up-leave-active {
   transition:
-    opacity var(--dur-fast) var(--ease-standard),
-    transform var(--dur-fast) var(--ease-decelerate);
+    opacity var(--dur-fast) var(--ease-accelerate),
+    transform var(--dur-fast) var(--ease-accelerate);
 }
 .fade-up-enter-from {
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(10px);
 }
 .fade-up-leave-to {
   opacity: 0;
-  transform: translateY(-2px);
+  transform: translateY(-6px);
 }
 
-/* 徽章只淡入淡出，平常停留在原位置。 */
+/* 徽章轻柔缩放淡入淡出。 */
 .badge-enter-active {
   transition:
-    transform var(--dur-fast) var(--ease-release),
+    transform var(--dur-base) var(--ease-release),
     opacity var(--dur-fast) var(--ease-standard);
   transform-origin: start top;
 }
@@ -1022,11 +1048,16 @@ select {
 .badge-enter-from,
 .badge-leave-to {
   opacity: 0;
+  transform: scale(0.92) translateY(-4px);
 }
 
-/* 减动效不摆动；RTL 的左右镜像归属方向布局，和平板 180° 功能旋转仍保留。 */
+/* 减动效不摆动；RTL 的左右镜像归属方向布局。 */
 @media (prefers-reduced-motion: reduce) {
   :root { --screen-offset: 0px; }
+  .toggle-switch::before, .toggle-switch::after { transition: none; }
+  .toggle-switch:active:not(:disabled)::after { width: 22px; }
+  .toggle-switch.on:active:not(:disabled)::after { transform: translateX(22px); }
+  :root[dir='rtl'] .toggle-switch.on:active:not(:disabled)::after { transform: translateX(-22px); }
   button, .btn-icon > *, .btn-icon::before, .btn-icon::after, .select-pill,
   .select-pill > *, a, .msg-row, .banner-slot,
   .swap-enter-from, .swap-leave-to, .swap-fade-enter-from, .swap-fade-leave-to,
@@ -1035,7 +1066,8 @@ select {
   .badge-enter-from, .badge-leave-to, .art-badge,
   [dir='rtl'] .msg-row, [dir='rtl'] .msg-row.mine, :dir(rtl) .msg-row, :dir(rtl) .msg-row.mine,
   :root[dir='rtl'] .swap-enter-from, :root[dir='rtl'] .swap-leave-to,
-  .shell.screen-enter-from, .chat-shell.screen-enter-from {
+  .shell.screen-enter-from, .shell.screen-leave-to,
+  .chat-shell.screen-enter-from, .chat-shell.screen-leave-to {
     transform: none !important;
   }
   .status-text, .bubble-translated, .translating-dots i { animation: none; }

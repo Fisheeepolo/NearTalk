@@ -328,8 +328,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   hyphens: manual;
 }
 .btn-icon .pill-content { gap: 0; }
-.rotate-btn .pill-content { padding-inline: 5px; }
-.large-controls .btn-pill:not(.rotate-btn) .pill-content { padding-inline: 13px; }
+.large-controls .btn-pill .pill-content { padding-inline: 16px; }
 
 /* Landing */
 .landing-body {
@@ -954,15 +953,10 @@ a.app-card:hover {
   background: var(--rail);
   color: var(--ink);
   overflow-wrap: anywhere;
-  transform: rotate(0deg);
-  transition: transform var(--dur-screen-in) var(--ease-decelerate);
 }
 .large-stage > * { flex: none; }
 .large-stage > :first-child { margin-top: auto; }
 .large-stage > :last-child { margin-bottom: auto; }
-.large-stage.rotated {
-  transform: rotate(180deg);
-}
 .large-main {
   font-weight: 700;
   line-height: 1.2;
@@ -1017,7 +1011,7 @@ a.app-card:hover {
 .card-fields > .field-row { flex-wrap: wrap; }
 .card-fields > .field-switch { justify-content: flex-start; }
 .card-fields > .field-switch > div:first-child { flex: 1 1 8rem; min-width: 0; }
-.card-fields > .field-row > .toggle-switch { flex: 0 0 44px; }
+.card-fields > .field-row > .toggle-switch { flex: 0 0 50px; }
 .toggle-label { font-size: 0.9375rem; overflow-wrap: anywhere; }
 .toggle-state { font-size: 0.78125rem; margin-top: 2px; overflow-wrap: anywhere; }
 .phrase-row {
