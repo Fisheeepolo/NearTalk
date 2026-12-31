@@ -26,22 +26,51 @@
     <color name="nt_banner_bg">#FFF0D5</color>
     <color name="nt_banner_ink">#9C570F</color>
 
-    <!-- UI-A motion & surface tokens (appended; see 前端动效与质感优化方案 §2–3). -->
-    <color name="nt_ripple">#1F055B4C</color>
-    <color name="nt_ripple_on_primary">#33FFFFFF</color>
-    <color name="nt_primary_top">#0B6E5C</color>
-    <color name="nt_highlight">#2EFFFFFF</color>
-    <color name="nt_shadow_primary">#8C055B4C</color>
-    <color name="nt_shadow_ink">#26142F2A</color>
+    <!-- Prototype-matched tactile button & surface tokens (Light: Deep Teal Minimal) -->
+    <color name="nt_ripple">#1A055B4C</color>
+    <color name="nt_ripple_on_primary">#2EFFFFFF</color>
+    <color name="nt_ripple_pressed">#2B055B4C</color>
+    <color name="nt_ripple_on_primary_pressed">#42FFFFFF</color>
+    <color name="nt_primary_top">#096958</color>
+    <color name="nt_primary_foot">#044F42</color>
+    <color name="nt_highlight">#2BFFFFFF</color>
+    <color name="nt_shadow_primary">#4D055B4C</color>
+    <color name="nt_shadow_ink">#18142F2A</color>
     <color name="nt_scrim">#66142F2A</color>
-    <color name="nt_ripple_pressed">#33055B4C</color>
-    <color name="nt_ripple_on_primary_pressed">#4DFFFFFF</color>
-    <color name="nt_primary_foot">#045043</color>
-    <color name="nt_rail_top">#DCF0E8</color>
-    <color name="nt_rail_foot">#D2E5DE</color>
-    <color name="nt_butter_top">#FFF1D7</color>
-    <color name="nt_butter_foot">#F5E6CC</color>
-    <color name="nt_rim_light">#D9FFFFFF</color>
-    <color name="nt_rim_shadow">#14142F2A</color>
-    <color name="nt_rim_dark">#A6055B4C</color>
+
+    <color name="nt_rail_top">#E2F3EC</color>
+    <color name="nt_rail_foot">#D5EAE1</color>
+    <color name="nt_rail_line">#00000000</color>
+    <color name="nt_butter_top">#FFF4DF</color>
+    <color name="nt_butter_foot">#FBE8C8</color>
+    <color name="nt_butter_line">#00000000</color>
+
+    <color name="nt_secondary_bg">#DBEFE7</color>
+    <color name="nt_secondary_top">#E2F3EC</color>
+    <color name="nt_secondary_foot">#D5EAE1</color>
+    <color name="nt_secondary_line">#00000000</color>
+    <color name="nt_secondary_ink">#055647</color>
+
+    <color name="nt_tile_invite_bg">#DBEFE7</color>
+    <color name="nt_tile_invite_glow">#00DBEFE7</color>
+    <color name="nt_tile_invite_icon">#055647</color>
+    <color name="nt_tile_scan_bg">#FFF0D5</color>
+    <color name="nt_tile_scan_glow">#00FFF0D5</color>
+    <color name="nt_tile_scan_icon">#9C570F</color>
+    <color name="nt_tile_scan_line">#00000000</color>
+
+    <color name="nt_hero_badge_bg">#EFF8FFFB</color>
+    <color name="nt_hero_badge_line">#00000000</color>
+    <color name="nt_hero_badge_ink">#0E584A</color>
+    <color name="nt_swap_bg">#F4F7F5</color>
+    <color name="nt_swap_ink">#076653</color>
+    <color name="nt_stamp_bg">#E4F5EB</color>
+
+    <color name="nt_read_btn_bg">#FFFFFF</color>
+    <color name="nt_read_btn_ink">#055647</color>
+    <color name="nt_read_btn_line">#00000000</color>
+
+    <color name="nt_rim_light">#99FFFFFF</color>
+    <color name="nt_rim_shadow">#0D142F2A</color>
+    <color name="nt_rim_dark">#4002332A</color>
 </resources>

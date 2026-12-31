@@ -15,9 +15,12 @@ import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 
-/** Shared rounded surfaces. The ripple mask follows the face, including icon buttons. */
+/**
+ * Shared rounded tactile button surfaces aligned with the finalized prototype
+ * (Light: Deep Teal Minimal, Dark Scheme B: Twilight Indigo & Warm Champagne).
+ */
 final class Surfaces {
-    enum Kind { PRIMARY, SECONDARY, TILE, ICON, CHIP, DANGER, GHOST }
+    enum Kind { PRIMARY, SECONDARY, ACCENT, TILE, ICON, CHIP, DANGER, GHOST }
 
     static final float DISABLED_ALPHA = 0.45f;
 
@@ -38,14 +41,17 @@ final class Surfaces {
 
         final GradientDrawable face;
         if (filled) {
-            int top = fill != c.getColor(R.color.nt_primary) ? lighten(fill, 0.08f) : c.getColor(R.color.nt_primary_top);
-            int foot = blend(fill, Color.BLACK, 0.12f);
+            boolean isBrandPrimary = kind == Kind.PRIMARY && fill == c.getColor(R.color.nt_primary);
+            int top = isBrandPrimary ? c.getColor(R.color.nt_primary_top) : lighten(fill, 0.08f);
+            int foot = isBrandPrimary ? c.getColor(R.color.nt_primary_foot) : blend(fill, Color.BLACK, 0.12f);
+            face = gradient(round, radius, top, fill, foot);
+        } else if (kind == Kind.ACCENT) {
+            int top = fill == c.getColor(R.color.nt_butter) ? c.getColor(R.color.nt_butter_top) : lighten(fill, 0.04f);
+            int foot = fill == c.getColor(R.color.nt_butter) ? c.getColor(R.color.nt_butter_foot) : blend(fill, Color.BLACK, 0.04f);
             face = gradient(round, radius, top, fill, foot);
         } else if (kind == Kind.SECONDARY || kind == Kind.TILE || kind == Kind.CHIP) {
-            // Keep the confirmed fills (rail / butter / rose): only a very narrow top light
-            // and foot shade so type contrast stays exactly as approved.
-            int top = lighten(fill, 0.04f);
-            int foot = blend(fill, Color.BLACK, 0.04f);
+            int top = lighten(fill, 0.03f);
+            int foot = blend(fill, Color.BLACK, 0.025f);
             face = gradient(round, radius, top, fill, foot);
         } else {
             face = new GradientDrawable();
@@ -59,17 +65,23 @@ final class Surfaces {
         LayerDrawable content;
         if (!tinted) {
             content = new LayerDrawable(new Drawable[]{face});
-        } else {
-            Drawable light = edgeBand(c.getColor(filled ? R.color.nt_highlight : R.color.nt_rim_light), true);
-            Drawable shade = edgeBand(c.getColor(filled ? R.color.nt_rim_dark : R.color.nt_rim_shadow), false);
+        } else if (filled) {
+            Drawable light = edgeBand(c.getColor(R.color.nt_highlight), true);
+            Drawable shade = edgeBand(c.getColor(R.color.nt_rim_dark), false);
             content = new LayerDrawable(new Drawable[]{face, light, shade});
-            // A rectangular highlight may only span the straight part of the edge.
             int inset = Math.round(radius);
             for (int i = 1; i <= 2; i++) {
                 content.setLayerGravity(i, (i == 1 ? Gravity.TOP : Gravity.BOTTOM) | Gravity.FILL_HORIZONTAL);
                 content.setLayerHeight(i, Math.max(1, dp(c, 1f)));
                 content.setLayerInset(i, inset, 0, inset, 0);
             }
+        } else {
+            Drawable light = edgeBand(c.getColor(R.color.nt_rim_light), true);
+            content = new LayerDrawable(new Drawable[]{face, light});
+            int inset = Math.round(radius);
+            content.setLayerGravity(1, Gravity.TOP | Gravity.FILL_HORIZONTAL);
+            content.setLayerHeight(1, Math.max(1, dp(c, 1f)));
+            content.setLayerInset(1, inset, 0, inset, 0);
         }
         content.setPaddingMode(LayerDrawable.PADDING_MODE_STACK);
 
@@ -80,8 +92,7 @@ final class Surfaces {
 
     /**
      * {@code setBackground(button(...))} + press animator + rest elevation + API 28+ shadow
-     * colours. Also handles the enabled state and reduced motion (scale 0 keeps colour and
-     * ripple feedback because both are colour-only).
+     * colours. Also handles the enabled state and reduced motion.
      */
     static void apply(View v, Kind kind, int fill, int radiusDp, int borderColor) {
         Context c = v.getContext();
@@ -120,6 +131,7 @@ final class Surfaces {
                 res = R.animator.press_icon;
                 break;
             case SECONDARY:
+            case ACCENT:
             case TILE:
             case CHIP:
             case GHOST:
@@ -132,20 +144,13 @@ final class Surfaces {
 
     // ================================================================ helpers
 
-    /**
-     * Narrow same-hue vertical gradient: a short lit head (0–38%), the confirmed fill as the
-     * body, and a deeper foot from 66% to the bottom. {@link GradientDrawable#setColors(int[],
-     * float[])} is public since API 29 and gives exact stops; on API 26–28 the public
-     * constructor only accepts evenly spaced stops, so the fill is repeated (head, body,
-     * body, foot) to keep the centre flat and both ends narrow. No reflection.
-     */
     private static GradientDrawable gradient(boolean round, float radius,
             int top, int fill, int foot) {
         GradientDrawable g;
         if (Build.VERSION.SDK_INT >= 29) {
             g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{top, fill, fill, foot});
-            g.setColors(new int[]{top, fill, fill, foot}, new float[]{0f, 0.38f, 0.66f, 1f});
+            g.setColors(new int[]{top, fill, fill, foot}, new float[]{0f, 0.36f, 0.68f, 1f});
         } else {
             g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{top, fill, fill, foot});
@@ -191,6 +196,7 @@ final class Surfaces {
             case DANGER:
                 return 3f;
             case SECONDARY:
+            case ACCENT:
                 return 1f;
             case TILE:
                 return 1.5f;
@@ -208,6 +214,7 @@ final class Surfaces {
             case DANGER:
                 return c.getColor(R.color.nt_shadow_primary);
             case SECONDARY:
+            case ACCENT:
             case TILE:
                 return c.getColor(R.color.nt_shadow_ink);
             case ICON:
@@ -218,11 +225,6 @@ final class Surfaces {
         }
     }
 
-    /**
-     * Ripple colour by state: enabled rest keeps the visible brand ripple; pressed deepens it
-     * for an immediate "pushed in" read; disabled is fully transparent so a cancelled press
-     * (finger slides off, or the view is disabled mid-press) never leaves a ghost or flash.
-     */
     private static ColorStateList rippleStates(Context c, Kind kind) {
         boolean onFill = kind == Kind.PRIMARY || kind == Kind.DANGER;
         int rest = c.getColor(onFill ? R.color.nt_ripple_on_primary : R.color.nt_ripple);

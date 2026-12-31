@@ -283,8 +283,12 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(12), dp(14), dp(12), dp(14));
         b.setMinimumHeight(dp(54));
-        clickable(b, primary ? c(R.color.nt_primary) : c(R.color.nt_surface), 17, primary ? 0 : c(R.color.nt_line), click);
-        int fg = primary ? c(R.color.nt_primary_on) : c(R.color.nt_active);
+        if (primary) {
+            clickable(b, Surfaces.Kind.PRIMARY, c(R.color.nt_primary), 17, 0, Motion.CONFIRM, click);
+        } else {
+            clickable(b, Surfaces.Kind.SECONDARY, c(R.color.nt_secondary_bg), 18, c(R.color.nt_secondary_line), Motion.TAP, click);
+        }
+        int fg = primary ? c(R.color.nt_primary_on) : c(R.color.nt_secondary_ink);
         if (icon >= 0) { add(b, art(icon, fg), dp(22), dp(22), 0); space(b, 10); }
         add(b, label(text, 16, fg, true), WRAP_CONTENT, WRAP_CONTENT, 0);
         b.setContentDescription(text);
@@ -455,10 +459,10 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         int color;
         if (serverReachable && serverTransAvailable) {
             next = s(R.string.nt_home_online_ready);
-            color = c(R.color.nt_brand);
+            color = c(R.color.nt_hero_badge_ink);
         } else if (localReady) {
             next = s(R.string.nt_home_pack_ready);
-            color = c(R.color.nt_brand);
+            color = c(R.color.nt_hero_badge_ink);
         } else {
             next = s(R.string.nt_home_offline_only);
             color = c(R.color.nt_honey);
@@ -497,8 +501,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         mountScreen(cachedHome, false);
         packSummary = cachedHome.findViewById(R.id.home_status_bar);
         homeHeroBadge = cachedHome.findViewById(R.id.home_hero_badge);
-        Motion.crossfadeText(cachedHome.findViewById(R.id.home_my_lang), Wire.display(language));
-        Motion.crossfadeText(cachedHome.findViewById(R.id.home_partner_lang), Wire.display(partnerLanguage()));
+        Motion.crossfadeText(cachedHome.findViewById(R.id.home_my_lang), Wire.display(language) + " ▾");
+        Motion.crossfadeText(cachedHome.findViewById(R.id.home_partner_lang), Wire.display(partnerLanguage()) + " ▾");
         packStatus();
         probeServer();
         main.postDelayed(prepareShared, Motion.SCREEN_IN + 150);
@@ -514,8 +518,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         TextView langBtn = v.findViewById(R.id.home_lang_btn);
         TextView myLangChip = v.findViewById(R.id.home_my_lang);
         FrameLayout swapBtn = v.findViewById(R.id.home_swap_lang);
-        swapBtn.addView(art(Artwork.SWAP, c(R.color.nt_primary)),
-                new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        swapBtn.addView(art(Artwork.SWAP, c(R.color.nt_swap_ink)),
+                new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         TextView partnerChip = v.findViewById(R.id.home_partner_lang);
 
         langBtn.setText(AppPrefs.uiLanguageDisplay(AppPrefs.uiLanguage(this)));
@@ -559,8 +563,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             if (Motion.enabled(this)) {
                 swapBtn.animate().rotationBy(180f).setDuration(Motion.BASE).setInterpolator(Motion.standard()).start();
             }
-            Motion.crossfadeText(myLangChip, Wire.display(language));
-            Motion.crossfadeText(partnerChip, Wire.display(partnerLanguage()));
+            Motion.crossfadeText(myLangChip, Wire.display(language) + " ▾");
+            Motion.crossfadeText(partnerChip, Wire.display(partnerLanguage()) + " ▾");
             packStatus();
         });
 
@@ -571,8 +575,8 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
         wireXmlClick(v.findViewById(R.id.home_scan_tile), R.color.nt_shadow_ink, Motion.TAP, this::startScan);
         wireXmlClick(v.findViewById(R.id.home_phrases_card), R.color.nt_shadow_ink, Motion.TAP,
                 () -> showPhrases(language, partnerLanguage()));
-        wireXmlClick(v.findViewById(R.id.home_share_btn), R.color.nt_shadow_ink, Motion.TAP, this::downloadCode);
-        wireXmlClick(v.findViewById(R.id.home_settings_btn), R.color.nt_shadow_ink, Motion.TAP, this::openSettings);
+        wireXmlClick(v.findViewById(R.id.home_share_btn), 0, Motion.TAP, this::downloadCode);
+        wireXmlClick(v.findViewById(R.id.home_settings_btn), 0, Motion.TAP, this::openSettings);
     }
 
     private void pickPartnerForHome(TextView partnerChip) {
@@ -587,7 +591,7 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                 .setItems(names, (d, idx) -> {
                     homePartner = options.get(idx);
                     if (partnerChip != null && partnerChip.isAttachedToWindow()) {
-                        Motion.crossfadeText(partnerChip, Wire.display(partnerLanguage()));
+                        Motion.crossfadeText(partnerChip, Wire.display(partnerLanguage()) + " ▾");
                         packStatus();
                     } else {
                         home();
@@ -2213,15 +2217,26 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             clearAction.setVisibility(View.GONE);
 
             LinearLayout languages = stack(true);
+            languages.setBackground(shape(c(R.color.nt_surface), 19, c(R.color.nt_line)));
+            languages.setElevation(dp(1.2f));
+            languages.setPadding(dp(6), dp(4), dp(6), dp(4));
             for (int i = 0; i < 2; i++) {
                 int side = i;
-                TextView choice = choices[i] = label("", 15, c(R.color.nt_active), true);
+                TextView choice = choices[i] = label("", 15, c(R.color.nt_ink), true);
                 choice.setGravity(Gravity.CENTER);
-                choice.setMinimumHeight(dp(46));
-                choice.setPadding(dp(6), dp(6), dp(6), dp(6));
-                clickable(choice, c(R.color.nt_surface), 15, c(R.color.nt_line), () -> { voice.cancel(); pick(false, side); });
+                choice.setMinimumHeight(dp(48));
+                choice.setPadding(dp(8), dp(6), dp(8), dp(6));
+                clickable(choice, Surfaces.Kind.GHOST, Color.TRANSPARENT, 14, 0, Motion.TAP, () -> { voice.cancel(); pick(false, side); });
                 flex(languages, choice);
-                if (i == 0) add(languages, iconButton(Artwork.SWAP, s(R.string.nt_local_swap), () -> { voice.cancel(); choose(0, tags[1]); }), dp(44), dp(44), 0);
+                if (i == 0) {
+                    FrameLayout swap = new FrameLayout(MainActivity.this);
+                    swap.addView(art(Artwork.SWAP, c(R.color.nt_swap_ink)),
+                            new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+                    swap.setContentDescription(s(R.string.nt_local_swap));
+                    clickable(swap, Surfaces.Kind.ICON, Color.TRANSPARENT, 22, 0, Motion.TAP, () -> { voice.cancel(); choose(0, tags[1]); });
+                    swap.setBackgroundResource(R.drawable.bg_swap_circle);
+                    add(languages, swap, dp(44), dp(44), 0);
+                }
             }
             languagesRow = add(l, languages, MATCH_PARENT, WRAP_CONTENT, 8);
 
@@ -2254,14 +2269,19 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
             actionSlot.addView(microphones, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
             for (int i = 0; i < 2; i++) {
                 int side = i;
-                TextView button = buttons[i] = label("", 15, i == 0 ? c(R.color.nt_primary_on) : c(R.color.nt_honey), true);
+                TextView button = buttons[i] = label("", 16, i == 0 ? c(R.color.nt_primary_on) : c(R.color.nt_honey), true);
                 button.setGravity(Gravity.CENTER);
-                button.setMinHeight(dp(50));
-                button.setPadding(dp(8), dp(8), dp(8), dp(8));
-                clickable(button, i == 0 ? c(R.color.nt_primary) : c(R.color.nt_butter), 16, i == 0 ? 0 : c(R.color.nt_line),
-                        () -> submitLocal(side, input.getText().toString().trim(), true));
+                button.setMinHeight(dp(60));
+                button.setPadding(dp(10), dp(10), dp(10), dp(10));
+                if (i == 0) {
+                    clickable(button, Surfaces.Kind.PRIMARY, c(R.color.nt_primary), 21, 0, Motion.CONFIRM,
+                            () -> submitLocal(side, input.getText().toString().trim(), true));
+                } else {
+                    clickable(button, Surfaces.Kind.ACCENT, c(R.color.nt_butter), 21, c(R.color.nt_butter_line), Motion.CONFIRM,
+                            () -> submitLocal(side, input.getText().toString().trim(), true));
+                }
                 flex(actions, button);
-                if (i == 0) space(actions, 10);
+                if (i == 0) space(actions, 12);
             }
             actionSlot.addView(actions, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
             actions.setVisibility(View.GONE);
@@ -2604,11 +2624,12 @@ public final class MainActivity extends ComponentActivity implements BleLink.Scr
                         space(actionRow, 10);
                     }
                     if (showResultFirst) {
-                        TextView bigBtn = label(s(R.string.nt_local_enlarge), 11, c(R.color.nt_brand), true);
+                        TextView bigBtn = label(s(R.string.nt_local_enlarge), 12, c(R.color.nt_read_btn_ink), true);
                         bigBtn.setGravity(Gravity.CENTER);
-                        bigBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
-                        bigBtn.setMinHeight(dp(44));
-                        clickable(bigBtn, c(R.color.nt_rail), 10, 0, () -> showLargeDisplay(result, original, Wire.display(toLang)));
+                        bigBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+                        bigBtn.setMinHeight(dp(40));
+                        clickable(bigBtn, Surfaces.Kind.SECONDARY, c(R.color.nt_read_btn_bg), 13, c(R.color.nt_read_btn_line), Motion.TAP,
+                                () -> showLargeDisplay(result, original, Wire.display(toLang)));
                         add(actionRow, bigBtn, WRAP_CONTENT, WRAP_CONTENT, 0);
                     }
                     actionRow.setVisibility(View.VISIBLE);

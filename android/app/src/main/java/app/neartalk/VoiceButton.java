@@ -56,12 +56,14 @@ final class VoiceButton extends LinearLayout {
         this.chinese=chinese;this.shared=shared;this.primary=primary;this.events=events;
         this.source=language;this.allowed=allowed;this.confirm=confirm;
         slop=ViewConfiguration.get(context).getScaledTouchSlop();
-        setGravity(Gravity.CENTER);setOrientation(HORIZONTAL);setMinimumHeight(dp(52));
-        int inset=dp(shared?9:12);
-        setPadding(inset,dp(9),inset,dp(9));setFocusable(true);
+        setGravity(Gravity.CENTER);setOrientation(HORIZONTAL);setMinimumHeight(dp(shared?62:52));
+        int inset=dp(shared?12:12);
+        setPadding(inset,dp(shared?12:9),inset,dp(shared?12:9));setFocusable(true);
         // Shadows and the press scale bounce must not be clipped by the holder.
         setClipChildren(false);setClipToPadding(false);
-        int ink = primary ? context.getColor(R.color.nt_primary_on) : context.getColor(R.color.nt_active);
+        int ink = primary
+                ? context.getColor(R.color.nt_primary_on)
+                : context.getColor(shared ? R.color.nt_honey : R.color.nt_active);
         FrameLayout symbol=new FrameLayout(context);
         symbol.setClipChildren(false);symbol.setClipToPadding(false);
         icon=new Artwork(context,Artwork.MIC,ink);
@@ -71,8 +73,8 @@ final class VoiceButton extends LinearLayout {
         int size=dp(shared?21:19);
         addView(symbol,size,size);
         label=new TextView(context);
-        label.setGravity(Gravity.CENTER);label.setTextSize(shared?15:14);label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setPadding(dp(5),0,0,0);label.setTextColor(ink);
+        label.setGravity(Gravity.CENTER);label.setTextSize(shared?16:14);label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setPadding(dp(7),0,0,0);label.setTextColor(ink);
         label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         if(!shared)label.setMaxWidth(dp(100));
         addView(label,LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT);
@@ -96,16 +98,19 @@ final class VoiceButton extends LinearLayout {
     }
     void showHeld(boolean held,boolean cancel){
         Context ctx=getContext();
+        int radius = shared ? 21 : 18;
         // Surface: rest, recording (held) and slide-up-to-cancel states.
         if(!held){
-            if(primary)Surfaces.apply(this,Surfaces.Kind.PRIMARY,ctx.getColor(R.color.nt_primary),18,0);
-            else Surfaces.apply(this,Surfaces.Kind.SECONDARY,ctx.getColor(R.color.nt_rail),18,ctx.getColor(R.color.nt_line));
+            if(primary)Surfaces.apply(this,Surfaces.Kind.PRIMARY,ctx.getColor(R.color.nt_primary),radius,0);
+            else if(shared)Surfaces.apply(this,Surfaces.Kind.ACCENT,ctx.getColor(R.color.nt_butter),radius,ctx.getColor(R.color.nt_butter_line));
+            else Surfaces.apply(this,Surfaces.Kind.SECONDARY,ctx.getColor(R.color.nt_secondary_bg),radius,ctx.getColor(R.color.nt_secondary_line));
         }else if(cancel){
-            if(primary)Surfaces.apply(this,Surfaces.Kind.DANGER,ctx.getColor(R.color.nt_rust),18,0);
-            else Surfaces.apply(this,Surfaces.Kind.SECONDARY,ctx.getColor(R.color.nt_rose),18,ctx.getColor(R.color.nt_rust));
+            if(primary)Surfaces.apply(this,Surfaces.Kind.DANGER,ctx.getColor(R.color.nt_rust),radius,0);
+            else Surfaces.apply(this,Surfaces.Kind.SECONDARY,ctx.getColor(R.color.nt_rose),radius,ctx.getColor(R.color.nt_rust));
         }else{
-            if(primary)Surfaces.apply(this,Surfaces.Kind.PRIMARY,ctx.getColor(R.color.nt_brand),18,0);
-            else Surfaces.apply(this,Surfaces.Kind.SECONDARY,ctx.getColor(R.color.nt_hint),18,ctx.getColor(R.color.nt_brand));
+            if(primary)Surfaces.apply(this,Surfaces.Kind.PRIMARY,ctx.getColor(R.color.nt_brand),radius,0);
+            else if(shared)Surfaces.apply(this,Surfaces.Kind.ACCENT,ctx.getColor(R.color.nt_butter_foot),radius,ctx.getColor(R.color.nt_honey));
+            else Surfaces.apply(this,Surfaces.Kind.SECONDARY,ctx.getColor(R.color.nt_hint),radius,ctx.getColor(R.color.nt_brand));
         }
         // VoiceButton handles touch hold/release scaling directly in onTouchEvent, so clear
         // StateListAnimator to prevent its rest state from overriding HELD_SCALE.

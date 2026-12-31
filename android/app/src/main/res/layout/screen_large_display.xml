@@ -169,7 +169,7 @@
             android:paddingBottom="15dp"
             android:stateListAnimator="@animator/press_secondary"
             android:text="A-"
-            android:textColor="@color/nt_ink"
+            android:textColor="@color/nt_secondary_ink"
             android:textSize="15sp"
             android:textStyle="bold"
             tools:ignore="HardcodedText" />
@@ -191,7 +191,7 @@
             android:paddingBottom="15dp"
             android:stateListAnimator="@animator/press_secondary"
             android:text="A+"
-            android:textColor="@color/nt_ink"
+            android:textColor="@color/nt_secondary_ink"
             android:textSize="15sp"
             android:textStyle="bold"
             tools:ignore="HardcodedText" />

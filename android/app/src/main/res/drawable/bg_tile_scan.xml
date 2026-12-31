@@ -1,51 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Home Scan tile: soft warm butter (light, borderless) / dusk champagne radial glow + fine gold rim (dark Scheme B). -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="@color/nt_ripple_pressed">
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
             <solid android:color="@android:color/white" />
-            <corners android:radius="22dp" />
+            <corners android:radius="23dp" />
         </shape>
     </item>
     <item>
         <layer-list android:paddingMode="stack">
             <item>
                 <shape android:shape="rectangle">
+                    <solid android:color="@color/nt_tile_scan_bg" />
+                    <corners android:radius="23dp" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
                     <gradient
-                        android:angle="270"
-                        android:centerColor="@color/nt_butter"
-                        android:endColor="@color/nt_butter_foot"
-                        android:startColor="@color/nt_butter_top"
-                        android:type="linear" />
-                    <corners android:radius="22dp" />
+                        android:centerX="0.18"
+                        android:centerY="0.16"
+                        android:endColor="#00000000"
+                        android:gradientRadius="140dp"
+                        android:startColor="@color/nt_tile_scan_glow"
+                        android:type="radial" />
+                    <corners android:radius="23dp" />
                     <stroke
                         android:width="1dp"
-                        android:color="@color/nt_line" />
+                        android:color="@color/nt_tile_scan_line" />
                 </shape>
             </item>
             <item
                 android:gravity="top|fill_horizontal"
-                android:left="22dp"
-                android:right="22dp"
+                android:left="23dp"
+                android:right="23dp"
                 android:height="1dp">
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="270"
                         android:endColor="#00FFFFFF"
                         android:startColor="@color/nt_rim_light"
-                        android:type="linear" />
-                </shape>
-            </item>
-            <item
-                android:gravity="bottom|fill_horizontal"
-                android:left="22dp"
-                android:right="22dp"
-                android:height="1dp">
-                <shape android:shape="rectangle">
-                    <gradient
-                        android:angle="270"
-                        android:endColor="@color/nt_rim_shadow"
-                        android:startColor="#00000000"
                         android:type="linear" />
                 </shape>
             </item>
